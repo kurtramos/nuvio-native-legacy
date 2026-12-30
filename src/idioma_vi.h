@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "Trong Cài đặt"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Với các kênh Xtream đến dưới dạng HLS, ứng dụng ghép các đoạn thành một luồng TS liên tục và chuyển cho TV, vốn phát được TS liên tục nhưng không phát được HLS của các kênh đó. Kênh vốn đã là TS liên tục thì đi thẳng. Khi tắt, TV nhận HLS của nhà cung cấp."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Ở các kênh có thể tua lại, giữ trái hoặc phải để lùi hoặc tiến 30 giây."),
   T("Nos cartazes", "Trên áp phích"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Ở phần danh đề cuối phim hoặc cuối mùa, một thẻ hỏi bạn thấy thế nào. Biến mất sau 8 giây. Khi bật Trakt, câu trả lời thành điểm đánh giá ở đó."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Khi chạy danh đề cuối phim, hoặc khi hết một mùa, một thẻ nhỏ sẽ hỏi bạn thấy thế nào. Thẻ tự ẩn sau 8 giây. Khi đã kết nối Trakt, câu trả lời sẽ thành điểm đánh giá ở đó."),

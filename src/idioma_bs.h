@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "U Postavkama"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Kod Xtream kanala koji stižu kao HLS, aplikacija spaja segmente u jedan neprekidan TS tok i predaje ga TV-u, koji reproducira neprekidan TS, ali ne i HLS tih kanala. Kanal koji je već neprekidan TS ide direktno. Isključeno: TV dobija HLS od provajdera."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Na kanalima s premotavanjem držite lijevo ili desno za 30 s nazad ili naprijed."),
   T("Nos cartazes", "Na posterima"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Na odjavnoj špici filma ili na kraju sezone kartica pita kako ti se dopalo. Nestaje za 8 s. Uz uključen Trakt, tamo postaje ocjena."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Na odjavnoj špici filma ili na kraju sezone mala kartica pita šta mislite. Sama nestaje nakon 8 s. Uz povezan Trakt, odgovor tamo postaje ocjena."),

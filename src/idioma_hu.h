@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "A Beállításokban"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "A HLS-ként érkező Xtream-csatornáknál az app a szegmenseket egy folyamatos TS-folyammá fűzi össze, és átadja a TV-nek, amely a folyamatos TS-t lejátssza, ezeknek a csatornáknak a HLS-ét viszont nem. A már folyamatos TS-csatorna közvetlenül megy. Kikapcsolva a TV a szolgáltató HLS-ét kapja."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "A visszatekerhető csatornákon tartsa lenyomva a balra vagy jobbra gombot a 30 mp-es ugráshoz vissza vagy előre."),
   T("Nos cartazes", "A posztereken"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Egy film stáblistájánál vagy egy évad végén egy kártya megkérdezi, hogy tetszett. 8 mp után eltűnik. Bekapcsolt Trakttal ott értékelés lesz belőle."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Egy film stáblistájánál vagy egy évad végén egy kis kártya megkérdezi, hogy tetszett. 8 mp után magától eltűnik. Ha a Trakt csatlakoztatva van, a válaszod ott értékelés lesz."),

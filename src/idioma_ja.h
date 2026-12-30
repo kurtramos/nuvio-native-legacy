@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "設定内"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "HLS で届く Xtream のチャンネルでは、アプリがセグメントを連続した TS ストリームにつないでテレビに渡します。テレビは連続した TS は再生できますが、これらのチャンネルの HLS は再生できません。最初から連続した TS のチャンネルはそのまま流れます。オフにすると、テレビはプロバイダーの HLS を受け取ります。"),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "さかのぼれるチャンネルでは、左か右を長押しすると30秒戻るか進みます。"),
   T("Nos cartazes", "ポスター上"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "映画のエンドロールやシーズンの最後に、カードが感想をたずねます。8 秒で消えます。Trakt がオンなら、そこで評価になります。"),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "映画のエンドロールやシーズンの最後に、感想をたずねる小さなカードが出ます。8秒で自動的に消えます。Traktに接続していると、回答はTraktの評価になります。"),

@@ -134,6 +134,16 @@ static void gesto(void) {
   aovivo_gesto_baixar(&g, AV_T_CIMA, 12000); aovivo_gesto_baixar(&g, AV_T_OK, 12100);
   assert(aovivo_gesto_soltar(&g, AV_T_CIMA) == AV_G_NADA);
   assert(aovivo_gesto_soltar(&g, AV_T_OK) == AV_G_TOQUE);
+  // ESQUERDA presa (nosso): o primeiro salto no segurar, os outros a cada AV_REPETE_MS, ate soltar
+  memset(&g, 0, sizeof g);
+  aovivo_gesto_baixar(&g, AV_T_ESQ, 40000); aovivo_gesto_baixar(&g, AV_T_ESQ, 40450);
+  assert(!aovivo_gesto_de_novo(&g, 40490));                  // ainda nem segurou
+  assert(aovivo_gesto_passo(&g, 40500) == AV_G_SEGURO && !aovivo_gesto_de_novo(&g, 40500));
+  { Uint32 t; int n = 0;
+    for (t = 40550; t <= 42900; t += 50) { aovivo_gesto_baixar(&g, AV_T_ESQ, t); n += aovivo_gesto_de_novo(&g, t); }
+    assert(n == 4); }                                        // 41100, 41700, 42300 e 42900
+  assert(!aovivo_gesto_de_novo(&g, 42900 + AV_GESTO_SILENCIO_MS + 1000));   // KEYUP perdido: para sozinho
+  assert(aovivo_gesto_soltar(&g, AV_T_ESQ) == AV_G_NADA && !aovivo_gesto_de_novo(&g, 45000));
   // tecla que ja agiu ao baixar: as repeticoes, inclusive a primeira (que demora
   // mais), nao armam gesto; depois de soltar ela volta a valer
   aovivo_gesto_gastar(&g, AV_T_CIMA, 13000);

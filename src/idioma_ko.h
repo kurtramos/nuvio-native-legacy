@@ -10935,6 +10935,7 @@
   T("Nos Ajustes do Nuvio", "Nuvio 설정에서"),
   T("Nos ajustes", "설정에서"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "HLS로 들어오는 Xtream 채널의 경우 앱이 세그먼트를 하나의 연속 TS 스트림으로 이어 TV에 전달합니다. TV는 연속 TS는 재생하지만 해당 채널의 HLS는 재생하지 못하기 때문입니다. 이미 연속 TS인 채널은 그대로 전달됩니다. 끄면 TV가 제공업체의 HLS를 받습니다."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "되돌릴 수 있는 채널에서는 왼쪽이나 오른쪽을 길게 누르면 30초 뒤로 가거나 앞으로 갑니다."),
   T("Nos cartazes", "포스터에"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "영화 크레딧이나 시즌 끝에 카드가 나타나 어땠는지 묻습니다. 8초 후 사라집니다. Trakt를 켜면 그곳의 평점이 됩니다."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "영화 크레딧이나 시즌 끝에 작은 카드가 나타나 어땠는지 묻습니다. 8초 후 저절로 사라집니다. Trakt가 연결되어 있으면 답변이 그곳의 평점이 됩니다."),

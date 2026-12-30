@@ -7936,6 +7936,10 @@ static int avBotoes(int *ids) {
   ids[n++] = AV_B_GUIA;
   ids[n++] = AV_B_RECENTES;
   { int (*jogo)(void) = canallista_tem_jogo; if (jogo && jogo()) ids[n++] = AV_B_JOGO; }
+  // Legacy+: Canais e Recentes entraram no lugar destes dois. Sem CH+/CH- (celular, carro
+  // e controles curtos) sao o unico jeito de trocar de canal num toque: seguem, em disco.
+  ids[n++] = AV_B_PROX;
+  ids[n++] = AV_B_ANT;
   if (guia_info_canal(player_id_canal(), NULL, NULL, NULL, 0)) ids[n++] = AV_B_FAV;
 #ifdef NV_SHOT_HOOKS
   else if (shotFav) ids[n++] = AV_B_FAV;
@@ -8154,8 +8158,12 @@ static void avMontarOsd(AoVivoOsd *o) {
 // OK, CIMA e BAIXO com o video limpo (aovivo.h): a acao do toque e a de segurar.
 static int avGestoTecla(SDL_Keycode k) {
   return k == SDLK_RETURN || k == SDLK_KP_ENTER ? AV_T_OK
-       : k == SDLK_UP ? AV_T_CIMA : k == SDLK_DOWN ? AV_T_BAIXO : AV_T_NADA;
+       : k == SDLK_UP ? AV_T_CIMA : k == SDLK_DOWN ? AV_T_BAIXO
+       : k == SDLK_LEFT ? AV_T_ESQ : k == SDLK_RIGHT ? AV_T_DIR : AV_T_NADA;
 }
+// DVR (nosso, pre-2.1): so no canal com janela para voltar ESQUERDA/DIREITA tem a segunda acao
+// (30 s para tras ou para a frente); nos outros a lista abre ao baixar, sem esperar o dedo sair.
+static int avVolta30(void) { return avPodePausar() && dvrl_disponivel(); }
 static int avVideoLimpo(void) {
   return aberto && !saindo && !mini && ehCanal() && !visivel && !erroFonte &&
          !faixas_aberta() && !episodios_aberto() && !stream_folha_aberta();
@@ -8164,6 +8172,11 @@ void player_canal_abriu(void) { if (ehCanal()) esconderControles(); }
 int player_canal_limpo(void) { return avVideoLimpo() && !player_carregando(); }
 static void avGestoAgir(int tecla, int gesto) {
   if (gesto == AV_G_NADA || !avVideoLimpo()) return;
+  if (tecla == AV_T_ESQ || tecla == AV_T_DIR) {
+    if (gesto == AV_G_SEGURO) avSaltar(tecla == AV_T_DIR ? 1 : -1);
+    else avAbrirLista(tecla == AV_T_DIR);
+    return;
+  }
   if (gesto == AV_G_SEGURO) {
     printf("[livetv] segurou %s\n", tecla == AV_T_OK ? "OK: ultimo canal"
            : tecla == AV_T_CIMA ? "CIMA: canal anterior" : "BAIXO: proximo canal");
@@ -8184,7 +8197,13 @@ static void avGestoAgir(int tecla, int gesto) {
 // lento nao transforma um toque em segurar.
 static void avGestoPasso(Uint32 agora) {
   int t = avGesto.tecla;
-  if (!t || avGesto.feito) return;
+  if (!t) return;
+  if (avGesto.feito) {
+    // Presa, ESQUERDA/DIREITA segue andando, uma vez a imagem do salto anterior chegou.
+    if ((t == AV_T_ESQ || t == AV_T_DIR) && avVideoLimpo() && !player_carregando() &&
+        aovivo_gesto_de_novo(&avGesto, agora)) avSaltar(t == AV_T_DIR ? 1 : -1);
+    return;
+  }
   if (!avVideoLimpo()) { memset(&avGesto, 0, sizeof avGesto); return; }
   avGestoAgir(t, aovivo_gesto_passo(&avGesto, agora));
 }
@@ -8204,11 +8223,6 @@ static void avTecla(SDL_Keycode k) {
   avResolverFoco(ids, n);
   if (!visivel) {
     soBarra = 0;
-    // DVR (nosso, pre-2.1): escondido, ESQUERDA/DIREITA andam 30 s na janela.
-    if ((k == SDLK_LEFT || k == SDLK_RIGHT) && avPodePausar() && dvrl_disponivel()) {
-      avSaltar(k == SDLK_RIGHT ? 1 : -1);
-      return;
-    }
     // E-08: com OSD oculto, OK apenas revela os controles sem pausar direto.
     acordar();
     return;
@@ -9350,6 +9364,7 @@ void player_evento(const SDL_Event *e) {
   if (ehCanal()) {
     int sc = e->key.keysym.scancode, gesto = avGestoTecla(k);
     if (gesto && aovivo_gesto_morta(&avGesto, gesto, SDL_GetTicks())) return;
+    if ((gesto == AV_T_ESQ || gesto == AV_T_DIR) && !avVolta30()) gesto = AV_T_NADA;
     if (gesto && avVideoLimpo()) {
       // Repeticao de uma tecla apertada em outra tela nao comeca gesto aqui.
       if (!e->key.repeat || (avGesto.tecla == gesto && !avGesto.feito)) aovivo_gesto_baixar(&avGesto, gesto, SDL_GetTicks());

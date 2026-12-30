@@ -10658,15 +10658,10 @@ static void stream_folha_desenharCorpo_(Uint32 agora) {
       memset(&p,0,sizeof p);
       p.w = FOLHA_W;
       p.h = folhaIlhaH();
-      if (modoPlayerF11()) {
-        p.cabFontes = 1;
-        p.direita = i18n("Fontes");
-        p.insetEsq = 32;
-      }
-      if (fonTv()) {
+      if (fonTv()) {   // V2: o cabecalho da ilha leva o titulo; no V1 quem o desenha e o corpo
         static char tit[420];
         snprintf(tit, sizeof tit, "%s%s%s", i18n("Fontes"), contexto[0] ? "  \xc2\xb7  " : "", contexto);
-        p.direita = tit; p.insetEsq = 0; p.semFim = 1;
+        p.cabFontes = 1; p.direita = tit; p.insetEsq = 0; p.semFim = 1;
       }
       p.semSombra = 1;
       if (modoFontesF11()) {

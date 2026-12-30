@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "在设置中"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "对于以 HLS 形式传来的 Xtream 频道，应用会把分段拼接成一条连续的 TS 流交给电视；电视能播放连续的 TS，却不能播放这些频道的 HLS。本来就是连续 TS 的频道直接播放。关闭时，电视接收提供商的 HLS。"),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "在可回看的频道上，按住左键或右键可后退或前进 30 秒。"),
   T("Nos cartazes", "在海报上"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "在电影片尾或一季结束时，卡片会询问你的感受。8 秒后消失。开启 Trakt 时，会在那里变成评分。"),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "在电影片尾或一季结束时，会有一张小卡片询问你的观感。8 秒后自动消失。连接 Trakt 后，你的回答会成为那里的评分。"),

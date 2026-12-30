@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "In Instellingen"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Bij Xtream-kanalen die als HLS binnenkomen, voegt de app de segmenten samen tot één doorlopende TS-stream en geeft die aan de tv, die doorlopende TS afspeelt maar de HLS van die kanalen niet. Een kanaal dat al doorlopende TS is, gaat direct. Uit: de tv krijgt de HLS van de provider."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Houd op zenders die kunnen terugspoelen links of rechts vast om 30 s terug of vooruit te gaan."),
   T("Nos cartazes", "Op de posters"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "In de aftiteling van een film of aan het eind van een seizoen vraagt een kaart wat je ervan vond. Hij verdwijnt na 8 s. Met Trakt aan wordt het daar een beoordeling."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Bij de aftiteling van een film, of aan het eind van een seizoen, vraagt een kleine kaart wat je ervan vond. Hij verdwijnt na 8 s vanzelf. Met Trakt gekoppeld wordt je antwoord daar een beoordeling."),

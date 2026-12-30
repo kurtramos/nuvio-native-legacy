@@ -12,6 +12,10 @@
 #include <stdlib.h>
 static const char *ids[]={"r-4k","r-1080","r-720","r-sd","q-remux","q-bluray","q-webdl","q-webrip","q-seadex","v-dv","v-hdr10plus","v-hdr10","v-hdr","v-hlg","v-imax-enhanced","v-imax","v-sdr","a-atmos-dv","a-atmos","a-truehd-dv","a-truehd","a-dtsx","a-dtshdma","a-dtshd","a-dts","a-dd-dv","a-ddp","a-dd","c-71","c-51","co-x265","co-x264","co-av1","p-netflix","p-prime","p-appletv","p-disney","p-max","p-hulu","p-peacock","p-paramount","p-crave","p-crunchyroll"};
 #define NB (sizeof ids/sizeof ids[0])
+// O nome de cada selo, na ordem de ids[]: enquanto o pacote de artes nao chegou (primeira
+// abertura, sem rede) a tela diz "7.1", e nao o codigo interno "c-71".
+static const char *const nomes[]={"4K","1080p","720p","SD","Remux","BluRay","WEB-DL","WEBRip","SeaDex","Dolby Vision","HDR10+","HDR10","HDR","HLG","IMAX Enhanced","IMAX","SDR","Dolby Atmos","Dolby Atmos","Dolby TrueHD","Dolby TrueHD","DTS:X","DTS-HD MA","DTS-HD","DTS","Dolby Digital","Dolby Digital+","Dolby Digital","7.1","5.1","HEVC","AVC","AV1","Netflix","Prime Video","Apple TV","Disney+","Max","Hulu","Peacock","Paramount+","Crave","Crunchyroll"};
+typedef char nomes_na_ordem_de_ids[sizeof nomes/sizeof nomes[0]==NB?1:-1];
 static struct {char image[700],name[64];} art[NB];
 // BUSCA DO BIT LEMBRADA PELO ENDERECO DO TEXTO. Quem chama passa literal
 // ("r-4k", "v-dv"...), e a folha de Fontes chama isto milhares de vezes por
@@ -264,7 +268,7 @@ float badges_desenhar_tom(uint64_t mask,float x,float y,float maxW,float h,float
     float aspect=art[i].image[0]?tex_aspecto(art[i].image):0,w;
     if(t&&aspect>0){w=h*aspect;if(w>160)w=160;if(x+w>start+maxW)break;
       float height=w/aspect;gfx_rect((GfxRect){x,y+(h-height)*.5f,w,height},t,GFX_MARCA,0,0,0,0,r,g,b,a);}
-    else{TxtLinha l=txt_linha(TXT_PG_FIM,art[i].name[0]?art[i].name:ids[i],c,c,c,255);w=(float)l.w;if(x+w>start+maxW)break;
+    else{TxtLinha l=txt_linha(TXT_PG_FIM,art[i].name[0]?art[i].name:nomes[i],c,c,c,255);w=(float)l.w;if(x+w>start+maxW)break;
       txt_desenhar_alpha(l,x,y+(h-l.h)*.5f,a);}
     x+=w+18;
   }

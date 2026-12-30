@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "În Setări"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "La canalele Xtream care vin ca HLS, aplicația unește segmentele într-un flux TS continuu și îl dă televizorului, care redă TS continuu, dar nu redă HLS-ul acestor canale. Canalul care e deja TS continuu merge direct. Dezactivat, televizorul primește HLS-ul furnizorului."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Pe canalele care permit revenirea, ține apăsat stânga sau dreapta pentru a merge înapoi sau înainte 30 s."),
   T("Nos cartazes", "Pe afișe"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "La genericul unui film sau la final de sezon, un card te întreabă cum ți s-a părut. Dispare în 8 s. Cu Trakt activat, devine notă acolo."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "La genericul unui film sau la finalul unui sezon, un card mic te întreabă ce părere ai. Dispare singur după 8 s. Cu Trakt conectat, răspunsul devine notă acolo."),

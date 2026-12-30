@@ -10934,6 +10934,7 @@
   { "Nos Ajustes do Nuvio", "In Nuvio settings" },
   { "Nos ajustes", "In Settings" },
   { "Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "For Xtream channels that arrive as HLS, the app joins the segments into one continuous TS stream and hands it to the TV, which plays continuous TS but not those channels' HLS. A channel that is already continuous TS goes direct. Off, the TV gets the provider's HLS." },
+  { "Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "On channels that can go back, hold left or right to go back or forward 30 s." },
   { "Nos cartazes", "On posters" },
   { "Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "In a movie's credits or at the end of a season, a card asks what you thought. It goes away after 8 s. With Trakt on, it becomes a rating there." },
   { "Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "At a movie's credits, or at the end of a season, a small card asks what you thought. It goes away on its own after 8 s. With Trakt connected, your answer becomes a rating there." },

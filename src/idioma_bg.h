@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "В Настройки"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "При каналите Xtream, които идват като HLS, приложението съединява сегментите в един непрекъснат TS поток и го подава на телевизора, който възпроизвежда непрекъснат TS, но не и HLS на тези канали. Канал, който вече е непрекъснат TS, минава директно. Изключено: телевизорът получава HLS от доставчика."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "При канали с превъртане задръжте наляво или надясно за 30 с назад или напред."),
   T("Nos cartazes", "Върху плакатите"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "На надписите на филм или в края на сезон карта пита как ви се е сторило. Изчезва след 8 с. С включен Trakt там става оценка."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "При надписите на филм или в края на сезон малка карта пита как ви се е сторило. Изчезва сама след 8 с. Ако Trakt е свързан, отговорът става оценка там."),

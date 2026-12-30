@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "Di Pengaturan"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Untuk kanal Xtream yang datang sebagai HLS, aplikasi menggabungkan segmen menjadi satu aliran TS berkelanjutan dan menyerahkannya ke TV, yang memutar TS berkelanjutan tetapi tidak memutar HLS kanal tersebut. Kanal yang sudah TS berkelanjutan langsung diteruskan. Jika mati, TV menerima HLS dari penyedia."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Di saluran yang bisa diputar mundur, tahan kiri atau kanan untuk mundur atau maju 30 dtk."),
   T("Nos cartazes", "Di poster"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Di kredit film atau di akhir musim, kartu bertanya apakah Anda suka. Hilang dalam 8 dtk. Dengan Trakt aktif, jawabannya menjadi rating di sana."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Saat kredit akhir film, atau di akhir musim, kartu kecil menanyakan pendapatmu. Hilang sendiri setelah 8 dtk. Jika Trakt terhubung, jawabanmu menjadi rating di sana."),

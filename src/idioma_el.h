@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "Στις Ρυθμίσεις"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Στα κανάλια Xtream που έρχονται ως HLS, η εφαρμογή ενώνει τα τμήματα σε μία συνεχή ροή TS και την παραδίδει στην τηλεόραση, που αναπαράγει συνεχή TS αλλά όχι το HLS αυτών των καναλιών. Ένα κανάλι που είναι ήδη συνεχής TS πηγαίνει απευθείας. Απενεργοποιημένο, η τηλεόραση λαμβάνει το HLS του παρόχου."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Στα κανάλια που γυρίζουν πίσω, κρατήστε αριστερά ή δεξιά για 30 δ. πίσω ή μπροστά."),
   T("Nos cartazes", "Στις αφίσες"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Στους τίτλους τέλους μιας ταινίας ή στο τέλος μιας σεζόν, μια κάρτα ρωτά πώς σας φάνηκε. Φεύγει σε 8 δ. Με ενεργό Trakt, γίνεται εκεί βαθμολογία."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Στους τίτλους τέλους μιας ταινίας ή στο τέλος μιας σεζόν, μια μικρή κάρτα ρωτά τι σας φάνηκε. Εξαφανίζεται μόνη της σε 8 δ. Με συνδεδεμένο το Trakt, η απάντησή σας γίνεται βαθμολογία εκεί."),

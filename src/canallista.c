@@ -4,6 +4,7 @@
 #include "anim.h"
 #include "avgesto.h"
 #include "dados.h"
+#include "dvrlegacy.h"
 #include "esportes.h"
 #include "liveturbo.h"
 #include "mediaurl.h"
@@ -486,6 +487,7 @@ int canallista_evento(const SDL_Event *e) {
 
 // --- por quadro ------------------------------------------------------------------------
 static void atalhosTalvez(void) {
+  if (!layout_tv_ativo()) return;   // no celular nao ha setas para explicar
   if (!atalhosLido) {
     char *t = dados_ler("canal-atalhos.txt");
     atalhosLido = 1; atalhosVisto = t && t[0] == '1'; free(t);
@@ -979,6 +981,9 @@ static void atalhosDesenhar(float a) {
   meio(i18n(troca ? "Segure OK para voltar ao último canal. Voltar abre o Guia."
                   : "Segure OK para voltar ao último canal. Segure para cima ou para baixo para mudar de canal."),
        txt_papel_vod(22, 500), NV_C_GLASS_FG, 960.0f, 850.0f, 0, e);
+  if (dvrl_disponivel())   // DVR (nosso): a segunda acao de ESQUERDA/DIREITA (player.c, avVolta30)
+    meio(i18n("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s."),
+         txt_papel_vod(22, 500), NV_C_GLASS_FG, 960.0f, 890.0f, 0, e);
 }
 void canallista_desenhar(Uint32 agora) {
   int m = modo ? modo : saiModo;

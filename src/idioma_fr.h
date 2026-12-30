@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "Dans les réglages"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Pour les chaînes Xtream qui arrivent en HLS, l'app assemble les segments en un flux TS continu et le transmet à la TV, qui lit le TS continu mais pas le HLS de ces chaînes. Une chaîne déjà en TS continu passe directement. Désactivé, la TV reçoit le HLS du fournisseur."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Sur les chaînes qui permettent de revenir en arrière, maintenez gauche ou droite pour reculer ou avancer de 30 s."),
   T("Nos cartazes", "Sur les affiches"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Au générique d’un film ou à la fin d’une saison, une carte vous demande votre avis. Elle disparaît en 8 s. Avec Trakt activé, elle devient une note là-bas."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Au générique d'un film, ou à la fin d'une saison, une petite carte vous demande votre avis. Elle disparaît seule après 8 s. Avec Trakt connecté, votre réponse y devient une note."),

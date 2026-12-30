@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "In Nuvio settings"),
   T("Nos ajustes", "Ayarlarda"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "HLS olarak gelen Xtream kanallarında uygulama, segmentleri tek bir kesintisiz TS akışında birleştirip TV'ye verir; TV kesintisiz TS'yi oynatır ama bu kanalların HLS'sini oynatmaz. Zaten kesintisiz TS olan kanal doğrudan gider. Kapalıyken TV sağlayıcının HLS'sini alır."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Geri sarılabilen kanallarda 30 sn geri veya ileri gitmek için sola ya da sağa basılı tutun."),
   T("Nos cartazes", "Posterlerde"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Bir filmin jeneriğinde veya sezon sonunda bir kart nasıl bulduğunu sorar. 8 sn sonra kaybolur. Trakt açıksa orada puana dönüşür."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Bir filmin jeneriğinde ya da bir sezonun sonunda küçük bir kart ne düşündüğünü sorar. 8 s sonra kendiliğinden kaybolur. Trakt bağlıysa cevabın orada puana dönüşür."),

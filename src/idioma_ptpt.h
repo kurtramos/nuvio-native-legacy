@@ -10934,6 +10934,7 @@
   T("Nos Ajustes do Nuvio", "Nos Ajustes do Nuvio"),
   T("Nos ajustes", "Nas definições"),
   T("Nos canais Xtream que chegam como HLS, o app junta os segmentos num fluxo TS contínuo e entrega à TV, que toca TS contínuo e não toca o HLS desses canais. Canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do provedor.", "Nos canais Xtream que chegam como HLS, a app junta os segmentos num fluxo TS contínuo e entrega-o à TV, que reproduz TS contínuo e não reproduz o HLS desses canais. Um canal que já é TS contínuo vai direto. Desligado, a TV recebe o HLS do fornecedor."),
+  T("Nos canais que voltam, segure para a esquerda ou a direita para voltar ou avançar 30 s.", "Nos canais que permitem recuar, mantenha a esquerda ou a direita para recuar ou avançar 30 s."),
   T("Nos cartazes", "Nos cartazes"),
   T("Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que você achou. Some em 8 s. Com o Trakt ligado, vira nota lá.", "Nos créditos de um filme ou no fim da temporada, um cartão pergunta o que achou. Desaparece em 8 s. Com o Trakt ligado, vira classificação lá."),
   T("Nos créditos de um filme, ou no fim de uma temporada, um cartão pequeno pergunta o que você achou. Some sozinho em 8 s. Com o Trakt ligado, a resposta vira nota lá.", "Nos créditos de um filme, ou no fim de uma temporada, um pequeno cartão pergunta o que achou. Desaparece sozinho ao fim de 8 s. Com o Trakt ligado, a resposta passa a ser uma nota lá."),
