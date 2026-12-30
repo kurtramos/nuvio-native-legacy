@@ -30,7 +30,8 @@
 enum { LMAE_NOVO = 0,     // ainda nao verificado neste aparelho
        LMAE_OK, LMAE_SEM, // sem resposta
        LMAE_QUEBRADO,     // o link nao leva mais a um addon
-       LMAE_PRESO };      // so responde ao app dele
+       LMAE_PRESO,        // so responde ao app dele
+       LMAE_TOKEN };      // wants a token the link does not have, or that has expired
 enum { LMT_ADDON = 0, LMT_SERVIDOR, LMT_USB };
 #define LMA_SRV "srv"
 #define LMA_USB "usb"
@@ -65,7 +66,7 @@ void lmaddon_nomes(int perfil, void (*cb)(void *u, const char *nome), void *u);
 void lmaddon_esquecer_todos(void);               // saiu da conta: todos os perfis
 
 // --- verificar um link (nada entra na lista ate lmaddon_adicionar) --------------
-enum { LMC_NADA = 0, LMC_RODANDO, LMC_OK, LMC_FILMES, LMC_PRESO, LMC_SEM, LMC_INSEGURO, LMC_NAOE, LMC_JATEM, LMC_JATEM_IGUAL, LMC_CHEIO };
+enum { LMC_NADA = 0, LMC_RODANDO, LMC_OK, LMC_FILMES, LMC_PRESO, LMC_SEM, LMC_INSEGURO, LMC_NAOE, LMC_JATEM, LMC_JATEM_IGUAL, LMC_CHEIO, LMC_TOKEN };
 typedef struct {
   int  estado;
   char host[128], nome[80], versao[24], qualRotulo[64];

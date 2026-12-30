@@ -67,7 +67,7 @@ int legacytube_ler_itens(const char *j, LtItem *o, int max, char *e, size_t ne) 
 }
 // Os addons de mentira: a.test e b.test tem a musica, c.test nao; `cai` = sem resposta.
 static char pedidos[8192]; static const char *cai = "", *preso = "", *quebra = "";
-static int streamRuim, streamPreso, demora;
+static int streamRuim, streamPreso, demora, pedeToken;
 int rede_pedir(const RedePedido *p, RedeResposta *r) {
   char b[4096] = "", h[64];
   int st = 200;
@@ -76,13 +76,16 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
   pthread_mutex_lock(&tr); if (strlen(pedidos) + strlen(p->url) + 2 < sizeof pedidos) { strcat(pedidos, p->url); strcat(pedidos, "\n"); } pthread_mutex_unlock(&tr);
   if (cai[0] && strstr(cai, h)) return 0;
   if (preso[0] && strstr(preso, h)) { r->status = 403; r->corpo = strdup("{}"); return 1; }
+  if (pedeToken && h[0] == 'w' && !strstr(p->url, "/manifest.json")) { r->status = 401; r->corpo = strdup("{\"error\":\"unauthorized\",\"message\":\"Valid 24-hour token required\"}"); return 1; }
   if (quebra[0] && strstr(quebra, h)) { r->status = 404; r->corpo = strdup("{}"); return 1; }
   if (!strcmp(h, "filmes.test")) snprintf(b, sizeof b, "{\"id\":\"f\",\"name\":\"F\",\"version\":\"1\",\"resources\":[\"stream\",\"catalog\"],\"types\":[\"movie\"]}");
   else if (h[0] == 'x' && strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"x\",\"name\":\"X\",\"version\":\"1\",\"resources\":[\"search\",\"stream\"],\"bitchordAuth\":true}");
   else if (strstr(p->url, "/manifest.json")) snprintf(b, sizeof b, "{\"id\":\"id.%.1s\",\"name\":\"Addon %.1s\",\"version\":\"1.0\",\"resources\":[\"search\",\"stream\"]}", h, h);
   else if (strstr(p->url, "/search")) {
     if (h[0] == 'k') fio_preso(&demora);            // a resposta que chega tarde
-    if (h[0] == 'c') snprintf(b, sizeof b, "{\"tracks\":[]}");
+    if (h[0] == 'v') snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"v1\",\"title\":\"Night Drive\",\"artist\":\"Neon Coast\",\"duration\":200},{\"id\":\"v2\",\"title\":\"Night Drive (Live)\",\"artist\":\"Neon Coast\",\"duration\":200},"
+                                             "{\"id\":\"v3\",\"title\":\"Night Drive (Single Version)\",\"artist\":\"Neon Coast\",\"duration\":201}]}");   // the first has no sound
+    else if (h[0] == 'c') snprintf(b, sizeof b, "{\"tracks\":[]}");
     else if (h[0] == 'k') snprintf(b, sizeof b, "{\"tracks\":[{\"id\":\"k1\",\"title\":\"Cover %.2s one\",\"artist\":\"Neon Coast\",\"duration\":100,\"artworkURL\":\"https://%s/u/OUTRO/art/1.jpg\"},"
       "{\"id\":\"k2\",\"title\":\"Cover %.2s two\",\"artist\":\"Neon Coast\",\"duration\":100,\"artworkURL\":\"https://img.example/2.jpg\"}]}", h, h, h);   // as capas: uma do servidor dele, uma de fora
     else if (strchr("qrst", h[0])) {                // 20 musicas so dele
@@ -94,6 +97,7 @@ int rede_pedir(const RedePedido *p, RedeResposta *r) {
                                "{\"id\":\"%.1s2\",\"title\":\"Only %.1s\",\"artist\":\"Neon Coast\",\"duration\":100}]}", h, h, h);
   } else if (strstr(p->url, "/stream/")) {
     if (streamRuim || streamPreso) { r->status = streamRuim ? 404 : 403; r->corpo = strdup("{}"); return 1; }
+    if (strstr(p->url, "/stream/v1")) { r->status = 404; r->corpo = strdup("{}"); return 1; }
     snprintf(b, sizeof b, "{\"url\":\"https://media.%s/x.flac\",\"codec\":\"flac\",\"bitDepth\":24,\"sampleRate\":96000}", h);
   } else st = 404;
   r->status = st; r->corpo = strdup(b); r->n_corpo = strlen(b);
@@ -416,6 +420,23 @@ int main(int c, char **v) {
     CHECA(por[0] == 15 && por[1] == 15 && por[2] == 15 && por[3] == 15);
     lmaddon_remover(ver(3).chave); lmaddon_buscar("tune"); esperaBusca(); CHECA(lmaddon_achados_n() == 60);
     lmaddon_remover(ver(0).chave); lmaddon_buscar("tune"); esperaBusca(); CHECA(lmaddon_achados_n() == 40); }
+
+  // A song it lists and does not have: another copy of the same song is asked for, never the live one,
+  // and the one that played is remembered.
+  { LmaQuero d = quero("yt00000077");
+    while (lmaddon_n()) lmaddon_remover(ver(0).chave);
+    checar("https://v.test"); CHECA(lmaddon_adicionar() == 0);
+    pedidos[0] = 0; CHECA(!strcmp(toca(&d), "Addon v") && strstr(pedidos, "/stream/v1") && strstr(pedidos, "/stream/v3") && !strstr(pedidos, "/stream/v2") && ver(0).estado == LMAE_OK);
+    pedidos[0] = 0; CHECA(!strcmp(toca(&d), "Addon v") && strstr(pedidos, "/stream/v3") && !strstr(pedidos, "/stream/v1") && !strstr(pedidos, "/search"));
+    streamRuim = 1; pedidos[0] = 0; CHECA(!toca(&d)[0] && strstr(pedidos, "/stream/v1") && !strstr(pedidos, "/stream/v2")); streamRuim = 0;
+    lmaddon_remover(ver(0).chave); }
+  // It wants a token: said as it is, when it is added and when the token expires.
+  { LmaQuero d = quero("yt00000078");
+    pedeToken = 1; CHECA(checar("https://w.test").estado == LMC_TOKEN); pedeToken = 0;
+    checar("https://w.test"); CHECA(lmaddon_adicionar() == 0 && !strcmp(toca(&d), "Addon w"));
+    pedeToken = 1; lmaddon_rechecar(ver(0).chave); assentar(); CHECA(ver(0).estado == LMAE_TOKEN && ver(0).pulando);
+    lmaddon_recarregar(); CHECA(ver(0).estado == LMAE_TOKEN); pedeToken = 0;
+    lmaddon_remover(ver(0).chave); checar("https://s.test"); lmaddon_adicionar(); checar("https://t.test"); CHECA(lmaddon_adicionar() == 1); }
 
   // Saiu da conta: nada de addon nenhum, de perfil nenhum, fica no aparelho.
   lmaddon_buscar("tune"); esperaBusca(); lmaddon_achados(a, 1); lmaddon_tocou(a[0].it.id); lmaddon_escolher("yt1", ver(0).chave);

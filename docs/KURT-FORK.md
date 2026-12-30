@@ -260,6 +260,8 @@ Fixed in build 2.1.0.184, seen on the Globe box the same day (24-bit FLAC at 4.9
 
 **Rules**
 - An add-on whose manifest says it was made for another app (`bitchordAuth`) is no longer refused by that label: the check asks it for one song and accepts it only if it gives one. The app never pretends to be the other app. Lists of script modules (`category:music`) are not read.
+- An add-on may list a song and have no sound for it (404). Then the next best copy of the same song in that add-on is asked for (`tocarDe`, 3 copies at most, always by the rules of `lma_casar`: a single yes, a live take or a version with another singer no), and only then the next source. The copy that played is remembered.
+- A refusal (401/403) that asks for a token is said as it is (`LMC_TOKEN`, `LMAE_TOKEN`, "Needs an access token"), also later, when the token of the link expires.
 - Same song: the artist matches, the version is the same (live, remix, acoustic...) and the lengths are within 8 seconds. A title contained in the other one only counts when the rest is a version note or the artist's name, and the lengths are within 3 seconds.
 - Names count as the same when artists are joined by `&`, `y`, `ft`, `vs` or `with`, or when a channel writes the name as one word or adds "Official", "VEVO", "Topic", "Music" or "TV". "DJ X", "Maître X", "The X" and a surname written first are X. Artists who changed their name, and orchestras with a name in each language, are in a table in `umNomeSo()`.
 - Original, mono and year mixes match only when the lengths agree too; a re-recording never does. A part or a number in a title is never decoration: "Interlude 2" is not "Interlude". When in doubt it is a miss, and YouTube Music plays the song.

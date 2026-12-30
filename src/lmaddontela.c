@@ -413,9 +413,9 @@ static const char *estado(const LmaVista *v, char *d, size_t n, Cor *c) {
     return "aj_circle-check";
   }
   *c = CAV;
-  snprintf(d, n, "%s", v->estado == LMAE_QUEBRADO ? i18n("O link parou de funcionar") : v->estado == LMAE_PRESO ? i18n("Só responde ao app dele")
+  snprintf(d, n, "%s", v->estado == LMAE_QUEBRADO ? i18n("O link parou de funcionar") : v->estado == LMAE_PRESO ? i18n("Só responde ao app dele") : v->estado == LMAE_TOKEN ? i18n("Precisa de um código de acesso")
            : !v->pulando ? i18n("Sem resposta") : curto ? i18n("Sem resposta, pulado") : i18n("Sem resposta. Pulado por 5 minutos"));
-  return v->estado == LMAE_QUEBRADO ? "aj_unlink" : v->estado == LMAE_PRESO ? "aj_lock" : "aj_triangle-alert";
+  return v->estado == LMAE_QUEBRADO ? "aj_unlink" : v->estado == LMAE_PRESO || v->estado == LMAE_TOKEN ? "aj_lock" : "aj_triangle-alert";
 }
 static int sincroniza(void) { return perfis_ativo() > 0 && ajustes_legasync_livetv() && (sessao_logada() || legadrive_ligado()); }
 
@@ -638,6 +638,8 @@ static int erroDe(Erro *e) {
       snprintf(e->txt, sizeof e->txt, "%s", i18n("Ele não tem músicas. Adicione na sua conta Nuvio: o Legacy+ pega de lá.")); return 1;
     case LMC_PRESO: e->ic = "aj_lock"; e->tit = i18n("Só funciona no app dele"); e->b1 = i18n("Tentar outro link");
       snprintf(e->txt, sizeof e->txt, "%s", i18n("Quem o fez o prendeu a um app só, então ele não responde ao Legacy+.")); return 1;
+    case LMC_TOKEN: e->ic = "aj_lock"; e->tit = i18n("Precisa de um código de acesso"); e->b1 = i18n("Tentar outro link");
+      snprintf(e->txt, sizeof e->txt, "%s", i18n("Conecte a sua conta no site dele e cole aqui o link que ele der. Se já funcionou antes, o código venceu.")); return 1;
     case LMC_SEM: e->ic = "aj_wifi-off"; e->tit = i18n("Sem resposta"); e->b1 = i18n("Tentar de novo"); e->b2 = i18n("Mudar o link");
       snprintf(e->txt, sizeof e->txt, i18n("%s não respondeu. Confira o link e a sua internet, ou tente mais tarde."), ck.host); return 1;
     case LMC_INSEGURO: e->ic = "aj_lock-open"; e->tit = i18n("O link não é seguro"); e->b1 = i18n("Mudar o link");
@@ -1200,7 +1202,7 @@ static void ativar(int id) {
       lmaddon_cheque(&ck);
       if (ck.estado != antes) return;                         // a lista mudou por baixo: o proximo quadro mostra
       switch (ck.estado) {
-        case LMC_FILMES: case LMC_PRESO: pararCheque(); limparLink(); focar(L_CAMPO, 0); return;
+        case LMC_FILMES: case LMC_PRESO: case LMC_TOKEN: pararCheque(); limparLink(); focar(L_CAMPO, 0); return;
         case LMC_SEM: checarLink(); return;
         case LMC_JATEM: { int k = lmaddon_usar_link_novo(); if (k >= 0) mostrarNaLista(k); return; }
         case LMC_JATEM_IGUAL: mostrarNaLista(ck.ja); return;

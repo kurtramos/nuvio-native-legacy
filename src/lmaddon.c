@@ -279,7 +279,7 @@ static void carregar(void) {
   t = dados_ler(nome);
   for (const char *l = t; l && *l; ) {
     char c[16] = "", m[16], agora[16]; int e = 0, i; unsigned ms = 0; long long em = 0;
-    if (sscanf(l, "%15s\t%d\t%u\t%lld\t%15s", c, &e, &ms, &em, m) == 5 && (i = achar(c)) >= 0 && e >= LMAE_NOVO && e <= LMAE_PRESO) {
+    if (sscanf(l, "%15s\t%d\t%u\t%lld\t%15s", c, &e, &ms, &em, m) == 5 && (i = achar(c)) >= 0 && e >= LMAE_NOVO && e <= LMAE_TOKEN) {
       marcaDe(lista[i].f.base, agora, sizeof agora);
       if (!strcmp(m, agora)) { sabe[i] = 1; lista[i].estado = e; lista[i].ms = ms; lista[i].em = em; }
     } else if (lma_chave_valida(c) && !naLista(disco, nd, c)) { nomeMan(p, c, nome, sizeof nome); dados_apagar(nome); }   // removido em outro aparelho
@@ -510,7 +510,7 @@ void lmaddon_remover(const char *chave) {
 }
 
 // --- pedidos --------------------------------------------------------------------
-enum { P_OK = 0, P_SEM, P_PRESO, P_NAOE, P_PAROU };
+enum { P_OK = 0, P_SEM, P_PRESO, P_NAOE, P_PAROU, P_TOKEN };
 typedef struct { int (*f)(void *); void *u; } Parar;
 static int parou(const Parar *p) { return p && p->f && p->f(p->u); }
 static int pedir(const char *url, unsigned prazo, const Parar *pr, RedeResposta *r) {
@@ -519,7 +519,7 @@ static int pedir(const char *url, unsigned prazo, const Parar *pr, RedeResposta 
   for (int vez = 0; ; vez++) {
     RedePedido p = {0};
     Uint32 gasto = SDL_GetTicks() - ini;
-    int ok, s;
+    int ok, s, tk;
     memset(r, 0, sizeof *r);
     if (parou(pr)) return P_PAROU;
     if (gasto + 200 >= prazo) return P_SEM;
@@ -535,8 +535,10 @@ static int pedir(const char *url, unsigned prazo, const Parar *pr, RedeResposta 
       while (SDL_GetTicks() - t0 < esp) { if (parou(pr)) return P_PAROU; SDL_Delay(50); }
       continue;
     }
+    tk = (s == 401 || s == 403) && lma_pede_token(r->corpo);
     rede_resposta_limpar(r);
     if (parou(pr)) return P_PAROU;
+    if (tk) return P_TOKEN;
     if (s == 401 || s == 403) return P_PRESO;
     if (s >= 400 && s < 500 && s != 408 && s != 429) return P_NAOE;
     return P_SEM;
@@ -552,7 +554,7 @@ static int provar(const char *base, LmaManifesto *m, char **cru, unsigned *ms, c
   *cru = NULL;
   if (!url || !f || !lma_url_manifesto(base, url, LMA_URL_MAX)) goto fim;
   c = pedir(url, T_CHEQUE, pr, &r);
-  if (c != P_OK) { e = c == P_PRESO ? LMC_PRESO : c == P_NAOE ? LMC_NAOE : c == P_PAROU ? LMC_NADA : LMC_SEM; goto fim; }
+  if (c != P_OK) { e = c == P_PRESO ? LMC_PRESO : c == P_TOKEN ? LMC_TOKEN : c == P_NAOE ? LMC_NAOE : c == P_PAROU ? LMC_NADA : LMC_SEM; goto fim; }
   if (!lma_manifesto_ler(r.corpo, m)) { rede_resposta_limpar(&r); e = LMC_NAOE; goto fim; }
   *cru = r.n_corpo < 256u * 1024u ? strdup(r.corpo) : NULL;
   rede_resposta_limpar(&r);
@@ -560,7 +562,7 @@ static int provar(const char *base, LmaManifesto *m, char **cru, unsigned *ms, c
   t = SDL_GetTicks();
   if (t - ini >= T_CHEQUE || !lma_url_busca(base, m, "music", NULL, NULL, NULL, url, LMA_URL_MAX)) goto fim;
   c = pedir(url, T_CHEQUE - (t - ini), pr, &r);
-  if (c != P_OK) { e = c == P_PRESO ? LMC_PRESO : c == P_PAROU ? LMC_NADA : LMC_SEM; goto fim; }
+  if (c != P_OK) { e = c == P_PRESO ? LMC_PRESO : c == P_TOKEN ? LMC_TOKEN : c == P_PAROU ? LMC_NADA : LMC_SEM; goto fim; }
   *ms = SDL_GetTicks() - t;
   { int n = lma_busca_ler(r.corpo, f, 5);
     e = n >= 0 ? LMC_OK : LMC_SEM;
@@ -574,6 +576,7 @@ static int provar(const char *base, LmaManifesto *m, char **cru, unsigned *ms, c
         c = pedir(url, T_STREAM, pr, &r);
         if (c == P_OK) { if (lma_stream_ler(r.corpo, s) == LMA_ST_OK) e = LMC_OK; rede_resposta_limpar(&r); }
         else if (c == P_PAROU) e = LMC_NADA;
+        else if (c == P_TOKEN) e = LMC_TOKEN;
       }
       free(s);
     } }
@@ -582,7 +585,7 @@ fim:
   if (e != LMC_OK) { free(*cru); *cru = NULL; }
   return e;
 }
-static int estadoDoCheque(int c) { return c == LMC_OK ? LMAE_OK : c == LMC_PRESO ? LMAE_PRESO : c == LMC_NAOE || c == LMC_FILMES ? LMAE_QUEBRADO : LMAE_SEM; }
+static int estadoDoCheque(int c) { return c == LMC_OK ? LMAE_OK : c == LMC_PRESO ? LMAE_PRESO : c == LMC_TOKEN ? LMAE_TOKEN : c == LMC_NAOE || c == LMC_FILMES ? LMAE_QUEBRADO : LMAE_SEM; }
 
 static void soltar(void *(*f)(void *), void *a, void (*sem)(void *)) {
   pthread_t t;
@@ -596,7 +599,7 @@ static void gravarProva(int i, int c, const LmaManifesto *m, const char *cru, un
   char nome[64];
   Addon *a = &lista[i];
   a->estado = estadoDoCheque(c); a->em = (long long)time(NULL);
-  pular(a, a->estado == LMAE_SEM || a->estado == LMAE_PRESO);
+  pular(a, a->estado == LMAE_SEM || a->estado == LMAE_PRESO || a->estado == LMAE_TOKEN);
   if (c == LMC_OK) {
     a->man = *m; a->temMan = 1; a->ms = ms;
     nomeMan(perfilCarregado, a->f.chave, nome, sizeof nome);
@@ -670,7 +673,7 @@ static void *fioCheque(void *arg) {
   pthread_mutex_lock(&trava);
   if (p->ger == chequeGer) {
     cheque.estado = c; cheque.ms = ms;
-    if ((c == LMC_PRESO || c == LMC_FILMES) && m && m->nome[0]) snprintf(cheque.nome, sizeof cheque.nome, "%s", m->nome);   // refused, but it said its name
+    if ((c == LMC_PRESO || c == LMC_TOKEN || c == LMC_FILMES) && m && m->nome[0]) snprintf(cheque.nome, sizeof cheque.nome, "%s", m->nome);   // refused, but it said its name
     if (c == LMC_OK) {
       chequeMan = *m; free(chequeCru); chequeCru = cru; cru = NULL;
       snprintf(cheque.nome, sizeof cheque.nome, "%s", m->nome);
@@ -810,7 +813,7 @@ static void anotar(const Alvo *al, int c) {         // o que a rede disse deste 
   if (c == P_PAROU || c == P_NAOE) return;          // 404 de uma musica nao e falha do addon
   pthread_mutex_lock(&trava);
   if ((a = doAlvo(al))) {
-    int e = c == P_OK ? LMAE_OK : c == P_PRESO ? LMAE_PRESO : LMAE_SEM;
+    int e = c == P_OK ? LMAE_OK : c == P_PRESO ? LMAE_PRESO : c == P_TOKEN ? LMAE_TOKEN : LMAE_SEM;
     pular(a, c != P_OK);
     if (a->estado != e) { a->estado = e; a->em = (long long)time(NULL); salvarLocal(); toca(); }
     else if (c != P_OK) toca();
@@ -822,9 +825,9 @@ static void anotarStream(const Alvo *al, int c) {
   Addon *a;
   int n = 0;
   pthread_mutex_lock(&trava);
-  if ((a = doAlvo(al))) { if (c == P_PRESO) n = ++a->recusas; else if (c == P_OK) a->recusas = 0; }
+  if ((a = doAlvo(al))) { if (c == P_PRESO || c == P_TOKEN) n = ++a->recusas; else if (c == P_OK) a->recusas = 0; }
   pthread_mutex_unlock(&trava);
-  anotar(al, c == P_PRESO && n < 3 ? P_NAOE : c);
+  anotar(al, (c == P_PRESO || c == P_TOKEN) && n < 3 ? P_NAOE : c);
 }
 // O manifest que a LegaSync nao traz: buscado na primeira vez que faz falta.
 static int comManifesto(Alvo *al, const Parar *pr) {
@@ -928,23 +931,28 @@ static int cacheLer(const char *mus, const char *ch, char *faixa, size_t n) {
 static void cachePor(const char *mus, const Alvo *al, const char *faixa) {
   pthread_mutex_lock(&trava);
   if (doAlvo(al) && (cache || (cache = calloc(N_CACHE, sizeof *cache)))) {
-    Casado *c = &cache[iCache]; iCache = (iCache + 1) % N_CACHE;
+    Casado *c = NULL;
+    for (int i = 0; i < N_CACHE && !c; i++) if (!strcmp(cache[i].musica, mus) && !strcmp(cache[i].chave, al->chave)) c = &cache[i];   // another version now
+    if (!c) { c = &cache[iCache]; iCache = (iCache + 1) % N_CACHE; }
     snprintf(c->musica, sizeof c->musica, "%s", mus); snprintf(c->chave, sizeof c->chave, "%s", al->chave); snprintf(c->faixa, sizeof c->faixa, "%s", faixa);
   }
   pthread_mutex_unlock(&trava);
 }
+// What this addon has for the title and the artist. P_*.
+static int listaEm(Alvo *al, const char *tit, const char *art, LmaFaixa *f, int max, int *n, const Parar *pr) {
+  char q[400], t[260], a[160];
+  lma_consulta(tit, art, q, sizeof q);
+  lma_titulo_limpo(tit, art, t, sizeof t); lma_artista_limpo(art, a, sizeof a);
+  return buscarEm(al, q, t, a, f, max, n, pr);
+}
 // Que faixa deste addon e a musica. P_OK com faixa[0] = achou.
 static int faixaEm(Alvo *al, const char *id, const char *tit, const char *art, long dur, char *faixa, size_t nf, LmaFaixa *info, const Parar *pr) {
   LmaFaixa *f;
-  char q[400];
   int n = 0, c, k;
   faixa[0] = 0;
   if (!art[0] || dur <= 0) return P_OK;              // sem artista e duracao nao da para ter certeza
   if (!(f = calloc(20, sizeof *f))) return P_OK;
-  lma_consulta(tit, art, q, sizeof q);
-  { char t[260], a[160];
-    lma_titulo_limpo(tit, art, t, sizeof t); lma_artista_limpo(art, a, sizeof a);
-    c = buscarEm(al, q, t, a, f, 20, &n, pr); }
+  c = listaEm(al, tit, art, f, 20, &n, pr);
   if (c == P_OK && (k = lma_melhor(tit, art, dur, f, n)) >= 0) {
     snprintf(faixa, nf, "%s", f[k].id);
     if (info) *info = f[k];
@@ -953,31 +961,26 @@ static int faixaEm(Alvo *al, const char *id, const char *tit, const char *art, l
   free(f);
   return c;
 }
-static int tocarDe(Alvo *al, const LmaQuero *q, const char *direta, LmaToca *r, const Parar *pr) {
-  char faixa[400] = "", *url;
+// Asks for the sound of one track. P_OK = `r` has it; P_NAOE = the addon lists it but does not have it.
+static int pedirFaixa(Alvo *al, const char *faixa, LmaToca *r, const Parar *pr) {
+  char *url;
   LmaStream *s;
   RedeResposta rr;
-  int c, ok = 0;
-  if (al->casa) {
-    memset(r, 0, sizeof *r);
-    if (!casaFn.achar || !casaFn.achar(al->casa, q->titulo, q->artista, q->dur, r, NULL, 0) || !r->url[0]) return 0;
-    snprintf(r->chave, sizeof r->chave, "%s", al->chave); snprintf(r->nome, sizeof r->nome, "%s", al->nome);
-    return 1;
-  }
-  if (direta && direta[0]) snprintf(faixa, sizeof faixa, "%s", direta);
-  else if (!cacheLer(q->id, al->chave, faixa, sizeof faixa)) faixaEm(al, q->id, q->titulo, q->artista, q->dur, faixa, sizeof faixa, NULL, pr);
-  if (!faixa[0] || parou(pr) || comManifesto(al, pr) != P_OK) return 0;
+  int c = comManifesto(al, pr);
+  if (c != P_OK) return c == P_NAOE ? P_SEM : c;
   url = malloc(LMA_URL_MAX); s = calloc(1, sizeof *s);
+  c = P_NAOE;
   if (url && s && lma_url_stream(al->base, &al->man, faixa, al->qual, url, LMA_URL_MAX)) {
     c = pedir(url, T_STREAM, pr, &rr);
     anotarStream(al, c);
     if (c == P_OK) {
+      c = P_NAOE;
       if (lma_stream_ler(rr.corpo, s) == LMA_ST_OK) {
         // O tocador reconhece HLS e DASH pelo nome do arquivo; sem ele, uma
         // ancora (que nunca vai na rede) diz o formato.
         const char *anc = strchr(s->url, '#') ? "" : s->hls && !strstr(s->url, ".m3u8") ? "#a.m3u8" : s->dash && !strstr(s->url, ".mpd") ? "#a.mpd" : "";
         memset(r, 0, sizeof *r);
-        ok = snprintf(r->url, sizeof r->url, "%s%s", s->url, anc) < (int)sizeof r->url;
+        if (snprintf(r->url, sizeof r->url, "%s%s", s->url, anc) < (int)sizeof r->url) c = P_OK;
         snprintf(r->codec, sizeof r->codec, "%s", s->codec[0] ? s->codec : s->hls ? "hls" : s->dash ? "dash" : "audio");
         snprintf(r->chave, sizeof r->chave, "%s", al->chave); snprintf(r->nome, sizeof r->nome, "%s", al->nome);
         r->bits = s->bits; r->hz = s->hz; r->kbps = s->kbps;
@@ -986,6 +989,45 @@ static int tocarDe(Alvo *al, const LmaQuero *q, const char *direta, LmaToca *r, 
     }
   }
   free(url); free(s);
+  return c;
+}
+static int semFaixa(LmaFaixa *f, int n, const char *id) {   // the list without this track
+  int m = 0;
+  for (int i = 0; i < n; i++) if (strcmp(f[i].id, id)) { if (m != i) f[m] = f[i]; m++; }
+  return m;
+}
+#define VERSOES 3   // how many copies of a song are asked for in one addon
+static int tocarDe(Alvo *al, const LmaQuero *q, const char *direta, LmaToca *r, const Parar *pr) {
+  char faixa[400] = "";
+  LmaFaixa *f;
+  int c, n = 0, k, ok = 0, vez = 0;
+  if (al->casa) {
+    memset(r, 0, sizeof *r);
+    if (!casaFn.achar || !casaFn.achar(al->casa, q->titulo, q->artista, q->dur, r, NULL, 0) || !r->url[0]) return 0;
+    snprintf(r->chave, sizeof r->chave, "%s", al->chave); snprintf(r->nome, sizeof r->nome, "%s", al->nome);
+    return 1;
+  }
+  if (direta && direta[0]) snprintf(faixa, sizeof faixa, "%s", direta);
+  else cacheLer(q->id, al->chave, faixa, sizeof faixa);
+  if (faixa[0]) {
+    c = pedirFaixa(al, faixa, r, pr);
+    if (c != P_NAOE) return c == P_OK;
+    vez = 1;
+  }
+  // An addon may list a song it cannot give, and have another copy of it (the single, the one of the
+  // album): the same song by the rules of lma_casar, so the next best is asked before leaving it.
+  if (!q->artista[0] || q->dur <= 0 || parou(pr) || !(f = calloc(20, sizeof *f))) return 0;
+  if (listaEm(al, q->titulo, q->artista, f, 20, &n, pr) == P_OK) {
+    if (faixa[0]) n = semFaixa(f, n, faixa);
+    for (; vez < VERSOES && !ok && !parou(pr) && (k = lma_melhor(q->titulo, q->artista, q->dur, f, n)) >= 0; vez++) {
+      snprintf(faixa, sizeof faixa, "%s", f[k].id);
+      c = pedirFaixa(al, faixa, r, pr);
+      if (c == P_OK) { ok = 1; if (q->id[0]) cachePor(q->id, al, faixa); }
+      else if (c != P_NAOE) break;
+      n = semFaixa(f, n, faixa);
+    }
+  }
+  free(f);
   return ok;
 }
 // Com a trava. O "Tocar de" guardado para a musica ("" = nenhum).

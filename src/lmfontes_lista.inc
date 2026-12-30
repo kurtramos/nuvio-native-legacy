@@ -305,7 +305,7 @@ static void quando(const LmaVista *v, char *s, size_t n) {   // "Respondeu em 0,
   else if (v->checando) snprintf(s, n, "%s", i18n("Verificando…"));
   else if (v->haSeg < 0) snprintf(s, n, "%s", i18n("Ainda não verificado"));
   else if (v->estado == LMAE_OK && v->ms) { snprintf(q, sizeof q, i18n("Respondeu em %.1f s"), fmaxf(0.1f, (float)v->ms / 1000.0f)); plrui_decimal(q); snprintf(s, n, "%s, %s", q, ha); }
-  else snprintf(s, n, "%s, %s", v->estado == LMAE_OK ? i18n("Funcionando") : v->estado == LMAE_QUEBRADO ? i18n("O link parou de funcionar") : v->estado == LMAE_PRESO ? i18n("Só responde ao app dele") : i18n("Sem resposta"), ha);
+  else snprintf(s, n, "%s, %s", v->estado == LMAE_OK ? i18n("Funcionando") : v->estado == LMAE_QUEBRADO ? i18n("O link parou de funcionar") : v->estado == LMAE_PRESO ? i18n("Só responde ao app dele") : v->estado == LMAE_TOKEN ? i18n("Precisa de um código de acesso") : i18n("Sem resposta"), ha);
 }
 static const char *problema(const LmaVista *v) {
   if (!v->ligado || v->checando || v->estado == LMAE_OK || v->estado == LMAE_NOVO) return NULL;
@@ -313,6 +313,7 @@ static const char *problema(const LmaVista *v) {
   if (v->tipo == LMT_USB) return NULL;
   return v->estado == LMAE_QUEBRADO ? i18n("O link dele não leva mais a um addon. Peça um link novo a quem o mantém.")
        : v->estado == LMAE_PRESO ? i18n("Ele só responde ao app para que foi feito, então o Legacy+ não toca nada dele.")
+       : v->estado == LMAE_TOKEN ? i18n("Conecte a sua conta no site dele e cole aqui o link que ele der. Se já funcionou antes, o código venceu.")
        : i18n("Ele parou de responder. As músicas o pulam por 5 minutos, depois ele ganha outra chance.");
 }
 // O objeto grande no alto do cartao.
