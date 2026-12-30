@@ -6,6 +6,8 @@
 int layout_modo_mobile(void) { return 0; }
 float gfx_escala_ui(void) { return 1.0f; }
 int ajustes_animacoes_reduzidas(void) { return 0; }
+static int visualTeste = 1;   // o painel novo so existe no visual V2 do player
+int ajustes_player_design(void) { return visualTeste; }
 
 static int pressionar(SDL_Keycode k, int repetir) {
   SDL_Event e = {0};
@@ -111,6 +113,7 @@ int main(void) {
   pausao_iniciais(" ", ini, sizeof ini); assert(!ini[0]);
   pausao_fechar();
   visivel = temSense = 1;
+  visualTeste = 0; assert(!ptvAtivo() && pausao_alfa_barra() == 0.0f); visualTeste = 1;
   assert(ptvAtivo());
   assert(pressionar(SDLK_SPACE, 1) == PAUSAO_INTERNO && visivel);
   assert(pressionar(SDLK_KP_ENTER, 1) == PAUSAO_INTERNO && visivel);

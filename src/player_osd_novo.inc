@@ -1,6 +1,7 @@
 // OSD DO PLAYER NA TV (Fluxo 11, estudo 08, Revela e Lente).
 // Incluido por player.c: usa os estados estaticos de la. Medidas em 1920 x 1080.
 // So TV, filme e serie; canal ao vivo, toque e janela estreita seguem no OSD de antes.
+// LEGACY+: e o V2 de "Visual do player" (AJ_PLAYER_DESIGN); o padrao e o V1, o OSD de antes.
 // Foco nunca tem contorno: e superficie clara, tamanho e sombra.
 #define OSDN_BARRA_Y PLR_BARRA_Y
 #define OSDN_BARRA_H 4.0f
@@ -51,7 +52,7 @@ static int osdNovo(void) {
 #ifdef NV_PLAYER_DEBUG
   osdnLer();
 #endif
-  return osdnVar < 5 && layout_tv_ativo() && !telefoneui_ativo() && !ehCanal() &&
+  return osdnVar < 5 && ajustes_player_design() && layout_tv_ativo() && !telefoneui_ativo() && !ehCanal() &&
          NV_VTELA_W - PLR_MARGEM * 2.0f >= 1280.0f;
 }
 

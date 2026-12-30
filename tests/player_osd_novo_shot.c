@@ -352,6 +352,7 @@ int main(int argc, char **argv) {
   assert(iniciarFixtureGlass(3, init) == 0);
   perfis_carregar_ativo();
   aplicarMaterialPlayer();
+  assert(ajustes_shot_valor("playerDesignLocal", 1) && ajustes_player_design());   // o OSD novo e o visual V2
   if (getenv("NUVIO_SHOT_TEMA")) assert(ajustes_shot_valor("selected_theme", atoi(getenv("NUVIO_SHOT_TEMA"))));
   if (getenv("NUVIO_SHOT_HDR_UI")) assert(ajustes_shot_valor("hdrUiLocal", atoi(getenv("NUVIO_SHOT_HDR_UI"))));
   player_shot_quadro_cru(1);

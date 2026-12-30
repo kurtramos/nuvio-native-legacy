@@ -58,6 +58,7 @@ void ajustes_botoes_estado(int mudados);
 int  ajustes_som_nav(void);                 // SN_* (somnav.h)
 int  ajustes_som_nav_vol(void);             // 25..100
 void ajustes_definir_baixo_depois(int ligado);
+int  ajustes_player_design(void);           // 1 = the TV player with round icons (player_osd_novo.inc); 0 = the one of always
 int  ajustes_baixo_depois(void);            // Down twice in the player: what to watch next (verdepois.h)
 void ajustes_boost_estado(int ligado);                    // the value shown on its row
 int  ajustes_boost_ler(int item);

@@ -19,7 +19,9 @@ __attribute__((weak)) void ajustes_definir_guia_transparente(int v) { wave_a_tra
 #ifndef GUIAV5_UNDER_TEST
 #define GUIAV5_UNDER_TEST "../src/guiav5ui.c"
 #endif
+#define mv_aberto g5_mv_aberto_shot   /* o estado do mosaico do guia tem o nome da funcao do multiview (multivisao.h) */
 #include GUIAV5_UNDER_TEST
+#undef mv_aberto
 #include "gfx.h"
 #include "text.h"
 #include "tex_cache.h"

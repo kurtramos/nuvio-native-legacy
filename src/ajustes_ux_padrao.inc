@@ -626,3 +626,4 @@
   0, // -lmCapaViva: action row (the cover that moves)
   0, // arenaDesignLocal: 0 = V1 Classic
   0, // ltDesignLocal: 0 = V1 Classic
+  0, // playerDesignLocal: 0 = V1, the player of always

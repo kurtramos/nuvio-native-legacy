@@ -264,6 +264,7 @@ static const char *uxSinonimos(int op) {
     case AJ_ARENA_LEMBRETES: return "legacy arena jogos lembretes agendados reminders sports";
     case AJ_ARENA_ALERTAS: return "legacy arena alertas placar gol ao vivo notificacoes live score alerts goals";
     case AJ_ARENA_DESIGN: return "legacy arena jogos visual design estadio capa de jornal v1 v2 v3 classico stadium front page look sports";
+    case AJ_PLAYER_DESIGN: return "player visual design controles botoes icones redondos v1 v2 classico osd look buttons controls icons";
     case AJ_LT_DESIGN: return "legacytube visual design canais cinema v1 v2 v3 classico channels theatre look tv";
     case AJ_LM_DESIGN: return "legacymusic studio design v1 v2 v3 classico novo visual tema new look";
     case AJ_LM_SKIN: return "legacymusic studio pele visual tocando agora padrao vinil poster fita hardware";
@@ -647,7 +648,7 @@ static const char *uxCaminhoAntigo(int op) {
       return "Guia de TV";
     case AJ_PAUSA_OVERLAY: case AJ_PAUSA_COMENTARIOS: case AJ_PAUSA_NOTAS:
     case AJ_PAUSA_ELENCO: case AJ_PAUSA_AMBIENTE: case AJ_ESTAT_TAMANHO: case AJ_ESTAT_LADO:
-    case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS:
+    case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS: case AJ_PLAYER_DESIGN:
     case AJ_PLR_CLASSIF: case AJ_PLR_FORMATO: case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC:
     case AJ_PULAR_ABERTURA: case AJ_PULAR_RESUMO: case AJ_PULAR_CREDITOS:
     case AJ_SHOW_SKIP_INTRO: case AJ_SHOW_SKIP_RECAP: case AJ_SHOW_SKIP_CREDITS:

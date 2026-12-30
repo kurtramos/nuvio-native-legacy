@@ -933,7 +933,7 @@ static void pgPrevia(PvEst *e, int op, int v, float H) {
   // Os dois ajustes dos cartoes se mostram juntos: a escolha em prova e a gravada do outro.
   if (e->tipo == PV_CARTOES) { e->acab = op == AJ_CARTAO_ACAB ? v : ajustes_cartao_acab(); e->forma = op == AJ_CARTAO_FORMA ? v : ajustes_fil_forma(); }
   // Fluxo 11: a mesma previa do player serve nas colunas e na lista.
-  if (r2Ativo() || op == AJ_PLR_BOTOES_LADO || op == AJ_PLR_INFO_POS) {
+  if (r2Ativo() || op == AJ_PLR_BOTOES_LADO || op == AJ_PLR_INFO_POS || op == AJ_PLAYER_DESIGN) {
     for (int i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == op) { pgPecaPor(e, i, op); break; }
   }
 }

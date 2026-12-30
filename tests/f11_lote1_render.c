@@ -358,6 +358,7 @@ int main(int argc, char **argv) {
 
   writeFile(dados, "ajustes.txt",
             "idioma 0\n"
+            "playerDesignLocal 1\n"   // o OSD novo e o visual V2
             "animacoes 0\n"
             "vidroLocal 1\n"
             "vidroContornoLocal 0\n"

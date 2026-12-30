@@ -1315,6 +1315,8 @@ typedef enum {
   // The look of Legacy Arena (0 Classic, 1 Stadium) and of LegacyTube (0 Classic, 1 Channels). A new
   // look goes at the END of its list: the index is what is saved. Local, per profile, append-only.
   AJ_ARENA_DESIGN, AJ_LT_DESIGN,
+  // The look of the TV player: 0 = the one of always (V1), 1 = the round icons (V2, player_osd_novo.inc). Local, append-only.
+  AJ_PLAYER_DESIGN,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -2165,6 +2167,7 @@ static const char *V_PREVIA_PROV[] = { "Seekr.tv", "OpenSeek (servidor próprio)
 static const char *V_MANTER_PRAZO[] = { "2 min", "5 min", "10 min", "30 min", "Sem limite" };
 static const char *V_ARENA_DESIGN[] = { "V1 · Clássico", "V2 · Estádio", "V3 · Capa de jornal" };
 static const char *V_LT_DESIGN[] = { "V1 · Clássico", "V2 · Cinema", "V3 · Canais" };
+static const char *V_PLAYER_DESIGN[] = { "V1 · Clássico", "V2 · Ícones" };
 static const char *V_LM_DESIGN[] = { "V1 · Clássico", "V2 · Studio", "V3 · Novo visual" };
 static const char *V_LM_SKIN[] = { "Padrão", "Vinil", "Pôster", "Fita", "Hardware" };
 static const char *V_LM_MAQUINA[] = { "Toca-fitas", "Gravador de rolo", "Toca-discos", "Rádio portátil" };
@@ -2974,6 +2977,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Capa que se move"),                                  // -lmCapaViva: opens the page (lmaddontela.h)
   ESC("Visual da Legacy Arena", V_ARENA_DESIGN, 3),          // local: arenaDesignLocal
   ESC("Visual do LegacyTube", V_LT_DESIGN, 3),               // local: ltDesignLocal
+  ESC("Visual do player", V_PLAYER_DESIGN, 2),               // local: playerDesignLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3559,6 +3563,7 @@ static const char *CHAVE[] = {
   "-lmGiro",
   "-lmCapaViva",
   "arenaDesignLocal", "ltDesignLocal",
+  "playerDesignLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4944,6 +4949,7 @@ int ajustes_pausa_elenco(void)        { return lig(AJ_PAUSA_ELENCO); }
 int ajustes_pausa_ambiente(void)      { return lig(AJ_PAUSA_AMBIENTE); }
 int ajustes_player_botoes_esquerda(void) { return valor[AJ_PLR_BOTOES_LADO] == 1; }
 int ajustes_player_info_acima(void)      { return valor[AJ_PLR_INFO_POS] == 1; }
+int ajustes_player_design(void)          { return valor[AJ_PLAYER_DESIGN] == 1; }
 int ajustes_reacao_creditos(void)     { return lig(AJ_REACAO_CREDITOS); }
 int ajustes_dormiu(void)              { return lig(AJ_DORMIU); }
 int ajustes_plr_codec(void)           { return lig(AJ_PLR_CODEC); }
@@ -5434,7 +5440,8 @@ static int ajOpcoesListaIdx(int op, int v) {
 static int ajOpcaoDisponivel(int op) {
   if (op == AJ_BOTOES && edPerfil) return 0;
   if (op == AJ_BOOST && edPerfil) return 0;   // it changes this device, not the profile being edited
-  if (op == AJ_PLR_BOTOES_LADO || op == AJ_PLR_INFO_POS) return layout_tv_ativo();
+  if (op == AJ_PLAYER_DESIGN) return layout_tv_ativo();
+  if (op == AJ_PLR_BOTOES_LADO || op == AJ_PLR_INFO_POS) return layout_tv_ativo() && ajustes_player_design();   // so o V2 tem esses botoes
   if (op == AJ_MENU_ESPORTES && foraDestaPlataforma(op)) return 0;
 #ifdef NV_DESKTOP_UI
   if (ajDesktopOculta(op)) return 0;
@@ -9806,7 +9813,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI:
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: case AJ_LM_GIRO: case AJ_LM_CAPA_VIVA: /* a LegacyMusic e so do Android */
-    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: /* os visuais do Legacy+ */
+    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: case AJ_PLAYER_DESIGN: /* os visuais do Legacy+ */
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
@@ -12497,6 +12504,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ARENA_ALERTAS: return "Mostra avisos discretos de gols, placares e início de jogos enquanto você navega ou assiste. Respeita o modo Esconder placar.";
     case AJ_ARENA_DESIGN: return "V1 é o de sempre. V2 é o estádio, com a torcida nas cores dos times. V3 é a capa de jornal, com números enormes. OK mostra os três e deixa testar.";
     case AJ_LT_DESIGN: return "V1 é o de sempre. V2 é um cinema iluminado pelo vídeo. V3 transforma suas inscrições em canais de TV. OK mostra os três e deixa testar.";
+    case AJ_PLAYER_DESIGN: return "Como ficam os controles e as folhas do player em filmes e séries na TV. V1 é o de sempre. V2 tem botões redondos, e cada folha cresce do botão que a abriu.";
     case AJ_LM_DESIGN: return "Três visuais para escolher. V1 Clássico: igual ao de sempre. V2 Studio: vários estilos do Tocando agora, biblioteca Hi-Res e Meu servidor. V3 Novo visual: páginas de artista e de álbum, capas grandes e suas próprias playlists.";
     case AJ_LM_SKIN: return "Visual da tela Tocando agora no LegacyMusic Studio: Padrão, Vinil giratório com braço, Pôster com letra palavra por palavra ou Fita com dois carretéis.";
     case AJ_LM_VINIL: return "Escolha entre 16 acabamentos de disco para o visual Vinil do LegacyMusic Studio.";
@@ -13405,6 +13413,7 @@ static const char *beneficioProprio(int op) {
     case AJ_QUAL_SERIES: return "Do episódio em que você está.";
     case AJ_QUAL_HOME: return "Nos títulos que você já abriu.";
     case AJ_BAIXO_DEPOIS: return "Troque de título sem sair do vídeo.";
+    case AJ_PLAYER_DESIGN: return "Os controles e as folhas sobre o filme.";
     case AJ_VELOCIDADE: return "Mede a sua internet e diz quantos GB tocam sem travar.";
     case AJ_APOIAR: return "Códigos para apoiar quem faz o Nuvio, pelo celular.";
     case AJ_VER_REGISTRO: return "Abre o registro do app ao vivo, por cima desta tela.";
@@ -17271,7 +17280,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_LEG_ASS_PESO:
     case AJ_AUD_LINGUA: case AJ_AUD_LINGUA2: case AJ_PAUSA_OVERLAY: case AJ_PLR_CLASSIF: case AJ_TELA_ABERTURA: case AJ_ABERTURA_ADDON: case AJ_ABERTURA_FUNDO: case AJ_ABERTURA_ESTILO: case AJ_FONTE_MANUAL:
     case AJ_PLR_FORMATO: case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC:
-    case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS:
+    case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS: case AJ_PLAYER_DESIGN:
     case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_ORDEM_ADDON: case AJ_SELOS_CORES: case AJ_SOURCE_BADGE_POSITION: case AJ_FONTE_TOCAR_CONFERINDO: case AJ_FONTE_AQUECER: case AJ_FONTE_CONFERIR_VARIAS: case AJ_FONTE_PREPARAR: case AJ_FONTE_PRECARREGAR:
     case AJ_FONTE_GRUPO: case AJ_FONTE_GRUPO_SESSOES:
     case AJ_LINK_REUSAR: case AJ_LINK_PRAZO:

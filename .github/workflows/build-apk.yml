@@ -132,6 +132,17 @@ jobs:
           # its own icon and banner, with the "2.1" badge (tools/legacyplus_selo21.py)
           cp -rv android/selo21/. android/app/src/main/res/
 
+      # catchup/2.1 (our app joined with the newest 2.1 work of iqui27, to compare with
+      # the 2.1 test app): once more its own package and name, beside the other two.
+      - name: Side-by-side test app (catchup/2.1)
+        if: github.ref == 'refs/heads/catchup/2.1'
+        run: |
+          echo "NUVIO_APP_SUFIXO=.v21c" >> "$GITHUB_ENV"
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Nuvio Legacy+ 2.1 Catch-up</string>#' android/app/src/main/res/values/strings.xml
+          grep -n app_name android/app/src/main/res/values/strings.xml
+          # the same icons with an orange "2.1+" badge (tools/legacyplus_selo21.py catchup)
+          cp -rv android/selo21c/. android/app/src/main/res/
+
       # The same signing key on every build, so each one installs over the
       # previous one (and the in-app update works). Standard debug keystore
       # (alias androiddebugkey, password android) kept in a secret.
@@ -433,7 +444,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [ajustes_tri_blades, ajustes_iptv, ajustes_tri, ajustes_tri_review, f05_1d_esportes_match, guia_catalogo_tv, guiacache, jogos, ajustes_previa_celular, arena_celular, resolucao, gpunivel_ajuda, ficha_aberta, carrossel_reindexa, trailerapple]
+        test: [ajustes_tri_blades, ajustes_iptv, ajustes_tri, ajustes_tri_review, f05_1d_esportes_match, guia_catalogo_tv, guiacache, jogos, ajustes_previa_celular, arena_celular, resolucao, gpunivel_ajuda, ficha_aberta, carrossel_reindexa, trailerapple, perfilvaga, perfis21]
     steps:
       - uses: actions/checkout@v4
         with:

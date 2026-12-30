@@ -11,7 +11,8 @@ static struct {
 } ptv;
 static int elIdx, nEl; // somente as fotos com acao em Neste episodio
 
-static int ptvAtivo(void) { return layout_tv_ativo() && !telefoneui_ativo() && NV_TELA_W - 192.0f >= 1280.0f; }
+// Belongs to the V2 player look (Ajustes > Visual do player): with V1 the pause screen is the one of always, below in pausao.c.
+static int ptvAtivo(void) { return ajustes_player_design() && layout_tv_ativo() && !telefoneui_ativo() && NV_TELA_W - 192.0f >= 1280.0f; }
 static void ptvReset(void) {
   senseFoco = temSense = comFoco = elFoco = 0;
   elIdx = nEl = 0;

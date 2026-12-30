@@ -4,28 +4,35 @@ Reads the real icon files and writes the badged ones to android/selo21/, in the 
 folders as android/app/src/main/res. The build of merge/2.1 copies them over; the
 everyday Nuvio Legacy+ never changes.
 
-Use:  python -I -X utf8 tools/legacyplus_selo21.py
+With "catchup" it makes the orange "2.1+" badge of the third app (catchup/2.1: ours joined
+with the newest 2.1 work of iqui27) in android/selo21c/.
+
+Use:  python -I -X utf8 tools/legacyplus_selo21.py [catchup]
 """
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 RAIZ = Path(__file__).resolve().parent.parent
 RES = RAIZ / "android" / "app" / "src" / "main" / "res"
-OUT = RAIZ / "android" / "selo21"
+CATCHUP = "catchup" in sys.argv[1:]
+OUT = RAIZ / "android" / ("selo21c" if CATCHUP else "selo21")
+LABEL = "2.1+" if CATCHUP else "2.1"
+COLOURS = ((255, 159, 28), (239, 68, 68)) if CATCHUP else ((58, 160, 255), (139, 92, 246))
 K = 4  # drawn 4x and reduced: smooth edges
 
 
 def pill(h):
     H = h * K
     font = ImageFont.truetype(str(RAIZ / "deploy/app/fonts/Montserrat-Bold.ttf"), int(H * .62))
-    w = int(font.getlength("2.1") + H * .72)
+    w = int(font.getlength(LABEL) + H * .72)
     g = Image.new("RGB", (w, H))
     d = ImageDraw.Draw(g)
     for x in range(w):
-        d.line([(x, 0), (x, H)], fill=tuple(int(a + (b - a) * x / w) for a, b in zip((58, 160, 255), (139, 92, 246))))
+        d.line([(x, 0), (x, H)], fill=tuple(int(a + (b - a) * x / w) for a, b in zip(*COLOURS)))
     m = Image.new("L", (w, H))
     ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, H - 1), H // 2, fill=255)
-    d.text((w / 2, H / 2), "2.1", font=font, fill="white", anchor="mm")
+    d.text((w / 2, H / 2), LABEL, font=font, fill="white", anchor="mm")
     g = g.convert("RGBA")
     g.putalpha(m)
     return g

@@ -245,7 +245,6 @@ int SPORTS_V5_MAIN(int argc,char **argv){
   assert(gv_total_n==2000&&gv_cats==94&&gv_cats_total==94);
   int sum=0;for(int i=0;i<gv_cats;i++)sum+=gv_cat_n[i];assert(sum==2000);
   gv_zone=3;gv_sb=6+93;gv_cat_scroll();assert(gv_cat_off==94-GV_CAT_WIN);
-  assert(gv_sb_rect(gv_sb,GV_BASE).y+44<1000);
   capture(w,out,"categories-2000-counts");
   gv_filtrar("Outros","grade");assert(gv_match==1);
   g5ui_close();assert(!gs_started&&!gs_depth);

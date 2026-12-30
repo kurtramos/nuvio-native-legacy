@@ -89,7 +89,9 @@ VERBATIM = {"Watchlist Trakt", "S%dE%d", "S%d:E%d", "%s S%dE%d", "%s — S%dE%d%
             # Nome de produto, sigla ou formato que a lingua escreve em latim mesmo:
             "Spotlight 4:3", "SF", "Logo", "Sense", "Nuvio Sense",
             # "X de Y" que o japones e o chines escrevem com barra ("3 / 8"):
-            "%.1f / %d MB · %d%%", "%d / %d", "%d / 8", "%s  ·  %d / %d"}
+            "%.1f / %d MB · %d%%", "%d / %d", "%d / 8", "%s  ·  %d / %d",
+            # So numeros e nomes que chegam prontos (o coreano escreve a data com pontos):
+            "%s %d/%d", "%s, %d Hz", "%s / %s", "%s · %d × %d, %d Hz", "2024. 2. 29."}
 SIMPLES = {"n": 10, "t": 9, "r": 13, "0": 0, '"': 34, "\\": 92, "'": 39}
 
 def decodificar(s):

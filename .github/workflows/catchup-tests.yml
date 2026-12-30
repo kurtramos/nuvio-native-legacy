@@ -1,0 +1,134 @@
+name: Catch-up tests
+
+# The branch catchup/2.1 joins two lines of work: Legacy+ 2.1 (build 219) and the
+# newest 2.1 work of iqui27. This runs every test of tests/ (without the drawing
+# programs, like tools/testa-tudo.sh) on the joined app AND on the two versions it
+# came from, in slices side by side, and lists the tests that only fail in the join.
+# The two old versions never change: their results are kept in the cache.
+
+on:
+  push:
+    branches: ["catchup/2.1"]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "tools/**"
+      - "deploy/app/**"
+      - "android/**"
+      - ".github/workflows/catchup-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catchup-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LEGACY: f3ed81b0d
+  IQUI: f816c92aa
+  PARTS: 9
+
+jobs:
+  run:
+    name: ${{ matrix.tree }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 14   # leaves runners free for the app builds
+      matrix:
+        tree: [join, legacy, iqui]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Results of this old version
+        id: old
+        if: matrix.tree != 'join'
+        uses: actions/cache@v4
+        with:
+          path: res
+          key: catchup-tests-1-${{ matrix.tree }}-${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}-${{ matrix.part }}of${{ env.PARTS }}
+      - uses: actions/checkout@v4
+        if: steps.old.outputs.cache-hit != 'true'
+        with:
+          fetch-depth: 0   # some tests compare with an older version
+          path: app
+      - name: The version to test
+        if: steps.old.outputs.cache-hit != 'true' && matrix.tree != 'join'
+        working-directory: app
+        run: git checkout -q ${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}
+      - name: Install what the tests use
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ripgrep pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev libssl-dev libcurl4-openssl-dev libass-dev libfribidi-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libswscale-dev xvfb ffmpeg python3-pil python3-numpy >/dev/null
+      - name: Tests
+        if: steps.old.outputs.cache-hit != 'true'
+        working-directory: app
+        run: |
+          mkdir -p ../res/logs
+          ls tests/*.sh | grep -Ev '(_shot|/cinematic|/director|/webp-tizen|/webp-vidaa-st|/tizen-clock|/salvospainel_perf|/fluidez_perf_player|/fluidez_perf_guia)\.sh$' |
+            awk -v n="$PARTS" -v p="${{ matrix.part }}" 'NR % n == p' > ../lista
+          wc -l < ../lista
+          cat > ../um.sh <<'UM'
+          n=$(basename "$1" .sh); o=../res/logs/$n.log
+          timeout -k 5 300 bash "$1" > "$o" 2>&1; rc=$?
+          if [ $rc = 0 ]; then
+            if grep -Eq '(^|[^A-Za-z])SKIP([^A-Za-z]|$)' "$o"; then echo "skip $n"; else echo "ok $n"; fi
+            rm -f "$o"
+          else echo "fail $n $rc"; tail -c 6000 "$o" > "$o.t"; mv "$o.t" "$o"; fi
+          UM
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
+          xargs -a ../lista -n1 -P "$(nproc)" timeout -k 10 330 bash ../um.sh > ../res/${{ matrix.tree }}-${{ matrix.part }}.txt || true
+          cut -d' ' -f1 ../res/${{ matrix.tree }}-${{ matrix.part }}.txt | sort | uniq -c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.tree }}-${{ matrix.part }}
+          path: res
+          retention-days: 14
+
+  compare:
+    name: What only fails in the join
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: res-*
+          path: all
+      - run: |
+          cat > c.py <<'PY'
+          import glob, os, collections
+          r = collections.defaultdict(dict)
+          for f in glob.glob('all/res-*/*.txt'):
+              t = os.path.basename(f).split('-')[0]
+              for l in open(f):
+                  a = l.split()
+                  if len(a) >= 2: r[a[1]][t] = a[0] + (' ' + a[2] if len(a) > 2 else '')
+          def g(n, t): return r[n].get(t, '-')
+          names = sorted(r)
+          bad = [n for n in names if g(n, 'join').startswith('fail')]
+          new = [n for n in bad if not (g(n, 'legacy').startswith('fail') and g(n, 'iqui').startswith('fail'))]
+          both = [n for n in bad if n not in new]
+          gone = [n for n in names if g(n, 'join') == '-']
+          out = [f'{len(names)} tests. In the join: ' + ', '.join(f'{v} {k}' for k, v in collections.Counter(g(n, 'join').split()[0] for n in names).most_common()),
+                 '', f'FAIL IN THE JOIN, NOT IN BOTH OLD VERSIONS ({len(new)}): test | join | build 219 | iqui27']
+          out += [f'{n} | {g(n, "join")} | {g(n, "legacy")} | {g(n, "iqui")}' for n in new]
+          out += ['', f'FAIL EVERYWHERE ({len(both)}): ' + ' '.join(both), '', f'NOT IN THE JOIN ({len(gone)}): ' + ' '.join(gone)]
+          open('result.txt', 'w').write('\n'.join(out) + '\n')
+          os.makedirs('logs', exist_ok=True)
+          for n in new:
+              for f in glob.glob(f'all/res-*/logs/{n}.log'):
+                  t = f.replace('\\', '/').split('/')[1].split('-')[1]
+                  open(f'logs/{n}.{t}.log', 'w').write(open(f, errors='replace').read())
+          print('\n'.join(out))
+          PY
+          python3 c.py; { echo '```'; head -c 60000 result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catchup-tests-result
+          path: |
+            result.txt
+            logs
