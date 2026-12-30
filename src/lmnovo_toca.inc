@@ -218,6 +218,14 @@ static float barra(float x, float y, float w) {   // the bar, the times and the 
   linhaTempo(x, y, w, 6);
   horas(a, sizeof a, b, sizeof b);
   m = etiqueta(x + w * 0.5f, t - X(1), 13.5f, 1);
+  if (m > 0.0f && !semAlvo && lmus_pode_melhorar()) {   // an up-arrow next to the badge: tap it to look for a lossless source
+    float bh = X(13.5f * 1.95f), by = t - X(1), aw = X(17), cx = x + w * 0.5f + m * 0.5f + aw * 0.5f;
+    GfxRect br = { x + w * 0.5f - m * 0.5f, by, m + aw, bh };
+    int fo = emFoco(N_ETQ);
+    if (fo) gfx_anel_fora(br, bh * 0.5f, X(2), X(2.2f), 1, 1, 1, 1);
+    ico("aj_circle-arrow-up", cx, by + bh * 0.5f, X(13), fo ? CP : CA(), 1.0f);
+    item(N_ETQ, br);
+  }
   TT(e, a, x, t + (X(26) - altE(e)) * 0.5f, (w - m) * 0.5f, CW, 0.72f, 0);
   TT(e, b, x + w, t + (X(26) - altE(e)) * 0.5f, (w - m) * 0.5f, CW, 0.72f, 2);
   return X(6 + 9 + 26);
@@ -322,6 +330,7 @@ static const char *botaoNome(int id) {
   switch (id) {
     case N_LETRA: return i18n("Letras"); case N_FILA: return i18n("Fila"); case N_ESTILO: return i18n("Estilo do player");
     case N_CORACAO: return lmus_salva(curIt.id) ? i18n("Tirar das curtidas") : i18n("Curtir");
+    case N_ETQ: return i18n("Melhorar a qualidade");
     case N_CAMINHO: return i18n("Caminho do áudio"); case N_GIRA: return i18n("Girar o player"); case N_MAIS: return i18n("Mais opções");
     case N_ALEA: return i18n("Aleatório"); case N_ANT: return i18n("Anterior"); case N_PROX: return i18n("Próxima");
     case N_PLAY: return lmus_estado() == LM_TOCANDO ? i18n("Pausar") : i18n("Tocar");

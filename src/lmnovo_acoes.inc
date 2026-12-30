@@ -131,7 +131,7 @@ static void procurarPasso(void) {
 // --- the menus ---------------------------------------------------------------------------------------
 enum { M_SEGUINTE = 1, M_FILA, M_ARTISTA, M_ALBUM, M_RADIO, M_LISTA, M_SALVAR, M_PARAR, M_MOVER, M_TIRAF, M_TIRAL, M_SOBE, M_DESCE, M_SEGUEA, M_HIST,
        M_EQ, M_REP, M_ALEA, M_ESTILO, M_MOSTRA, M_GIRA, M_CAMINHO, M_TOCARDE, M_CONT, M_CARTAO, M_PARATUDO,
-       M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_PRIMEIRO, M_ENC, M_LNOVA, M_LPOR, M_BIB = 1000 };
+       M_CTOCA, M_CALEA, M_CABRE, M_CGUARDA, M_CFILA, M_CNOME, M_CAPAGA, M_PRIMEIRO, M_ENC, M_MELHOR, M_LNOVA, M_LPOR, M_BIB = 1000 };
 typedef struct { int c; const char *ic; char s[120], v[90]; int on; } MItem;
 static MItem mi[40]; static int nMi, confirma, listaDe;   // listaDe: the menu came from the playlists' choice
 static void M(int c, const char *ic, const char *s, const char *v, int on) {
@@ -181,6 +181,7 @@ static void montarMenu(void) {
     if (tl.t == T_INICIO && !local && ltbib_hist_achar(legacytube_bib(), it_->id) && mCtx == CTX_LISTA) M(M_HIST, "aj_clock", i18n("Tirar do histórico"), NULL, 0);
     if (mCtx == CTX_TOCANDO) {
       const SomEq *eq = som_eq();
+      if (lmus_pode_melhorar()) M(M_MELHOR, "aj_gem", i18n("Melhorar a qualidade"), i18n("Procurar uma fonte sem perdas"), 0);
       int rep = lmus_repeticao();
       char de[80] = "";
       if (!strcmp(lmus_fonte(), LMA_YT)) snprintf(de, sizeof de, "YouTube Music"); else if (lmus_fonte()[0]) lmaddon_nome_de(lmus_fonte(), de, sizeof de);
@@ -280,6 +281,7 @@ static void menuAcao(int k) {
     case M_DESCE: lmcol_mover(prop, mK, 1); foco = ID(0, mK + 1); focarFoco = 1; break;
     case M_SEGUEA: { int s = lmpv_seguir_alternar(&mf.it); char t[160]; snprintf(t, sizeof t, s ? i18n("Seguindo %s") : i18n("Deixou de seguir %s"), mf.it.canal); ilha_avisar("lmseg", ILHA_OK, s ? "aj_check" : "aj_user", t, 2400u, 0); break; }
     case M_HIST: if (ltbib_hist_remover(legacytube_bib(), mf.it.id)) legacytube_bib_gravar(); lRec.n = 0; listaPor(&lRec, tmpIt, recentes(tmpIt, 24)); break;
+    case M_MELHOR: lmus_melhorar(); break;
     case M_EQ: eqtela_abrir(); break;
     case M_ESTILO: folhaAbrir(OV_ESTILO); break;
     case M_MOSTRA: folhaAbrir(OV_MOSTRAR); break;
@@ -462,6 +464,7 @@ static void ativar(int id) {
     case N_CANTA: clCanta = !clCanta; if (clCanta) clMexeu = agoraT - CL_FICA; break;   // the buttons leave at once and the large words come
     case N_FECHA: voltar(); break;
     case N_ARTISTA: { LmpFaixa f; faixaDe(&curIt, &f); irArtistaDe(&f, 1); break; }
+    case N_ETQ: lmus_melhorar(); break;
     case L_TRAD: ajustes_lm_definir_traduzir(!ajustes_lm_traduzir()); break;
     case L_ROM: ajustes_lm_definir_romanizar(!ajustes_lm_romanizar()); break;
     case L_MENOS: case L_MAIS: lmus_letra_ajustar(lmus_letra_ajuste() + (id == L_MAIS ? 100 : -100)); break;

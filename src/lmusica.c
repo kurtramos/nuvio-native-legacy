@@ -752,6 +752,52 @@ int lmus_salvar_alternar(const LtItem *it) {
   } else ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Muitas tentativas. Espere um minuto e tente de novo."), 3500u, 0);
   return lmus_salvar_passo() | mudou;
 }
+// --- upgrade the current song to a lossless source ------------------------------------
+static char melhorarId[64];        // the song being upgraded ("" = none)
+static Uint32 melhorarDesde;       // when the ask started
+static int seloSemPerdas(const char *s) {
+  if (strstr(s, "Hi-Res") || strstr(s, "Lossless")) return 1;
+  { char c[16]; size_t i; for (i = 0; i + 1 < sizeof c && s[i] && s[i] != ' '; i++) c[i] = s[i]; c[i] = 0; return lms_codec_sem_perdas(c); }
+}
+int lmus_pode_melhorar(void) {
+  int ci = atualIdx();
+  if (ci < 0 || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return 0;
+  if (tocaVersao != LMK_MUSICA || lmus_id_local(fila[ci].id)) return 0;
+  if (!codecAtual[0] || (lms_codec_sem_perdas(codecAtual) && bitsAtual >= 16)) return 0;   // nothing known, or already lossless
+  return lmaddon_n() > 0;   // some music source to try
+}
+void lmus_melhorar(void) {
+  int ci = atualIdx();
+  if (!lmus_pode_melhorar() || ci < 0) return;
+  snprintf(melhorarId, sizeof melhorarId, "%s", fila[ci].id);
+  melhorarDesde = SDL_GetTicks() | 1u;
+  lmaddon_fontes_pedir(&fila[ci]);
+  ilha_avisar("lmupgrade", ILHA_INFO, "aj_gem", i18n("Procurando uma fonte sem perdas…"), 20000u, 0);
+}
+static void passoMelhorar(void) {
+  LmaFonte f[LMA_TODAS];
+  int n, ci = atualIdx(), melhor = -1, pend = 0;
+  const char *atual;
+  if (!melhorarDesde) return;
+  if (ci < 0 || strcmp(fila[ci].id, melhorarId)) { melhorarDesde = 0; ilha_retirar("lmupgrade"); return; }
+  n = lmaddon_fontes(f, LMA_TODAS);
+  atual = lmus_fonte();
+  for (int i = 0; i < n; i++) {
+    if (f[i].estado == LMF_PERGUNTANDO) pend = 1;
+    else if (melhor < 0 && f[i].estado == LMF_TEM && seloSemPerdas(f[i].selo) && strcmp(f[i].chave, atual)) melhor = i;
+  }
+  if (melhor >= 0) {
+    char msg[90];
+    snprintf(msg, sizeof msg, i18n("Melhorando para %s"), f[melhor].selo[0] ? f[melhor].selo : i18n("sem perdas"));
+    lmaddon_escolher(melhorarId, f[melhor].chave);
+    melhorarDesde = 0;
+    ilha_avisar("lmupgrade", ILHA_OK, "aj_gem", msg, 3000u, 0);
+    lmus_fonte_mudou();
+  } else if (!pend || SDL_GetTicks() - melhorarDesde > 15000u) {
+    melhorarDesde = 0;
+    ilha_avisar("lmupgrade", ILHA_INFO, "aj_info", i18n("Nenhuma fonte com melhor qualidade"), 3000u, 0);
+  }
+}
 void lmus_fonte_mudou(void) {
   agoraFonte[0] = 0;
   pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);
@@ -1425,6 +1471,7 @@ void lmus_passo(int naTela) {
                   q >= 0 ? nomeTrecho(trechos[q].categoria) : i18n("Trecho pulado"), 2500u, 0);
     }
   }
+  passoMelhorar();
 }
 
 int lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,
