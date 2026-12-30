@@ -37,16 +37,40 @@ static int grTotal(void) {
   for (i = 0; i < l; i++) n += linhaN(i);
   return n;
 }
+// What OK does on the cell in focus (acaoOk): the reminder of a programme that has
+// not started, the recording of a past one or the channel. NULL = nothing to offer.
+static const char *grOk(const GCanal *c, const EpgProg *p, time_t agoraT, int li) {
+  if (c && p->ini > agoraT) return li >= 0 ? "Cancelar lembrete" : "Lembrar";
+  if (c && p->fim <= agoraT && fabsf(tempoDesloc()) >= 1.0f && !recTem(c, p, agoraT)) return NULL;
+  return "Assistir";
+}
 // Um programa. `f` 1 = em foco: papel claro (ou o acento da pessoa) e 106 de alto.
-static void grCelula(const EpgProg *p, float x0, float x1, float y, float h, int foc, time_t agoraT, float a) {
+// `c` NULL = o bloco de um vao sem programa.
+static void grCelula(const GCanal *c, const EpgProg *p, float x0, float x1, float y, float h, int foc, time_t agoraT, float a) {
   GfxRect r = { x0, y, x1 - x0, h };
   char s[80];
   float tinta = ajustes_foco_acento() ? (float)plrui_tinta() / 255.0f : 0.045f, mx = fminf(x1, GR_SEG + 20.0f) - x0 - 40.0f;
+  // The bell of a reminder and the dot of a programme that can be replayed, in the
+  // right corner as in the list of the Guide.
+  int li = c && p->ini > agoraT ? guia_lembrete_achar(c->id, p->ini, p->titulo) : -1, rec = recTem(c, p, agoraT);
+  float mt = mx, xs = x0 + 20.0f + mx;
   if (r.w < 12.0f) return;
+  if ((li >= 0 || rec) && mx >= 60.0f) {
+    mt = mx - 34.0f;
+    if (li >= 0) {
+      const Lembrete *lm = lembrete_item(li);
+      if (lm && (lm->ini != p->ini || lm->fim != p->fim)) lembrete_ajustar(li, p->ini, p->fim);
+    }
+  } else { li = -1; rec = 0; }
   if (!foc) {
     gfx_cor(r, 14.0f / h, 1, 1, 1, 0.05f * a);
     if (mx < 60.0f) return;
-    grTx(txt_papel_vod(22, 500), p->titulo, NV_C_TEXT_PRIMARY, x0 + 20.0f, y + 12.0f, mx, a);
+    if (li >= 0) {
+      float ar, ag, ab;
+      ajustes_acento(&ar, &ag, &ab);
+      gfx_icone((GfxRect){ xs - 24.0f, y + 12.0f, 24.0f, 24.0f }, "sino", ar, ag, ab, a);
+    } else if (rec) gfx_cor((GfxRect){ xs - 12.0f, y + 20.0f, 10.0f, 10.0f }, 0.5f, 0.22f, 0.84f, 0.48f, a);
+    grTx(txt_papel_vod(22, 500), p->titulo, NV_C_TEXT_PRIMARY, x0 + 20.0f, y + 12.0f, mt, a);
     grHoras(s, sizeof s, p);
     if (mx > 100.0f) grTx(txt_papel_vod(16, 500), s, NV_C_GLASS_FG_66, x0 + 20.0f, y + 44.0f, mx, a);
     return;
@@ -57,7 +81,9 @@ static void grCelula(const EpgProg *p, float x0, float x1, float y, float h, int
     gfx_cor(r, 16.0f / h, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), a);
   }
   if (mx < 30.0f) return;
-  { TxtLinha l = txt_linha_corta_bruta(txt_papel_vod(24, 700), p->titulo, 255, 255, 255, 255, mx);
+  if (li >= 0) gfx_icone((GfxRect){ xs - 24.0f, y + 14.0f, 24.0f, 24.0f }, "sino", tinta, tinta, tinta, a);
+  else if (rec) gfx_cor((GfxRect){ xs - 14.0f, y + 20.0f, 12.0f, 12.0f }, 0.5f, 0.08f, 0.52f, 0.27f, a);
+  { TxtLinha l = txt_linha_corta_bruta(txt_papel_vod(24, 700), p->titulo, 255, 255, 255, 255, mt);
     float b = a * anim_clamp((h - 88.0f) / 16.0f, 0.0f, 1.0f);
     txt_desenhar_tom(l, x0 + 20.0f, y + 12.0f, tinta, tinta, tinta, a);
     grHoras(s, sizeof s, p);
@@ -71,9 +97,10 @@ static void grCelula(const EpgProg *p, float x0, float x1, float y, float h, int
     else snprintf(s, sizeof s, "%s", i18n("Já passou"));
     l = txt_linha_corta_bruta(txt_papel_vod(18, 500), s, 255, 255, 255, 255, mx);
     txt_desenhar_tom(l, x0 + 20.0f, y + 71.0f, tinta, tinta, tinta, b * 0.82f);
-    if (mx > (float)l.w + 170.0f) {
-      TxtLinha v = txt_linha(txt_papel_vod(18, 600), i18n("Assistir"), 255, 255, 255, 255);
-      TxtLinha o = txt_linha(txt_papel_vod(18, 700), "OK", 255, 255, 255, 255);
+    const char *ok = grOk(c, p, agoraT, li);
+    TxtLinha v = txt_linha(txt_papel_vod(18, 600), i18n(ok ? ok : "Assistir"), 255, 255, 255, 255);
+    TxtLinha o = txt_linha(txt_papel_vod(18, 700), "OK", 255, 255, 255, 255);
+    if (ok && mx > (float)(l.w + v.w + o.w) + 40.0f) {
       float xv = fminf(x1, GR_SEG + 20.0f) - 20.0f - (float)v.w;
       txt_desenhar_tom(v, xv, y + 71.0f, tinta, tinta, tinta, b);
       txt_desenhar_tom(o, xv - 8.0f - (float)o.w, y + 71.0f, tinta, tinta, tinta, b);
@@ -111,7 +138,7 @@ static void grLinha(GCanal *c, float y, float cresce, int foc, time_t ini, time_
         x0 = GR_FX + (float)(de - ini) / 60.0f * GR_PPM; x1 = GR_FX + (float)(ate - ini) / 60.0f * GR_PPM - (i < n ? 10.0f : 0.0f);
         f = foc && !focado && tFoco >= de && tFoco < ate;
         focado |= f;
-        grCelula(&v, x0, x1, f ? y : yc, f ? alto + GR_CRESCE * cresce : alto, f, agoraT, a * (f ? 1.0f : 0.6f));
+        grCelula(NULL, &v, x0, x1, f ? y : yc, f ? alto + GR_CRESCE * cresce : alto, f, agoraT, a * (f ? 1.0f : 0.6f));
       }
       if (i == n) break;
       x0 = fmaxf(xl, GR_FX + (float)(pr[i].ini - ini) / 60.0f * GR_PPM);
@@ -119,14 +146,14 @@ static void grLinha(GCanal *c, float y, float cresce, int foc, time_t ini, time_
       if (x1 >= GR_FX + GR_FW) x1 = GR_FX + GR_FW; else x1 -= 10.0f;
       f = foc && !focado && tFoco >= pr[i].ini && tFoco < pr[i].fim;
       focado |= f;
-      grCelula(&pr[i], x0, x1, f ? y : yc, f ? alto + GR_CRESCE * cresce : alto, f, agoraT, a);
+      grCelula(c, &pr[i], x0, x1, f ? y : yc, f ? alto + GR_CRESCE * cresce : alto, f, agoraT, a);
       xl = x1 + 10.0f;
     } }
 }
 static void grDesenhar(float a, Uint32 agora) {
   static Uint32 tick;
   time_t agoraT = time(NULL), iniAlvo = janelaIni(agoraT), ini, t;
-  time_t tFoco = tempoDesloc() > 0 ? iniAlvo + 10 * 60 : agoraT;
+  time_t tFoco = fabsf(tempoDesloc()) >= 1.0f ? iniAlvo + 10 * 60 : agoraT;   // o de tFocoAgora
   int direto = anim_politica_reduzida || anim_dt_quadro <= 0.0f, nasce = !tick || agora - tick > 200u;
   int ll[GR_N + 2], cc[GR_N + 2], n = 0, k, pos, total, sobe = 0, l, c, falta;
   float dy = direto ? 0.0f : 40.0f * (1.0f - a), y;

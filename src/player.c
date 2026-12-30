@@ -2508,7 +2508,8 @@ static void avTurboPasso(Uint32 agora) {
     for (int d = -1; d <= 1; d += 2) {
       CatItem it; char u[NV_MEDIA_URL_MAX], ua[256], ref[512], cabs[800];
       if (!guia_zap_ver(player_id_canal(), d, &it) || !guia_m3u_canal(it.imdb, u, sizeof u, ua, sizeof ua, ref, sizeof ref)) continue;
-      snprintf(cabs, sizeof cabs, "%s%s%s%s%s", ua[0] ? "User-Agent: " : "", ua, ua[0] ? "\n" : "", ref[0] ? "Referer: " : "", ref);
+      snprintf(cabs, sizeof cabs, "%s%s%s%s%s", ua[0] ? "User-Agent: " : "", ua, ua[0] ? "\n" : "",
+               ref[0] && !strchr(ref, '\n') ? "Referer: " : "", ref);   // with a line break it is the header block (ltv.h)
       liveturbo_aquecer(u, cabs);
     }
   }

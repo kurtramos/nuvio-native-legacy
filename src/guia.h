@@ -85,6 +85,7 @@ int  guia_m3u_canal(const char *id, char *url, size_t nu, char *ua, size_t nua, 
 // Catch-up pedido no guia para o canal `idCanal` (o que abre agora); 0 se o
 // pedido e de outro canal, expirou ou nao ha.
 int  guia_catchup_consumir(const char *idCanal, char *url, size_t nu, char *tit, size_t nt);
+const char *guia_catchup_cabecalhos(void);   // User-Agent/Referer of the list for the last one taken; "" = none
 int  guia_numero_canal(int numero, CatItem *saida, char *fonte, size_t nf, int aplicar);
 
 // Para o OSD do canal ao vivo (aovivo.h): posicao na ordem do guia, categoria,

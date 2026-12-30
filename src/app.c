@@ -3123,6 +3123,21 @@ static int resolverCanalXtream(void) {
 // de addon (urlCanal). A URL pode ter usuario e senha: nunca vai para o log.
 static int resolverCanalM3u(void) {
   GuiaVariante variants[XT_VARIANTES_MAX];
+  { char cuUrl[NV_MEDIA_URL_MAX], cuTit[160];   // a past programme picked in the guide: only the archive of the list
+    if (guia_catchup_consumir(player_id_canal(), cuUrl, sizeof cuUrl, cuTit, sizeof cuTit)) {
+      const char *cabs = guia_catchup_cabecalhos();
+      Stream *cu NV_TEMP = calloc(1, sizeof *cu);
+      if (!cu) return -1;
+      snprintf(cu->url, sizeof cu->url, "%s", cuUrl);
+      if (cabs[0]) snprintf(cu->cabecalhos, sizeof cu->cabecalhos, "%s%s", cabs, cabs[strlen(cabs) - 1] == '\n' ? "" : "\n");
+      snprintf(cu->rotulo, sizeof cu->rotulo, "Catch-up%s%s", cuTit[0] ? " \xc2\xb7 " : "", cuTit);
+      snprintf(cu->provedor, sizeof cu->provedor, "%s", "m3u");
+      cu->fileIdx = -1;
+      definirListaDoCanal(player_id_canal(), cu, 1);
+      printf("[livetv] m3u: catch-up iniciado\n");
+      fflush(stdout);
+      return 0;
+    } }
   int count=guia_variantes(player_id_canal(),variants,XT_VARIANTES_MAX),n=0;
   if(count<1){snprintf(variants[0].id,sizeof variants[0].id,"%s",player_id_canal());variants[0].nome[0]=0;count=1;}
   Stream *sources NV_TEMP=calloc((size_t)count,sizeof *sources);

@@ -160,6 +160,7 @@ static int ajustes_livetv_resolucao(void) { return 0; }
 static int gravado;   // 1 = o canal Xtream abre um programa gravado (catch-up)
 static int guia_catchup_consumir(const char *i, char *u, size_t a, char *t, size_t b) {
   (void)i; (void)b; if (!gravado) return 0; gravado = 0; snprintf(u, a, "http://iptv.invalid/catchup.ts"); t[0] = 0; return 1; }
+static const char *guia_catchup_cabecalhos(void) { return ""; }
 static int guia_variantes(const char *i, GuiaVariante *v, int m) { (void)i; (void)v; (void)m; return 0; }
 static int nv_res_preferida(int a, int b) { (void)a; (void)b; return 1; }
 static int xtream_url_formato(const char *i, const char *e, char *u, size_t m) { snprintf(u, m, "http://iptv.invalid/%s.%s", i, e); return 1; }

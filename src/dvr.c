@@ -1582,12 +1582,12 @@ static int resolverCanalUrl(const char *canalId, char *url, size_t nurl, char *c
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(_WIN32)
   {
     int (*gm)(const char *, char *, size_t, char *, size_t, char *, size_t) = guia_m3u_canal;
-    char ua[256] = "", ref[256] = "";
+    char ua[256] = "", ref[512] = "";   // ref: the Referer or, with a line break, the header block (ltv.h)
     if (gm && gm(canalId, url, nurl, ua, sizeof ua, ref, sizeof ref)) {
       if (cabs && ncabs && (ua[0] || ref[0])) {
         snprintf(cabs, ncabs, "%s%s%s%s%s%s",
                  ua[0] ? "User-Agent: " : "", ua, (ua[0] && ref[0]) ? "\n" : "",
-                 ref[0] ? "Referer: " : "", ref, "");
+                 ref[0] && !strchr(ref, '\n') ? "Referer: " : "", ref, "");
       }
       return 1;
     }

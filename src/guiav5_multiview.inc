@@ -153,11 +153,11 @@ static int mv_canal_num(const char *cid){
 static int mv_url(const G5Item *it,char *url,size_t n,char *cab,size_t nc){
   cab[0]=0;
   if(it->url[0]){snprintf(url,n,"%s",it->url);return 1;}
-  {char ua[256],ref[256];
+  {char ua[256],ref[512];   /* ref: the Referer or, with a line break, the header block (ltv.h) */
    if(guia_m3u_canal(it->id,url,n,ua,sizeof ua,ref,sizeof ref)){
      size_t u=0;
      if(ua[0])u+=(size_t)snprintf(cab,nc,"User-Agent: %s\n",ua);
-     if(ref[0]&&u<nc)snprintf(cab+u,nc-u,"Referer: %s\n",ref);
+     if(ref[0]&&u<nc)snprintf(cab+u,nc-u,strchr(ref,'\n')?"%s":"Referer: %s\n",ref);
      return 1;
    }}
   if(!strcmp(it->source,"xtream")||!strncmp(it->id,"xtream:",7)){

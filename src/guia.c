@@ -4580,7 +4580,8 @@ static void buscaFechar(void);
 // pedirCanal recusou, o guia fechou, outro canal abriu antes) nunca toca no
 // lugar de um canal ao vivo.
 #define GUIA_CATCHUP_MS 30000u
-static char pedidoCatchupUrl[1024];
+static char pedidoCatchupUrl[4096];
+static char pedidoCatchupCabs[512];
 static char pedidoCatchupTit[160];
 static char pedidoCatchupId[sizeof pedido.imdb];
 static Uint32 pedidoCatchupEm;
@@ -4601,6 +4602,17 @@ int guia_catchup_consumir(const char *idCanal, char *url, size_t nu, char *tit, 
   if (tit && nt) snprintf(tit, nt, "%s", pedidoCatchupTit);
   catchupLimpar();
   return 1;
+}
+const char *guia_catchup_cabecalhos(void) { return pedidoCatchupCabs; }
+
+// THE RECORDING OF A PAST PROGRAMME: the archive of an Xtream channel (tv_archive) or
+// of any channel whose list declares catch-up (canalarquivo.h).
+static int recXtream(const GCanal *c, const EpgProg *p, time_t agoraT) {
+  return c->arquivo && xtream_e_id(c->id) &&
+         agoraT - p->ini <= (time_t)(c->arquivoDias > 0 ? c->arquivoDias : 7) * 86400;
+}
+static int recTem(const GCanal *c, const EpgProg *p, time_t agoraT) {
+  return c && p->fim > p->ini && p->fim <= agoraT && (recXtream(c, p, agoraT) || guia_canal_arquivo_tem(c->id, p->ini));
 }
 
 static time_t tFocoAgora(void) {
@@ -4631,12 +4643,14 @@ static void acaoOk(void) {
     return;
   }
   if (c && programaFocado(c, &p) && p.fim <= agoraT && fabsf(tempoDesloc()) >= 1.0f) {
-    int dias = c->arquivoDias > 0 ? c->arquivoDias : 7;
-    if (c->arquivo && xtream_e_id(c->id) && (agoraT - p.ini) <= (time_t)dias * 86400) {
+    if (recTem(c, &p, agoraT)) {
       int durMin = (int)((p.fim - p.ini + 59) / 60);
       // Um canal ja pedido e ainda nao aberto: o pedirCanal recusaria este.
       if (pediuCanal) return;
-      if (xtream_url_catchup(c->id, p.ini, durMin, pedidoCatchupUrl, sizeof pedidoCatchupUrl)) {
+      pedidoCatchupCabs[0] = 0;
+      if ((recXtream(c, &p, agoraT) && xtream_url_catchup(c->id, p.ini, durMin, pedidoCatchupUrl, sizeof pedidoCatchupUrl)) ||
+          guia_canal_arquivo_url(c->id, p.ini, p.fim, 0, pedidoCatchupUrl, sizeof pedidoCatchupUrl,
+                                 pedidoCatchupCabs, sizeof pedidoCatchupCabs)) {
         snprintf(pedidoCatchupTit, sizeof pedidoCatchupTit, "%s", p.titulo);
         snprintf(pedidoCatchupId, sizeof pedidoCatchupId, "%s", c->id);
         pedidoCatchupEm = SDL_GetTicks();
@@ -4813,7 +4827,8 @@ int guia_canal_arquivo_url(const char *id, time_t ini, time_t fim, int ts, char 
     snprintf(viva, sizeof viva, "%s", c->url);
     if (cabs && nc)
       snprintf(cabs, nc, "%s%s%s%s%s", c->ua && c->ua[0] ? "User-Agent: " : "", c->ua ? c->ua : "",
-               c->ua && c->ua[0] && c->ref && c->ref[0] ? "\n" : "", c->ref && c->ref[0] ? "Referer: " : "", c->ref ? c->ref : "");
+               c->ua && c->ua[0] && c->ref && c->ref[0] ? "\n" : "",
+               c->ref && c->ref[0] && !strchr(c->ref, '\n') ? "Referer: " : "", c->ref ? c->ref : "");   // with a line break it is the header block (ltv.h)
   } else {
     XtreamConta conta;
     if (!xtream_url(c->id, viva, sizeof viva)) return 0;
@@ -8423,7 +8438,7 @@ static void desenharLinhaLista(GCanal *c, float y, int focada, float a,
         // SINO do lembrete no canto direito da celula. A grade que mudou o
         // horario do programa leva o lembrete junto (ver lembrete.h).
         int li = ps[k].ini > agoraT ? guia_lembrete_achar(c->id, ps[k].ini, ps[k].titulo) : -1;
-        int temRec = ps[k].fim <= agoraT && c->arquivo && xtream_e_id(c->id);
+        int temRec = recTem(c, &ps[k], agoraT);
         float sinoW = (li >= 0 || temRec) && b.w > 64.0f ? 30.0f : 0.0f;
         TxtLinha t = txt_linha_corta_bruta(textoRetrato ? TXT_V2_ROT : TXT_CW_TITULO, ps[k].titulo, 255, 255, 255, 255,
                                      fmaxf(8.0f, corte - 28.0f - sinoW));
