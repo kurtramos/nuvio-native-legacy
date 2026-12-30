@@ -6,8 +6,14 @@
 // No account and no key; only the title and the artist are sent. NOT SURE = no film: the song has to
 // be the same one (lma_casar, with its length), and a collection of several artists does not count,
 // its cover is another one. Those pages may change one day: then the cover moves by itself as before.
-#define ANIM_MAX   (12L * 1024 * 1024)
+#define ANIM_MAX   (20L * 1024 * 1024)
 #define ANIM_FICAM 8
+#define ANIM_TOTAL (48LL * 1024 * 1024)   // all the kept ones together: TVs are short of space
+
+// The TV player draws the cover about 850 units wide: 768 was stretched there. The 1080 film is for a
+// screen that can show it and a chip that is not weak; the others keep the smaller ones.
+static int animFraca(void) { return ptv_gpu_fraca_atual() || gfx_efeitos_minimos(); }
+static int animGrande(void) { return !animFraca() && gfx_px_por_unidade() > 0.9f; }
 
 static const char *animPasta(void) {
   static char d[1024];
@@ -42,7 +48,8 @@ static int animBaixar(const char *url, const char *dst, int ger) {
   return 1;
 }
 static void animLimpar(void) {   // the ones used last stay
-  struct { char nome[64]; time_t em; } v[64], t;
+  struct { char nome[64]; time_t em; long long n; } v[64], t;
+  long long soma = 0;
   DIR *d = opendir(animPasta());
   struct dirent *e;
   int n = 0;
@@ -54,11 +61,16 @@ static void animLimpar(void) {   // the ones used last stay
     snprintf(a, sizeof a, "%s/%s", animPasta(), e->d_name);
     if (stat(a, &s) || !S_ISREG(s.st_mode)) continue;
     if (strstr(e->d_name, ".tmp")) { if (time(NULL) - s.st_mtime > 600) remove(a); continue; }
-    snprintf(v[n].nome, sizeof v[n].nome, "%s", e->d_name); v[n++].em = s.st_mtime;
+    snprintf(v[n].nome, sizeof v[n].nome, "%s", e->d_name); v[n].n = (long long)s.st_size; v[n++].em = s.st_mtime;
   }
   closedir(d);
   for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) if (v[j].em > v[i].em) { t = v[i]; v[i] = v[j]; v[j] = t; }
-  for (int i = ANIM_FICAM; i < n; i++) { char a[1200]; snprintf(a, sizeof a, "%s/%s", animPasta(), v[i].nome); remove(a); }
+  for (int i = 0; i < n; i++) {
+    char a[1200];
+    soma += v[i].n;
+    if (!i || (i < ANIM_FICAM && soma <= ANIM_TOTAL)) continue;   // the newest one is playing
+    snprintf(a, sizeof a, "%s/%s", animPasta(), v[i].nome); remove(a);
+  }
 }
 static void animAnotar(const char *ch, const char *arq) {
   char *t = dados_ler("legacymusic-animadas.txt"), *n = malloc(20000);
@@ -77,27 +89,29 @@ static void animAnotar(const char *ch, const char *arq) {
   }
   free(t); free(n);
 }
-static int animPronta(const char *arq, char *a, size_t n) {
+static int animPronta(const char *arq, int grande, char *a, size_t n) {
   struct stat s;
-  snprintf(a, n, "%s/%s.z.mp4", animPasta(), arq);   // .z: its clock starts at 0 (up to build 218 it was kept as it came)
+  // .z: its clock starts at 0 (up to build 218 it was kept as it came). .g: looked for with the 1080 limit,
+  // so a song that remembers the 768 film of build 219 is looked for again.
+  snprintf(a, n, "%s/%s.%s.mp4", animPasta(), arq, grande ? "g" : "z");
   if (stat(a, &s) || s.st_size < 20000) return 0;
   utime(a, NULL);   // used now: it stays longer
   return 1;
 }
 // One album: 1 = `arq` is its film, on this device; 0 = it has none; -1 = no answer.
-static int animAlbum(const char *pagina, int ger, char *arq, size_t n) {
+static int animAlbum(const char *pagina, int grande, int ger, char *arq, size_t n) {
   static const char *const CAB[] = { "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36", NULL };
-  int fraca = ptv_gpu_fraca_atual() || gfx_efeitos_minimos(), nl, r = 0;
+  int fraca = !grande && animFraca(), nl, r = 0;
   char l[4][LMF_ANIM_URL], v[LMF_ANIM_URL], u[LMF_ANIM_URL * 2], a[1200], *t = rede_baixar_com(pagina, 20, CAB);
   if (!t) return -1;
   nl = lmf_anim_links(t, l, 4); free(t);
   for (int i = 0; i < nl && !r; i++) {
     int lado;
     if (!animVale(ger) || !(t = rede_baixar(l[i], 15))) return -1;
-    lado = lmf_anim_variante(t, fraca ? 500 : 800, fraca ? 1300000 : 2600000, v, sizeof v); free(t);
+    lado = lmf_anim_variante(t, fraca ? 500 : grande ? 1080 : 800, fraca ? 1300000 : grande ? 5000000 : 2600000, v, sizeof v); free(t);
     if (!lado) continue;   // the tall one, for a phone held upright
     lmf_chave(v, "", arq, n);
-    if (animPronta(arq, a, sizeof a)) return 1;   // another song of the album brought it
+    if (animPronta(arq, grande, a, sizeof a)) return 1;   // another song of the album brought it
     if (!(t = rede_baixar(v, 15))) return -1;
     lado = lmf_anim_arquivo(t, v, u, sizeof u); free(t);
     if (!lado) continue;
@@ -119,13 +133,13 @@ static void animCodificar(const char *s, char *d, size_t n) {
 static void acharAnimada(const LtItem *it, int ger, LmfFonte *f) {   // a thread that may wait
   char q[320], e[960], url[1100], ch[20], arq[20] = "", a[1200], junto[340], *j, *t;
   char vistas[4][200];
-  int nv = 0, falhou = 0, sabe;
+  int nv = 0, falhou = 0, sabe, grande = animGrande();   // decided once for the whole search
   if (!it->titulo[0] || !it->canal[0] || it->duracao <= 0 || !animPasta()[0]) return;
   snprintf(junto, sizeof junto, "%s|%s", it->canal, it->titulo); lmf_chave("", junto, ch, sizeof ch);
   t = dados_ler("legacymusic-animadas.txt");
   sabe = lmf_anim_ler(t, ch, (long)(time(NULL) / 86400), arq, sizeof arq); free(t);
   if (sabe && !strcmp(arq, "-")) return;
-  if (sabe && animPronta(arq, a, sizeof a)) { animUsar(a, f); return; }
+  if (sabe && animPronta(arq, grande, a, sizeof a)) { animUsar(a, f); return; }
   j = legacytube_chamar("redeCelular", "");
   if (j && strstr(j, "\"v\":1")) { free(j); return; }   // mobile data: only what the song needs
   free(j);
@@ -144,9 +158,9 @@ static void acharAnimada(const LtItem *it, int ger, LmfFonte *f) {   // a thread
     for (int i = 0; i < nv; i++) if (!strncmp(vistas[i], pag, sizeof vistas[i] - 1)) ja = 1;
     if (ja) continue;
     snprintf(vistas[nv++], sizeof vistas[0], "%.199s", pag);
-    r = animAlbum(pag, ger, arq, sizeof arq);
+    r = animAlbum(pag, grande, ger, arq, sizeof arq);
     if (r < 0) falhou = 1;
-    if (r > 0) { animAnotar(ch, arq); animPronta(arq, a, sizeof a); animUsar(a, f); animLimpar(); break; }
+    if (r > 0) { animAnotar(ch, arq); animPronta(arq, grande, a, sizeof a); animUsar(a, f); animLimpar(); break; }
   }
   free(j);
   if (f->tipo) printf("[movingcover] animated cover of the album: found\n");
