@@ -428,7 +428,7 @@ static void testarVagaReutilizada(void) {
   aguardarEditor();
   assert(!aberto && pushTentativas == 1 && perfis_n() == 2 && perfis_item(1)->indice == 2);
   assert(!strcmp(perfis_item(1)->nome, "Teo") && perfil_infantil(2));
-  assert(vagaOcupada == 2);   // Diario e demais arquivos da pessoa anterior saem
+  assert(vagaOcupada == (NV_PERFIL_VAGA_LIMPA ? 2 : 0));   // Legacy+: nada de outra pessoa e apagado sozinho
   conferirRegrasDeFabrica(2);
   assert(perfil_regra(1, PR_TEMPO) == 90 && perfil_regra(1, PR_IDADE) == 16);
   char *arquivo = dados_ler("parental-rules.txt");
@@ -484,7 +484,7 @@ static void testarVagaReutilizada(void) {
   alvo = 2; est = PEX_CONFIRMA; vagaRemovida = 0;
   salvar(NULL, NULL, 1);
   aguardarEditor();
-  assert(est == PEX_LISTA && vagaRemovida == 2);
+  assert(est == PEX_LISTA && vagaRemovida == (NV_PERFIL_VAGA_LIMPA ? 2 : 0));
   perfisedit_fechar();
 }
 

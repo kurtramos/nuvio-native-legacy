@@ -300,6 +300,11 @@ static float cpCardX(void) { return cpTelaW() - 48.0f - CP_CARD_W; }
 static float cpLarg(void) { return cpCardX() - 40.0f - cpX0(); }       // 1160
 static int cpFileira(void) { return cpNL() > 0 || listaDePessoa(); }
 static float cpTopo(void) { return cpFileira() ? 236.0f : CP_TOPO; }
+// Ate onde vai a exibicao na linha do relogio. A musica tocando fora da aba dela mora ao lado dele.
+static float cpExibDir(void) {
+  float d = NV_TELA_W - U(CP_EXIB_DIR);
+  return lmilha_vaga() > 0.0f ? fminf(d, U(lmilha_vaga() - 16.0f)) : d;
+}
 static int cpSemCard(void) { return lay == VT_LAY_MURAL || lay == VT_LAY_VITRINE; }
 static float cpDirX(void) { return cp.pag.x * CP_LAT_ANDA; }            // quanto a lateral empurra
 static int cpSeries(void) {   // a lista aberta e de series
@@ -1438,7 +1443,7 @@ static void cpSeguir(float a, int n) {   // diretor com uma lista: o proximo que
 }
 static float cpExibX;   // onde comeca o bloco da direita, para o titulo parar antes
 static void cpExib(float a) {
-  const float xd = NV_TELA_W - U(CP_EXIB_DIR), y = U(33.0f), H = U(60.0f), ab = cp01(cp.exib.x), f = foco_vivo(&cp.topo, CP_EXIB, tabFocus == 1 && !focoFora && cp.topo == CP_EXIB);
+  const float xd = cpExibDir(), y = U(33.0f), H = U(60.0f), ab = cp01(cp.exib.x), f = foco_vivo(&cp.topo, CP_EXIB, tabFocus == 1 && !focoFora && cp.topo == CP_EXIB);
   const char *nome = i18n(LAY_NOME[lay]);
   const float tw = (float)txt_largura(TXT_VOD_28B, nome), x = xd - tw - U(40.0f);
   cpExibX = x;
@@ -1503,7 +1508,7 @@ static void cpCabecalho(float a, int n) {
   float tx = U(88.0f), maxW;
   char sub[200] = "", c[64];
   TxtLinha s, t;
-  if (cpSemExib(n)) cpExibX = NV_TELA_W - U(CP_EXIB_DIR); else cpExib(a);
+  if (cpSemExib(n)) cpExibX = cpExibDir(); else cpExib(a);
   ponteiro_alvo(U(40.0f), y, U(44.0f), H, NULL, ponteiroVoltar, 0, 0);
   cpIcone("aj_chevron-left", U(48.0f), U(51.0f), U(24.0f), NV_C_GLASS_FG_66, a);
   if (listaDePessoa()) {

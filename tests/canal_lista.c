@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "memtemp.h"
 
 typedef uint32_t Uint32;
 typedef int fio_t, trava_t;
@@ -44,7 +45,7 @@ static int n;
 static Uint32 recebidaEm;
 #define i18n(x) (x)
 #define audioext_alvo(x) ((void)0)
-static int filtroRevelado, incompatRevelada;
+static int filtroRevelado, incompatRevelada, incompatLiberadas;
 static _Atomic unsigned folhaRevisao;
 static void scanInvalidar(void) {}
 #include "lista.inc"
@@ -107,6 +108,10 @@ static void addons_sondar_manifestos(void) {}
 static int servidores_tem(const char *a, const char *b) { (void)a; (void)b; return 0; }
 static void servidores_rotular(Stream *l, int q) { (void)l; (void)q; }
 #include "busca.inc"
+// A faixa da lista de canais e a previa do Guia: nenhuma aberta aqui.
+static int canallista_aberta(void) { return 0; }
+static void canallista_faixa(void) {}
+static int player_mini_no_guia_ativo(void) { return 0; }
 
 // --- o player, o guia e a pagina ---------------------------------------------------------------------
 enum { FILME, OUTRO, SERIE, CANAL_M3U, CANAL_XT, CANAL_PORTAL, CANAL_ADDON, N_ITENS };

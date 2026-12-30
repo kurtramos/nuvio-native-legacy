@@ -62,6 +62,9 @@ static int decoderDimensoesVideo(int *w, int *h) { *w = video_largura(); *h = vi
 static float aspectoQuadroDim(int w, int h) { return h > 0 ? (float)w / (float)h : 0.0f; }
 static PlrRect aspectoRectQ(int m, float q) { (void)q; return aspectoRect(m); }
 static PlrRect aspectoVisivelQ(int m, float q) { (void)q; return aspectoVisivel(m); }
+// A previa da proporcao na Ilha: aqui nunca aberta, vale a proporcao guardada.
+static struct { int ativa; } aspIlha;
+static int aspectoVideo(void) { return aspecto; }
 static int playerAnimReduzida(void) { return nivel == PA_PARADO; }
 #include "player.h"
 static int player_aberto(void) { return aberto; }
@@ -150,7 +153,7 @@ static void trailerCheioFonte(int f, int k) { (void)f; (void)k; }
 static void video_definir_cabecalhos(const char *c) { (void)c; }
 static void video_definir_dv(int d) { (void)d; }
 static void video_definir_mp4(int d) { (void)d; }
-static const char *trailerFonte(int k, int *q, int cheia, int *tipo) { (void)k; (void)cheia; (void)tipo; *q = 0; return temUrl ? "http://x" : NULL; }
+static const char *trailerFonte(int k, int *q, int cheia, int *tipo, int *espera) { (void)k; (void)cheia; (void)tipo; (void)espera; *q = 0; return temUrl ? "http://x" : NULL; }
 static void trailer_abrir(const char *u, GfxRect r, int som, int cheia) { (void)u; (void)r; (void)som; (void)cheia; trailerNoCanto += mini; trailerAberto = 1; }
 static int trailer_abrir_trailerio(const char *id, const char *tipo, GfxRect r, int som, int a) { (void)id; (void)tipo; (void)a; trailer_abrir("t", r, som, 1); return 1; }
 static int foraDoApp;

@@ -935,7 +935,7 @@ static void conquistas_evento_(const SDL_Event *e) {
   else if (k == SDLK_RIGHT) mover(1, 0);
   else if (k == SDLK_UP) mover(0, -1);
   else if (k == SDLK_DOWN) mover(0, 1);
-  else if (view == V_JDET && !jorOpcoes && !jorNotas && (k == SDLK_MENU || k == SDLK_APPLICATION)) {
+  else if (view == V_JDET && !jorOpcoes && !jorNotas && (k == SDLK_MENU || k == SDLK_F10 || k == SDLK_APPLICATION)) {
     if (!e->key.repeat) jor_opcoes_abrir();
   } else if (!e->key.repeat && (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SELECT)) {
     if (view == V_JDET && !jorOpcoes && foco >= B_FILME0) jor_toque_iniciar();

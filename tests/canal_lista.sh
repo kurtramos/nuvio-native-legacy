@@ -51,7 +51,7 @@ p = ler('app.c')
 partes = ['static char paginaAlvo[64];']
 if 'static void definirListaDoCanal(' in p: partes.append(bloco(p, 'static void definirListaDoCanal('))
 partes.append('#define XT_VARIANTES_MAX 3')
-for s in ('static void alvoPlayer(char *alvo, size_t tam) {', 'static void renovarListaDoPlayer(void) {',
+for s in ('static void ultimoCanalDefinir(', 'static void alvoPlayer(char *alvo, size_t tam) {', 'static void renovarListaDoPlayer(void) {',
           'static int montarCanalStalker(const char *id, const char *url) {', 'static int resolverCanalXtream(void) {',
           'static int resolverCanalM3u(void) {', 'static void tocarCanal(const CatItem *it) {'):
     partes.append(bloco(p, s))

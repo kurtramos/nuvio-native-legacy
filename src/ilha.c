@@ -2571,7 +2571,7 @@ static float folhaTexto(TxtEstilo est, const char *s, float x, float y, float w,
 static int folhaTextoCabe(const IlhaModal *c) { return !c->linha[0] && strlen(c->texto) <= 130; }
 static float folhaColuna(const IlhaModal *c, float x, float y, float w, float a) {
   float y0 = y, a88 = a * GFX_TOK_A(NV_C_GLASS_FG_88), a66 = a * GFX_TOK_A(NV_C_GLASS_FG_66);
-  y = folhaTexto(TXT_PAPEL_TITLE, c->titulo, x, y, w, 34.0f, 0.0f, a, 5);
+  if (c->titulo[0]) y += txt_bloco_corta_cru(TXT_PAPEL_TITLE, c->titulo, GFX_TOK_BYTES(NV_C_GLASS_FG), x, y, w, 34.0f, a, 5);
   y = folhaTexto(TXT_PAPEL_BODY, c->linha[0] ? c->linha : folhaTextoCabe(c) ? c->texto : "", x, y, w, 27.0f, 6.0f, a88, 5);
   y = folhaTexto(TXT_PAPEL_LABEL_S, c->estado, x, y, w, 23.0f, 6.0f, a66, 3);
   y = folhaTexto(TXT_PAPEL_LABEL_S, c->nota, x, y, w, 23.0f, 6.0f, a66, 3);
@@ -2589,7 +2589,7 @@ static float folhaPessoas(const IlhaModal *c, float x, float y, float w, float a
   for (int i = 0; i < n; i++) {
     ep[i] = c->pessoas[i].ep[0] ? txt_linha(TXT_PAPEL_LABEL_S, c->pessoas[i].ep, GFX_TOK_BYTES(NV_C_GLASS_FG), 255) : (TxtLinha){ 0 };
     float fora = 48.0f + (ep[i].w ? 12.0f + (float)ep[i].w : 0.0f);
-    nome[i] = txt_linha_corta(TXT_PAPEL_BODY, c->pessoas[i].nome, GFX_TOK_BYTES(NV_C_GLASS_FG), 255,
+    nome[i] = txt_linha_corta_cru(TXT_PAPEL_BODY, c->pessoas[i].nome, GFX_TOK_BYTES(NV_C_GLASS_FG), 255,
                               fmaxf(40.0f, (w - 24.0f * (float)(n - 1)) / (float)n - fora));
     larg[i] = fora + (float)nome[i].w;
     soma += larg[i];
@@ -2626,7 +2626,7 @@ static float folhaProgresso(const IlhaModal *c, float x, float y, float w, float
       folhaPlaca(r, FO_RAIO, a);
       if (c->faltaArte[0]) folhaImagem((GfxRect){ x + 16.0f, y + 12.0f, 40.0f, 60.0f }, c->faltaArte, 6.0f, a);
       TxtLinha k = txt_linha(TXT_PAPEL_LABEL_S, i18n("Falta ver"), GFX_TOK_BYTES(NV_C_GLASS_FG), 255);
-      TxtLinha t = txt_linha_corta(TXT_PAPEL_BODY, c->faltaTitulo, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, x + w - 16.0f - tx);
+      TxtLinha t = txt_linha_corta_cru(TXT_PAPEL_BODY, c->faltaTitulo, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, x + w - 16.0f - tx);
       txt_desenhar_alpha(k, tx, y + 28.0f - (float)k.h * 0.5f, a * GFX_TOK_A(NV_C_GLASS_FG_66));
       txt_desenhar_alpha(t, tx, y + 56.0f - (float)t.h * 0.5f, a);
     }
@@ -2643,7 +2643,7 @@ static float folhaResultado(const IlhaModal *c, float x, float y, float w, float
     snprintf(nome, sizeof nome, meu ? "%s · %s" : "%s", c->lista[i], i18n("seu voto"));
     TxtLinha n = txt_linha(TXT_PAPEL_LABEL_S, pc, GFX_TOK_BYTES(NV_C_GLASS_FG), 255);
     y += FO_VAO;
-    float th = txt_bloco_corta(meu ? TXT_G21B : TXT_PAPEL_BODY, nome, GFX_TOK_BYTES(NV_C_GLASS_FG),
+    float th = txt_bloco_corta_cru(meu ? TXT_G21B : TXT_PAPEL_BODY, nome, GFX_TOK_BYTES(NV_C_GLASS_FG),
                                x, y, w - (float)n.w - 24.0f, 25.0f, a, 3);
     if (a > 0.0f) {
       GfxRect tr = { x, y + th + 10.0f, w, 6.0f };
@@ -2794,7 +2794,7 @@ static float layoutFolha640(GfxRect m, float a, int desenha) {
   else for (int i = 0; i < 3 && c->lista[i][0]; i++) {
     y += i ? 6.0f : FO_VAO;
     if (desenha) gfx_cor((GfxRect){ x + 4.0f, y + 10.5f, 6.0f, 6.0f }, 0.5f, GFX_TOK_RGB(NV_C_GLASS_FG), 0.45f * ad);
-    y += txt_bloco_corta(TXT_PAPEL_BODY, c->lista[i], GFX_TOK_BYTES(NV_C_GLASS_FG), x + 24.0f, y, w - 24.0f, 27.0f,
+    y += txt_bloco_corta_cru(TXT_PAPEL_BODY, c->lista[i], GFX_TOK_BYTES(NV_C_GLASS_FG), x + 24.0f, y, w - 24.0f, 27.0f,
                          ad * GFX_TOK_A(NV_C_GLASS_FG_88), 3);
   }
   y += FO_VAO;
@@ -3175,9 +3175,9 @@ static float layoutModalResumo(GfxRect m, float a, int desenha) {
       gfx_cor((GfxRect){ x + 10.0f, y + 94.0f, fmaxf(4.0f, w * fminf(1.0f, pr)), 4.0f }, 0.5f, 1, 1, 1, a); }
   }
   tx = x + lw + 24.0f; tw = cw - lw - 24.0f; ty = y;
-  if (t1[0]) { TxtLinha l = txt_linha_corta(TXT_PAPEL_TITLE, t1, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, tw); if (desenha) txt_desenhar_alpha(l, tx, ty, ad); ty += (float)l.h + 6.0f; }
-  if (t2[0]) ty += txt_bloco_corta(TXT_PAPEL_BODY, t2, GFX_TOK_BYTES(NV_C_GLASS_FG), tx, ty, tw, 27.0f, ad * GFX_TOK_A(NV_C_GLASS_FG_88), 1) + 6.0f;
-  if (t3[0]) ty += txt_bloco_corta(TXT_PAPEL_LABEL_S, t3, GFX_TOK_BYTES(NV_C_GLASS_FG), tx, ty, tw, 24.0f, ad * GFX_TOK_A(NV_C_GLASS_FG_66), 1);
+  if (t1[0]) { TxtLinha l = txt_linha_corta_cru(TXT_PAPEL_TITLE, t1, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, tw); if (desenha) txt_desenhar_alpha(l, tx, ty, ad); ty += (float)l.h + 6.0f; }
+  if (t2[0]) ty += txt_bloco_corta_cru(TXT_PAPEL_BODY, t2, GFX_TOK_BYTES(NV_C_GLASS_FG), tx, ty, tw, 27.0f, ad * GFX_TOK_A(NV_C_GLASS_FG_88), 1) + 6.0f;
+  if (t3[0]) ty += txt_bloco_corta_cru(TXT_PAPEL_LABEL_S, t3, GFX_TOK_BYTES(NV_C_GLASS_FG), tx, ty, tw, 24.0f, ad * GFX_TOK_A(NV_C_GLASS_FG_66), 1);
   y = fmaxf(y + 108.0f, ty) + 20.0f;
   if (desenha) gfx_cor((GfxRect){ x, y, cw, 1.0f }, 0.0f, GFX_TOK_RGB(NV_C_GLASS_DIVIDER), GFX_TOK_A(NV_C_GLASS_DIVIDER) * a);
   y += 21.0f;

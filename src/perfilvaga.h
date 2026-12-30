@@ -5,6 +5,13 @@
 #ifndef NV_PERFILVAGA_H
 #define NV_PERFILVAGA_H
 
+// LEGACY+: DESLIGADO. A limpeza apaga TODO arquivo -pN da vaga (os do Legacy+ tambem: LegaSync,
+// LegacyMusic, LegacyTube, gravacoes) e pede ao servidor para apagar a copia do Diario daquele
+// perfil. Ninguem chama as tres funcoes abaixo sem esta chave; so os testes delas.
+#ifndef NV_PERFIL_VAGA_LIMPA
+#define NV_PERFIL_VAGA_LIMPA 0
+#endif
+
 // A conta confirmou a remocao do perfil `indice`, ou acabou de criar um perfil
 // nele. Laco principal. Apaga o Diario da conta em uso (e pede a exclusao da
 // copia na nuvem) e os demais arquivos da vaga.

@@ -11,14 +11,17 @@ import sys
 app = open('src/app.c', encoding='utf-8').read()
 def bloco(assinatura):
     i = app.index('\n' + assinatura) + 1
+    while app[app.index(')', i):][:2] == ');':   # so a declaracao
+        i = app.index('\n' + assinatura, i) + 1
     p = app.index('{', i)
     n, f = 1, p + 1
     while n:
         n += (app[f] == '{') - (app[f] == '}')
         f += 1
     return app[i:f]
-partes = [app[app.index('typedef struct {\n  _Atomic int estado;'):app.index('} FonteJob;')] + '} FonteJob;\nstatic FonteJob fonteJob;']
-for s in ('static int autoParcialPronto(void) {', 'static void *escolherFonte(', 'static void *escolherProximaVOD(',
+partes = ['static int fonteJobCancelado(void *u);', app[app.index('typedef struct {\n  _Atomic int estado;'):app.index('} FonteJob;')] + '} FonteJob;\nstatic FonteJob fonteJob;']
+for s in ('static Uint32 inicioPrazoFonte(void) {', 'static double posicaoRecuperacaoVOD(', 'static int esperarRecuperacaoVOD(void) {',
+          'static void retentarFonteTocada(', 'static void concluirProximaVOD(', 'static int autoParcialPronto(void) {', 'static void *escolherFonte(', 'static void *escolherProximaVOD(',
           'static int fonteJobCancelado(', 'static void *escolherFonteFalha(', 'static unsigned novaGeracaoFonte(',
           'static void limparFontePendente(', 'static void limparFonteVOD(void) {', 'static int listaCompletaAgora(',
           'static int podeVirFonte(', 'static int iniciarFonteJob(', 'static int pedirFonteJob(',

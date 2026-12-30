@@ -488,12 +488,12 @@ static void concluirEdicao(int repetir) {
     }
     // So depois da conta confirmar a criacao: com a lista desta TV velha, a
     // vaga "livre" podia ser de um perfil vivo criado em outro aparelho.
-    if (PEX_TEM(perfil_vaga_ocupada)) perfil_vaga_ocupada(novo);
+    if (NV_PERFIL_VAGA_LIMPA && PEX_TEM(perfil_vaga_ocupada)) perfil_vaga_ocupada(novo);
   }
   pexIdentidade = 0;
   if (pexApagarIndice > 0) {
     if (PEX_TEM(avatar_store_apagar_perfil)) avatar_store_apagar_perfil(pexApagarIndice);
-    if (PEX_TEM(perfil_vaga_removida)) perfil_vaga_removida(pexApagarIndice);
+    if (NV_PERFIL_VAGA_LIMPA && PEX_TEM(perfil_vaga_removida)) perfil_vaga_removida(pexApagarIndice);
     pexApagarIndice = 0;
   }
   pexNovoIndice = pexCriacaoPendente = 0;

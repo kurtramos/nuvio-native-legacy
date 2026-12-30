@@ -16506,8 +16506,9 @@ static void lmIlhaMedir(Uint32 agora) {
     if (tela == TELA_HOME && ajustes_menu_topo() && !detail_aberto() && !vertudo_aberta())
       fim = NV_CHROME_TOP + NV_CHROME_H;
     // Telas da 2.1 com controles na linha do relogio, ate ele.
-    lmilha_curta(!detail_aberto() && !vertudo_aberta() &&
-                 (tela == TELA_AGENDA || tela == TELA_AJUSTES || tela == TELA_BIBLIOTECA || tela == TELA_EXPLORAR || tela == TELA_SOCIAL));
+    lmilha_curta(!detail_aberto() && (vertudo_aberta() ? vertudo_alto_no_relogio() :
+                 (tela == TELA_AGENDA || tela == TELA_AJUSTES || tela == TELA_BIBLIOTECA || tela == TELA_EXPLORAR || tela == TELA_SOCIAL ||
+                  tela == TELA_PERFIL || (tela == TELA_BUSCA && busca_alto_no_relogio()))));
     lmilha_definir(ocupa, lmIlhaCoberta(), fim, agora); }
   menu_ha_musica(lmilha_visivel());
   if (!lmNaAba()) lmilha_abrindo(0);   // the page did not stay open: the request is over

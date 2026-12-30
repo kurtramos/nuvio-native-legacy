@@ -1367,7 +1367,7 @@ void diarioui_evento(const SDL_Event *e) {
   ok = (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && !e->key.repeat;
 
   if (S.folha != FOLHA_NADA) eventoFolha(k, ok, voltar);
-  else eventoDiario(k, ok, voltar, (k == SDLK_MENU || k == SDLK_m) && !e->key.repeat, !e->key.repeat);
+  else eventoDiario(k, ok, voltar, (k == SDLK_MENU || k == SDLK_F10 || k == SDLK_m) && !e->key.repeat, !e->key.repeat);
   if (S.aberto && D.ger != S.ultGeracao) dfRecarregar(1);
 }
 

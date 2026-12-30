@@ -2,6 +2,7 @@
 #include "ajustes.h"
 #include "anim.h"
 #include "focovivo.h"
+#include "idioma.h"
 #include "motion_nuvio.h"
 #include "plrui.h"
 #include "tex_cache.h"
@@ -67,6 +68,14 @@ float ftv_texto(TxtEstilo e, const char *s, float x, float yc, float max, int al
   if (al) x -= (float)l.w * (al == 2 ? 0.5f : 1.0f);
   txt_desenhar_tom(l, x, yc - (float)l.h * 0.5f, t, t, t, a * forcaFoco(f, forca));
   return (float)l.w;
+}
+// Titulo, episodio, capitulo e nome de gente: sem passar pela traducao.
+float ftv_texto_cru(TxtEstilo e, const char *s, float x, float yc, float max, int al, float f, float forca, float a) {
+  float w;
+  i18n_pausar(1);
+  w = ftv_texto(e, s, x, yc, max, al, f, forca, a);
+  i18n_pausar(0);
+  return w;
 }
 void ftv_icone(const char *ic, float x, float yc, float tam, float f, float forca, float a) {
   float t = ftv_tinta(f) / 255.0f;

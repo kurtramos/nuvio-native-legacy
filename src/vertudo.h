@@ -30,6 +30,7 @@ void vertudo_abrir(const char *base, const char *tipo, const char *catId,
 void vertudo_servidores(const char *chave);
 int  vertudo_aberta(void);
 float vertudo_ilha_fim(void);   // y onde acaba o botao da exibicao que a ilha da musica taparia; 0 = nenhum
+int   vertudo_alto_no_relogio(void);   // a exibicao da colecao esta na linha do relogio (a pilula da musica fica curta)
 // 1 = o fundo ja cobriu a tela de tras: so entao ela pode deixar de ser desenhada.
 int vertudo_cobre_tela(void);
 int  vertudo_cabecalho_b8(void);   // o cabecalho das pranchas B8 (relogio a 48 do topo)

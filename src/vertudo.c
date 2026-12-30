@@ -36,6 +36,7 @@
 #include "progresso.h"
 #include <time.h>
 #include "ctxmenu.h"
+#include "lmilha.h"
 #include "relogiocap.h"
 #include "ponteiro.h"
 #include "rolagemtoque.h"
@@ -4801,7 +4802,10 @@ static void vitDesenhar(float a, float x0) {
 // Na Vitrine o botao da exibicao fica logo abaixo da linha do relogio, onde mora a ilha da musica:
 // so com a interface menor ele sobe ate ela. A linha e fixa (cabCy, antes do primeiro quadro, ainda
 // e o da colecao anterior); nas outras exibicoes ele fica bem mais embaixo.
+// A pagina de colecao da TV poe a exibicao e o genero na linha do relogio: a pilula fica curta e eles param antes dela.
+int vertudo_alto_no_relogio(void) { return cpAtivo(); }
 float vertudo_ilha_fim(void) {
+  if (cpAtivo()) return 0.0f;
   float e = vtEscala(), meio = NV_CTRL_H * 0.5f, cy = NV_ILHA_Y + NV_ILHA_H + 14.0f + meio;
   if (!collection || lay != VT_LAY_VITRINE || (cy - meio) * e >= NV_ILHA_Y + NV_ILHA_H) return 0.0f;
   return (cy + meio) * e;

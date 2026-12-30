@@ -22,6 +22,7 @@ void ftv_linha(GfxRect r, float raioPx, float f, float a);
 int  ftv_tinta(float f);
 // Texto centrado em yc. al: 0 esquerda, 1 direita, 2 centro. `forca` e a opacidade em repouso.
 float ftv_texto(TxtEstilo e, const char *s, float x, float yc, float max, int al, float f, float forca, float a);
+float ftv_texto_cru(TxtEstilo e, const char *s, float x, float yc, float max, int al, float f, float forca, float a);   // sem i18n: titulo e nome
 void ftv_icone(const char *ic, float x, float yc, float tam, float f, float forca, float a);
 // Interruptor: o botao anda junto com a mola do valor (0..1).
 void ftv_chave(float x, float yc, float lig, float f, float a);

@@ -48,7 +48,7 @@ static void epTvLinha(int i, const CatItem *ci, GfxRect r, float f, float topo, 
     float x = ftv_viva_texto_x(r, F);
     GfxRecorteAnt texto = gfx_recorte_dentro(r.x, r.y, r.w - 64, r.h);
     ftv_texto(TXT_G22M, num, x, cy, 40, 0, F * luz, .74f * z, q);
-    ftv_texto(TXT_V2_LN, nome, x + 34, cy, r.w - 150 - 64, 0, F * luz, z, q);
+    ftv_texto_cru(TXT_V2_LN, nome, x + 34, cy, r.w - 150 - 64, 0, F * luz, z, q);
     gfx_recorte_voltar(texto);
     if (atual) { gfx_sobre_claro = 0; equalizador(r.x + r.w - 40, cy + 7, q); }
     else if (visto) ftv_icone("pl_check", r.x + r.w - 46, cy, 24, 0, .74f, q);
@@ -63,7 +63,7 @@ static void epTvLinha(int i, const CatItem *ci, GfxRect r, float f, float topo, 
     else snprintf(b, sizeof b, "E%d%s%s%s%s", ep->episodio, visto ? " \xc2\xb7 " : "", visto ? i18n("Assistido") : "", dur[0] ? " \xc2\xb7 " : ep->data[0] ? " \xc2\xb7 " : "", dur[0] ? dur : ep->data);
     txt_desenhar_alpha(txt_linha_corta(TXT_G22M, b, 180, 180, 178, 255, w), x, y - 13, q);
     { char tn[160]; if (travado) travaui_esperando(travQuem, travN, tn, sizeof tn); else snprintf(tn, sizeof tn, "%s", nome);
-      h = txt_bloco_corta(TXT_G28B, tn[0] ? tn : nome, 243, 242, 239, x, y + 18, w, 34, q, 2); }
+      h = txt_bloco_corta_cru(TXT_G28B, tn[0] ? tn : nome, 243, 242, 239, x, y + 18, w, 34, q, 2); }
     if (!travado && ep->sinopse[0]) sinopse_bloco_corta(TXT_G20M, ep->sinopse, 180, 180, 178, x, y + 24 + h, w, 26, q, h > 40.0f ? 2 : 3);
     gfx_recorte_voltar(texto);
   }

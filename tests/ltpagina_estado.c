@@ -103,6 +103,10 @@ static int decoderDimensoesVideo(int *w, int *h) { *w = video_largura(); *h = vi
 static float aspectoQuadroDim(int w, int h) { return h > 0 ? (float)w / (float)h : 0.0f; }
 static PlrRect aspectoRectQ(int m, float q) { (void)q; return aspectoRect(m); }
 static PlrRect aspectoVisivelQ(int m, float q) { (void)q; return aspectoVisivel(m); }
+// A previa da proporcao na Ilha: aqui nunca aberta, vale a proporcao guardada.
+static struct { int ativa; } aspIlha;
+static int aspectoVideo(void) { return aspecto; }
+static int recuperacaoSemVideo(void) { return 0; }   // nenhuma troca de fonte no meio
 static int playerAnimReduzida(void) { return nivel == PA_PARADO; }
 #define TSR_PAUSA_MAX_S 1
 static int avTsUsado;

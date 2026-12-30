@@ -148,14 +148,14 @@ static void corpoCenasTv(GfxRect c, float a, void *u) {
           float x = ftv_viva_texto_x(r, F);
           GfxRecorteAnt texto = gfx_recorte_dentro(r.x, y, r.w - 24, h);
           float w = ftv_texto(TXT_V2_LN, tm, x, y + 30, 120, 0, F * L, 1, q * cur);
-          ftv_texto(TXT_G22M, cap, x + w + 18, y + 30, r.w - 160 - w, 0, F * L, .66f, q * cur);
+          ftv_texto_cru(TXT_G22M, cap, x + w + 18, y + 30, r.w - 160 - w, 0, F * L, .66f, q * cur);
           gfx_recorte_voltar(texto);
         }
         if (com > .01f) {
           float claro = F * L, x = r.x + 322, yb = y + 118 + 10 * (1 - com);
           int escuro = claro > .5f && ajustes_player_foco != 2;
           GfxRecorteAnt texto = gfx_recorte_dentro(r.x, y, r.w, h);
-          ftv_texto(TXT_G22M, cap[0] ? cap : linhaEp, x, y + 30, 360, 0, claro, .66f, q * com);
+          ftv_texto_cru(TXT_G22M, cap[0] ? cap : linhaEp, x, y + 30, 360, 0, claro, .66f, q * com);
           ftv_texto(TXT_PAPEL_DISPLAY, tm, x, y + 74, 360, 0, claro, 1, q * com);
           for (int k = 0; k < 3; k++) {   // a acao em foco abre o nome; as outras ficam no icone
             float g = anim_clamp(mtv.ac[k].x, 0, 1), lw = 72.0f + (float)txt_largura(TXT_G23B, i18n(NM[k])), w = 48.0f + (lw - 48.0f) * g, on = g * L, t;
@@ -241,7 +241,7 @@ static void corpoPerdiTv(GfxRect c, float a, void *u) {
       if (cur > .01f) {
         float w = ftv_texto(TXT_G22M, tm, r.x + r.w - 22, y + 30, 120, 1, F * L, .66f, q * cur);
         GfxRecorteAnt texto = gfx_recorte_dentro(r.x, y, r.w - 44 - w, h);
-        ftv_texto(TXT_V2_LN, mtv.m[i].nome, ftv_viva_texto_x(r, F), y + 30, r.w - 160 - w, 0, F * L, 1, q * cur);
+        ftv_texto_cru(TXT_V2_LN, mtv.m[i].nome, ftv_viva_texto_x(r, F), y + 30, r.w - 160 - w, 0, F * L, 1, q * cur);
         gfx_recorte_voltar(texto);
       }
       if (com > .01f) {
@@ -250,8 +250,8 @@ static void corpoPerdiTv(GfxRect c, float a, void *u) {
         const char *cap = mtvCapitulo(mtv.m[i].seg, bb, sizeof bb);
         snprintf(b, sizeof b, "%s%s%.60s", tm, cap[0] ? " \xc2\xb7 " : "", cap);
         ftv_texto(TXT_G22M, b, x, yy, 360, 0, claro, .66f, q * com);
-        hh = txt_bloco_corta(TXT_G28B, mtv.m[i].nome, t, t, t, x, yy + 18, 360, 34, q * com, 2);
-        txt_bloco_corta(TXT_G20M, mtv.m[i].frase, s, s, s, x, yy + 26 + hh, 360, 27, q * com, hh > 40 ? 2 : 3);
+        hh = txt_bloco_corta_cru(TXT_G28B, mtv.m[i].nome, t, t, t, x, yy + 18, 360, 34, q * com, 2);
+        txt_bloco_corta_cru(TXT_G20M, mtv.m[i].frase, s, s, s, x, yy + 26 + hh, 360, 27, q * com, hh > 40 ? 2 : 3);
         gfx_recorte_voltar(texto);
       }
     }
@@ -328,8 +328,8 @@ static void corpoNesteTv(GfxRect c, float a, void *u) {
       else { char ini[8] = ""; int k = 0; const char *z = v[i].nome; gfx_cor(p, 18 / p.h, GFX_TOK_RGB(NV_C_SOLID_ROW_FOCUS), q);
         do ini[k++] = *z++; while (k < 6 && ((unsigned char)*z & 0xC0) == 0x80);
         ini[k] = 0; ftv_texto(TXT_ILHA_TITULO, ini, p.x + p.w * .5f, p.y + p.h * .5f, 100, 2, 0, .72f, q); }
-      ftv_texto(F > .5f ? TXT_G23B : TXT_G22M, no, x + 85, y + 218 + 3 * f, 170, 2, 0, 1, q);
-      if (v[i].personagem[0]) ftv_texto(TXT_G18M, v[i].nome, x + 85, y + 248 + 2 * f, 174, 2, 0, .66f, q);
+      ftv_texto_cru(F > .5f ? TXT_G23B : TXT_G22M, no, x + 85, y + 218 + 3 * f, 170, 2, 0, 1, q);
+      if (v[i].personagem[0]) ftv_texto_cru(TXT_G18M, v[i].nome, x + 85, y + 248 + 2 * f, 174, 2, 0, .66f, q);
       if (pt) {
         float inicio = fmaxf(c.y + 2, y), fim = fminf(y + 262, c.y + c.h);
         if (fim > inicio) ponteiro_alvo(x, inicio, 170, fim - inicio, nesteTvFocar, nesteTvAtivar, i, 0);

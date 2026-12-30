@@ -201,6 +201,13 @@ static void tvArte(const Linha *l, GfxRect r, float raio, float a) {
       break;
   }
 }
+static float tvTextoCru(TxtEstilo e, const char *s, float x, float y, float w, float al) {   // titulo e nome: sem i18n
+  TxtLinha t;
+  if (!s || !s[0]) return 0.0f;
+  t = txt_linha_corta_cru(e, s, SP_TINTA, 255, w);
+  txt_desenhar_alpha(t, x, y, al);
+  return (float)t.h;
+}
 static float tvTexto(TxtEstilo e, const char *s, float x, float y, float w, float al) {
   TxtLinha t;
   if (!s || !s[0]) return 0.0f;
@@ -274,7 +281,7 @@ static void tvLinhaCorpo(int i, float x, float y, float a) {
     GfxRect p = { r.x - r.w * (e - 1) * .5f, r.y - h * (e - 1) * .5f, r.w * e, h * e };
     if (f > .01f) gfx_rect((GfxRect){ p.x - 12, p.y - 2, p.w + 24, p.h + 28 }, 0, GFX_SOMBRA, 1.0f, 0, 0, .5f, 0, 0, 0, .5f * f * a);
     arte(p, l->arte, SP_R(NV_R_TILE) / p.h, 0, a);
-    tvTexto(TV_CHIP, l->t1, r.x, r.y + h + SP_R(10) + h * (e - 1) * .5f, r.w, anim_mistura(SP_A_META, 1.0f, f) * a);
+    tvTextoCru(TV_CHIP, l->t1, r.x, r.y + h + SP_R(10) + h * (e - 1) * .5f, r.w, anim_mistura(SP_A_META, 1.0f, f) * a);
     return;
   }
   if (f > .01f) {
@@ -308,7 +315,7 @@ static void tvLinhaCorpo(int i, float x, float y, float a) {
                 .953f, .949f, .937f, anim_mistura(SP_A_APOIO, 1.0f, f) * a);
       tw -= lado + SP_R(24);
     }
-    t = txt_linha_corta(k > .5f ? TV_GRANDE : TV_TIT, l->t1, SP_TINTA, 255, tw);
+    t = txt_linha_corta_cru(k > .5f ? TV_GRANDE : TV_TIT, l->t1, SP_TINTA, 255, tw);
     m = txt_linha_corta(k > .5f ? TV_DET : TV_META, l->t2, SP_TINTA, 255, tw);
     if (k > .5f && l->genero[0]) g = txt_linha_corta(TXT_ILHA_GENERO, l->genero, SP_TINTA, 255, tw);
     { float v = k > .5f ? SP_R(6) : SP_R(2);
@@ -380,9 +387,9 @@ static void tvSinopse(const CatItem *ci, float x, float y, float w, float base, 
   n = (int)((base - y - (linha[0] ? SP_R(66) : 0.0f)) / lh);
   if (n > 9) n = 9;
   if (ci->sinopse[0] && n > 0)
-    y += txt_bloco_corta(TXT_ILHA_APOIO, ci->sinopse, SP_TINTA, x, y, w, lh, SP_A_META * a, n) + SP_R(10);
+    y += txt_bloco_corta_cru(TXT_ILHA_APOIO, ci->sinopse, SP_TINTA, x, y, w, lh, SP_A_META * a, n) + SP_R(10);
   if (linha[0] && y + lh <= base + 1.0f)
-    txt_bloco_corta(TXT_ILHA_APOIO, linha, SP_TINTA, x, y, w, lh, SP_A_APOIO * a, y + 2.0f * lh <= base + 1.0f ? 2 : 1);
+    txt_bloco_corta_cru(TXT_ILHA_APOIO, linha, SP_TINTA, x, y, w, lh, SP_A_APOIO * a, y + 2.0f * lh <= base + 1.0f ? 2 : 1);
 }
 
 // PREVIA DE TITULO, sem vao: a imagem deitada ocupa a largura toda; sem ela, o
@@ -403,7 +410,7 @@ static void tvPreviaTitulo(const Linha *l, const CatItem *ci, float x, float y, 
       gfx_cor((GfxRect){ t.x, t.y, fmaxf(t.h, t.w * (float)ci->progresso / 100.0f), t.h }, .5f, GFX_TOK_RGB(NV_C_GLASS_FG), a);
     }
     x += pad; w -= 2.0f * pad; y += r.h + SP_R(14);
-    y += tvTexto(TV_GRANDE, l->t1, x, y, w, a) + SP_R(4);
+    y += tvTextoCru(TV_GRANDE, l->t1, x, y, w, a) + SP_R(4);
     tvJunta(fatos, sizeof fatos, ci->meta); tvJunta(fatos, sizeof fatos, rotuloTipo(ci->tipo));
     tvJunta(fatos, sizeof fatos, ci->classificacao); tvJunta(fatos, sizeof fatos, nota);
     tvEspacos(fatos);
@@ -416,7 +423,7 @@ static void tvPreviaTitulo(const Linha *l, const CatItem *ci, float x, float y, 
     if (l->tipo == L_TOPO && l->base[0]) arte(r, l->base, SP_R(NV_R_TILE) / r.h, 0, a);
     else if (l->arte[0] && !tex_falhou(l->arte)) arte(r, l->arte, SP_R(NV_R_TILE) / r.h, 0, a);
     else tvLadrilho(r, SP_R(NV_R_TILE), !strcmp(ci->tipo, "series") ? "aj_tv" : "aj_clapperboard", SP_R(64), a);
-    fy += txt_bloco_corta(TV_GRANDE, l->t1, SP_TINTA, fx, fy, fw, SP_R(44), a, 3) + SP_R(8);
+    fy += txt_bloco_corta_cru(TV_GRANDE, l->t1, SP_TINTA, fx, fy, fw, SP_R(44), a, 3) + SP_R(8);
     if (nota[0]) fy += tvMeta(TV_TIT, nota, fx, fy, fw, a) + SP_R(6);
     tvJunta(fatos, sizeof fatos, rotuloTipo(ci->tipo)); tvJunta(fatos, sizeof fatos, ci->classificacao);
     fy += tvTexto(TV_DET, fatos, fx, fy, fw, SP_A_META * a) + SP_R(4);
@@ -474,7 +481,7 @@ static void tvPreviaPessoa(const Linha *l, float x, float y, float w, float a) {
     TxtLinha n = txt_linha(TV_GRANDE, l->t1, SP_TINTA, 255);
     int linhas = n.w > fw ? 2 : 1;
     fy = r.y + (r.h - (float)linhas * SP_R(44) - SP_R(36)) * .5f;
-    fy += txt_bloco_corta(TV_GRANDE, l->t1, SP_TINTA, fx, fy, fw, SP_R(44), a, 2) + SP_R(8);
+    fy += txt_bloco_corta_cru(TV_GRANDE, l->t1, SP_TINTA, fx, fy, fw, SP_R(44), a, 2) + SP_R(8);
     if (prevNFilmes) tvTexto(TV_DET, rot, fx, fy, fw, SP_A_APOIO * a);
     else if (l->t2[0]) txt_bloco_corta(TV_DET, l->t2, SP_TINTA, fx, fy, fw, SP_R(31), SP_A_META * a, 3);
   }
@@ -484,7 +491,7 @@ static void tvPreviaPessoa(const Linha *l, float x, float y, float w, float a) {
     GfxRect p = { x + (float)i * (cw + SP_R(14)), y, cw, cw * 1.5f };
     if (!tex_falhou(prevFilmes[i].url)) arte(p, prevFilmes[i].url, SP_R(16) / p.h, 0, a);
     else tvLadrilho(p, SP_R(16), "aj_clapperboard", SP_R(48), a);
-    txt_bloco_corta(TXT_ILHA_APOIO, prevFilmes[i].nome, SP_TINTA, p.x + SP_R(4), p.y + p.h + SP_R(8), cw - SP_R(4), SP_R(24), SP_A_META * a, 2);
+    txt_bloco_corta_cru(TXT_ILHA_APOIO, prevFilmes[i].nome, SP_TINTA, p.x + SP_R(4), p.y + p.h + SP_R(8), cw - SP_R(4), SP_R(24), SP_A_META * a, 2);
   }
 }
 
@@ -520,7 +527,7 @@ static void tvDesenhaPrevia(float dy, float a) {
     }
   } else tvArte(l, r, SP_R(NV_R_TILE), a);
   y += r.h + SP_R(20);
-  h = txt_bloco(TV_GRANDE, l->t1, SP_TINTA, tx, y, tw, SP_R(46), a, 2);   // titulo longo em duas linhas
+  h = txt_bloco_cru(TV_GRANDE, l->t1, SP_TINTA, tx, y, tw, SP_R(46), a, 2);   // titulo longo em duas linhas
   y += h + SP_R(8);
   if (strstr(l->t2, "\xe2\x98\x85")) y += tvMeta(TV_DET, l->t2, tx, y, tw, SP_A_META * a) + SP_R(8);
   else if (l->t2[0]) y += txt_bloco(TV_DET, l->t2, SP_TINTA, tx, y, tw, SP_R(31), SP_A_META * a, 3) + SP_R(6);

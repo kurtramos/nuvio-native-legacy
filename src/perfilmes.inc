@@ -212,10 +212,16 @@ static float pmChega(int ordem, float *dy) {
 static void pmCabecalho(float a) {
   const ContaPerfil *cp = perfis_item_ativo();
   const char *nm = cp && cp->nome[0] ? cp->nome : dados.nome[0] ? dados.nome : i18n("Perfil");
-  float x = PF_PAGE_X + 96.0f;
+  float x = PF_PAGE_X + 96.0f, nomeW = 420.0f;
   char num[64];
   desenharAvatarDisco((GfxRect){ PF_PAGE_X, 56.0f, 72.0f, 72.0f }, perfis_ativo(), cp && cp->avatarUrl[0] ? cp->avatarUrl : dados.avatar, nm, 1, a);
-  x += escreverTokBruta(papelDisplay(), nm, NV_C_GLASS_FG, x, 69.0f, 420.0f, a) + 44.0f;
+  // A musica tocando fora da aba dela mora ao lado do relogio: o nome cede a largura que faltar aos botoes.
+  if (lmilha_vaga() > 0.0f) {
+    float fila = 44.0f + 12.0f * (PM_TOPO_N - 1);
+    for (int i = 0; i < PM_TOPO_N; i++) { const char *rot, *ico; pmTopoRotulo(i, &rot, &ico, num, sizeof num); fila += pmBotaoW(rot, ico, num); }
+    nomeW = anim_clamp(lmilha_vaga() / fmaxf(gfx_escala_ui(), 0.01f) - 20.0f - x - fila, 96.0f, 420.0f);
+  }
+  x += escreverTokBruta(papelDisplay(), nm, NV_C_GLASS_FG, x, 69.0f, nomeW, a) + 44.0f;
   int topo = focoZ1 == Z1_TOPO && hubComFoco() ? topoIdx : -1;
   for (int i = 0; i < PM_TOPO_N; i++) {
     const char *rot, *ico;

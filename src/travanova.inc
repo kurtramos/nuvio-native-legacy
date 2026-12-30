@@ -38,7 +38,7 @@ static void tnGente(float y, float a, int ptr) {
     if (amigo) rec_avatar_estilo(av, am->avatar, am->nome, am->id, ra, -1);
     else rostoPerfil(av, p->indice, ra);
     const char *nome = amigo ? am->nome : p->nome;
-    TxtLinha nl = txt_linha_corta(TU_TXT_T22B, nome, 255, 255, 255, 255, TN_PASSO - 26.f);
+    TxtLinha nl = txt_linha_corta_cru(TU_TXT_T22B, nome, 255, 255, 255, 255, TN_PASSO - 26.f);
     unsigned tn = pn_tinta_botao(NV_C_GLASS_FG, f);
     pn_material((GfxRect){ x + (TN_D - nl.w) * .5f - 16, y + TN_D + 7.f, nl.w + 32, 40 }, 1, 0, f, ia);
     txt_desenhar_tom(nl, x + (TN_D - nl.w) * .5f, y + TN_D + 27.f - nl.h * .5f, GFX_TOK_RGB(tn), ia);

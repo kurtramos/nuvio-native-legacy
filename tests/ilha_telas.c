@@ -93,6 +93,9 @@ GfxRect ilha_relogio_repouso(void) { return (GfxRect){ NV_TELA_W - 164.0f, 32.0f
 int ilha_rect(float *x, float *y, float *w, float *h) { GfxRect p; int t = ilha_pilula_camada(&p); if (t) { *x = p.x; *y = p.y; *w = p.w; *h = p.h; } return t; }
 static struct { int nSources; } pasta = { 1 }, *collection = &pasta;
 static int lay = VT_LAY_GRADE; static float cabCy;
+static int celLivre;                    // a TV digitando pelo celular: sem a grade de letras
+static int cpNova; static float cpE;     // a pagina de colecao da TV (colecaopag.inc)
+static int cpAtivo(void) { return cpNova && layout_tv_ativo(); }
 static Tela tela;
 #include "telas.inc"
 
@@ -132,6 +135,20 @@ static void telaBusca(void) {
     livre("o campo e o microfone da Busca", faixa(y, y + h)); }
   { TXT_INI(); { float y = (buResY() - 20.0f) * gfx_escala(); TXT_FIM(); livre("as buscas recentes e os resultados", faixa(y, NV_TELA_H)); } }
   inteira("Busca");
+  // A TV sem a grade: o campo no meio do alto, a pilula curta ao lado do relogio (ou do aviso).
+  if (layout_tv_ativo()) {
+    soGrade = celLivre = 1;
+    for (aviso = 0; aviso < 2; aviso++) {
+      GfxRect c; float e, y;
+      poe(TELA_BUSCA); canto("Busca na TV sem a grade"); inteira("Busca na TV sem a grade");
+      PROVA(ilha.w < 240.0f, "%s: na Busca sem a grade a ilha tem %.0f", onde, ilha.w);
+      TXT_INI(); e = gfx_escala(); c = buCampoRect(); y = buResY() - 20.0f; TXT_FIM();
+      PROVA(c.w >= 420.0f, "%s: o campo da Busca ficou com %.0f", onde, c.w);
+      livre("o campo da Busca sem a grade", (GfxRect){ c.x * e, c.y * e, c.w * e, c.h * e });
+      livre("os resultados da Busca sem a grade", faixa(y * e, NV_TELA_H));
+    }
+    aviso = soGrade = celLivre = 0;
+  }
 }
 
 static void telaGuia(void) {
@@ -151,7 +168,7 @@ static void telaGuia(void) {
   if (!gRetrato()) { linhasGuia = 0; poe(TELA_GUIA); canto("guia sem canais: o cartao para configurar fica no meio"); linhasGuia = 1; }
 }
 
-// A linha da ilha e a do relogio: Lista/Mes da Agenda e o seletor de amigo do Perfil ficam abaixo dela.
+// A linha da ilha e a do relogio: Lista/Mes da Agenda ficam abaixo dela.
 static void telaAgenda(void) {
   poe(TELA_AGENDA); canto("Agenda");
   if (agColunaUnica()) livre("Lista e Mes da Agenda", faixa(P(agTelefonePx(192)) * agEscala(), NV_TELA_H));
@@ -159,17 +176,16 @@ static void telaAgenda(void) {
   inteira("Agenda");
 }
 
+// 2.1: os botoes do Perfil estao na linha do relogio; ela fica curta e o nome cede (perfilmes.inc).
 static void telaPerfil(void) {
-  poe(TELA_PERFIL); canto("Perfil");
-  livre("os controles do Perfil", faixa(PF_CTRL_Y, NV_TELA_H));
-  inteira("Perfil");
+  poe(TELA_PERFIL); canto("Perfil"); inteira("Perfil");
 }
 
 // As telas da 2.1 com controles ate o relogio: a pilula curta, e o lugar dela dito a quem desenha,
 // tambem com um painel por cima (o cabecalho nao pula ao abrir uma folha).
 static void telaCurta(void) {
-  static const Tela T[] = { TELA_AGENDA, TELA_AJUSTES, TELA_BIBLIOTECA, TELA_EXPLORAR, TELA_SOCIAL };
-  float cheia = poe(TELA_PERFIL).w;
+  static const Tela T[] = { TELA_AGENDA, TELA_AJUSTES, TELA_BIBLIOTECA, TELA_EXPLORAR, TELA_SOCIAL, TELA_PERFIL };
+  float cheia = poe(TELA_HOME).w;
   for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
     float x;
     poe(T[i]); inteira("tela com controles no alto"); x = lmilha_vaga();
@@ -199,6 +215,20 @@ static void telaColecao(void) {
       if (nAbas()) livre("as abas da colecao", faixa(VT_AB_Y * vtEscala(), (VT_AB_Y + VT_AB_H) * vtEscala()));
     }
     pasta.nSources = 1;
+    // A pagina de colecao da TV: a exibicao e o genero vao, na linha do relogio, ate a pilula curta.
+    if (layout_tv_ativo()) for (int l = 0; l < 2; l++) {
+      float x;
+      cpNova = 1; lay = l ? VT_LAY_VITRINE : VT_LAY_GRADE; cpE = 1.0f / escTxt;
+      poe(TELA_HOME); canto("pagina de colecao"); inteira("pagina de colecao");
+      PROVA(ilha.w < 240.0f, "%s: na pagina de colecao a ilha tem %.0f", onde, ilha.w);
+      { TXT_INI(); x = cpExibDir() * gfx_escala(); TXT_FIM(); }
+      PROVA(x <= ilha.x - 15.0f, "%s: a exibicao da colecao vai ate %.0f e a ilha comeca em %.0f", onde, x, ilha.x);
+      lmilha_definir(0, 0, telaFim(), 0);
+      { TXT_INI(); x = cpExibDir() * gfx_escala(); TXT_FIM(); }
+      PROVA(fabsf(x - (NV_TELA_W - CP_EXIB_DIR)) < 0.5f, "%s: sem musica a exibicao da colecao parou em %.0f", onde, x);
+      cpNova = 0;
+    }
+    lay = VT_LAY_GRADE;
   }
   escUi = 1.0f; colecao = 0;
 }

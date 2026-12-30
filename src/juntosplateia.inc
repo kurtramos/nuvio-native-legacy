@@ -549,7 +549,7 @@ static void plFalar(const char *quem, const char *k, const char *txt, int tv, un
   }
 }
 
-static float plTextoW(const char *s) { return fminf(720.0f, txt_largura(TXT_PAPEL_SECTION, s)); }
+static float plTextoW(const char *s) { return fminf(720.0f, txt_largura_cru(TXT_PAPEL_SECTION, s)); }
 
 static const char *plNota(const PlFala *f) { return f->k[0] || f->pts || f->fica ? "" : f->meu ? i18n("Enviada") : f->tv ? "" : i18n("pelo celular"); }
 static float plNotaW(const PlFala *f) { const char *n = plNota(f); return n[0] ? 12 + txt_largura(TXT_PAPEL_CAPTION, n) : 0; }
@@ -580,8 +580,8 @@ static void plFalaLinha(PlFala *f, float dir, float cy, float t, float a) {
       }
       return;
     }
-    { float nw = txt_largura(PL_NOME, f->nome[0]), tw = plFraseW(f);
-      TxtLinha no = txt_linha(PL_NOME, f->nome[0], 243, 242, 239, 255);
+    { float nw = txt_largura_cru(PL_NOME, f->nome[0]), tw = plFraseW(f);
+      TxtLinha no = txt_linha_cru(PL_NOME, f->nome[0], 243, 242, 239, 255);
       const JsMotor *m = juntos_motor();
       int meu = m && !strcmp(f->id[0], m->eu);
       if (plNota(f)[0]) {      // de onde veio, ou que ja saiu daqui; bem baixo, depois da frase
@@ -606,8 +606,8 @@ static void plFalaLinha(PlFala *f, float dir, float cy, float t, float a) {
           float v = anim_suave((t - 0.10f - k * 0.06f) / 0.34f), off;
           memcpy(ate, f->txt, pre); ate[pre] = 0;
           memcpy(pal, q, c); pal[c] = 0;
-          off = pre ? txt_largura(TXT_PAPEL_SECTION, ate) : 0;
-          if (c) { TxtLinha l = txt_linha(TXT_PAPEL_SECTION, pal, 255, 255, 255, 255);
+          off = pre ? txt_largura_cru(TXT_PAPEL_SECTION, ate) : 0;
+          if (c) { TxtLinha l = txt_linha_cru(TXT_PAPEL_SECTION, pal, 255, 255, 255, 255);
             MOV_DESFOCA((1 - v) * 7, v) txt_desenhar_alpha(l, x + off, cy - l.h * 0.5f + (1 - v) * 9, a); }
           q += c; while (*q == ' ') q++;
           k++;
@@ -615,7 +615,7 @@ static void plFalaLinha(PlFala *f, float dir, float cy, float t, float a) {
       } else if (f->h > 49) {      // so na espera: ate quatro linhas
         txt_bloco_corta_bruto(TXT_PAPEL_SECTION, f->txt, 255, 255, 255, x, cy - 17, tw, 33, a, 4);
       } else {
-        TxtLinha l = txt_linha_corta(TXT_PAPEL_SECTION, f->txt, 255, 255, 255, 255, 720);
+        TxtLinha l = txt_linha_corta_cru(TXT_PAPEL_SECTION, f->txt, 255, 255, 255, 255, 720);
         txt_desenhar_alpha(l, x + (meu ? -(1 - plForma(t, 10, 0.9f)) * 60 : 0), cy - l.h * 0.5f, a);
       }
     }
@@ -871,7 +871,7 @@ static void plCampo(GfxRect r, float a, void *u) {
   } else {
     float mais;
     GfxRecorteAnt q;
-    l = txt_linha(TXT_PAPEL_BODY_L_STRONG, plRascunho, 255, 255, 255, 255);
+    l = txt_linha_cru(TXT_PAPEL_BODY_L_STRONG, plRascunho, 255, 255, 255, 255);
     mais = fmaxf(0, l.w + 8 - r.w);            // o fim da frase fica sempre a vista
     q = gfx_recorte_dentro(r.x, r.y, r.w, r.h);
     txt_desenhar_alpha(l, x - mais, cy - l.h * 0.5f, a);
@@ -1093,10 +1093,10 @@ static void plDesenharPainelIlha(float a) {
     plFio(642, y, 576, a);
     y += 12;
     for (i = 0; i < plHistN; i++, y += 42) PL_ITEM(plForma(tempoEntrada - 0.16f - i * 0.034f, 15, 1), 930, y + 21) {
-      TxtLinha no = txt_linha_corta(PL_NOME, plHist[i].nome, 243, 242, 239, 255, 130);
+      TxtLinha no = txt_linha_corta_cru(PL_NOME, plHist[i].nome, 243, 242, 239, 255, 130);
       const char *nt = plHist[i].tv ? "" : i18n("pelo celular");
       float nw = nt[0] ? txt_largura(TXT_PAPEL_CAPTION, nt) + 12 : 0;
-      TxtLinha tx = txt_linha_corta(TXT_PAPEL_BODY_L_STRONG, plHist[i].txt, 255, 255, 255, 255, 576 - 40 - no.w - 12 - nw);
+      TxtLinha tx = txt_linha_corta_cru(TXT_PAPEL_BODY_L_STRONG, plHist[i].txt, 255, 255, 255, 255, 576 - 40 - no.w - 12 - nw);
       plRosto((GfxRect){ 642, y + 6, 30, 30 }, plHist[i].id, plHist[i].nome, plHist[i].av, a);
       txt_desenhar_alpha(no, 682, y + (42 - no.h) * 0.5f, a * 0.66f);
       txt_desenhar_alpha(tx, 682 + no.w + 12, y + (42 - tx.h) * 0.5f, a);
@@ -1303,7 +1303,7 @@ static void plEstadoMembro(int i, const JsMembro *p, char *b, size_t n) {
 }
 // O nome, que vira placa clara no foco.
 static void plPlaca(const char *s, float x, float y, float larg, float f, float a) {
-  TxtLinha l = txt_linha_corta(TXT_PAPEL_BODY_L_STRONG, s, 243, 243, 239, 255, larg - 28);
+  TxtLinha l = txt_linha_corta_cru(TXT_PAPEL_BODY_L_STRONG, s, 243, 243, 239, 255, larg - 28);
   txt_desenhar_alpha(l, x, y + (36 - l.h) * 0.5f, a * (0.65f + 0.35f * anim_clamp(f, 0, 1)));
 }
 static void plLugar(int i, const JsMembro *p, float x, float y, float w, float f, float a) {
@@ -1675,7 +1675,7 @@ static void plListaDesenhar(float bx, float bw, float a) {
       txt_desenhar_alpha(l, x + 5, 63 - l.h * 0.5f, a * 0.55f); }
     else { GfxRecorteAnt q = gfx_recorte_dentro(x, 40, 330, 46);
       float mais;
-      l = txt_linha(TXT_PAPEL_BODY_L_STRONG, plBusca, 255, 255, 255, 255);
+      l = txt_linha_cru(TXT_PAPEL_BODY_L_STRONG, plBusca, 255, 255, 255, 255);
       mais = fmaxf(0, l.w + 8 - 330);
       txt_desenhar_alpha(l, x - mais, 63 - l.h * 0.5f, a);
       gfx_recorte_voltar(q);
@@ -1859,7 +1859,7 @@ static void plConvite(void) {
       }
       movfoco_fim(ant);
       cx += p.dx;      // o nome anda com o rosto
-      { float lw_ = txt_linha_corta(TXT_PAPEL_BODY_L_STRONG, f10.amigos[i].nome, 243, 242, 239, 255, PL_AMIGO_W - 28).w;
+      { float lw_ = txt_linha_corta_cru(TXT_PAPEL_BODY_L_STRONG, f10.amigos[i].nome, 243, 242, 239, 255, PL_AMIGO_W - 28).w;
         plPlaca(f10.amigos[i].nome, cx - lw_ * 0.5f, y + 105 + 7 * f, PL_AMIGO_W, f, a); }
       st = dentro ? i18n("Na sala") : f10.amigos[i].marcado ? i18n("Convidado") : f > 0.5f ? i18n("Convidar") : f10.amigos[i].online ? i18n("Online agora") : i18n("Offline");
       plRolo(&plConvEst[i], st, PL_ESTADO, cx, y + 144 + 5 * f, 0.5f, NV_C_GLASS_FG_88, a, PL_AMIGO_W - 8);
@@ -1999,7 +1999,7 @@ static void plDesenharResumo(void) {
       if (nr == 1) snprintf(c, sizeof c, "%s", i18n("1 reação")); else snprintf(c, sizeof c, i18n("%d reações"), nr);
       PL_ITEM(e, 240, y) {
         plRosto((GfxRect){ 120, y - 38, 72, 72 }, plRes.id[i], plRes.nome[i], plRes.av[i], a);
-        textoTok(TXT_PAPEL_BODY_L_STRONG, plRes.nome[i], 208, y - 29, NV_C_GLASS_FG, a, 210);
+        textoTokCru(TXT_PAPEL_BODY_L_STRONG, plRes.nome[i], 208, y - 29, NV_C_GLASS_FG, a, 210);
         plRolo(&rN[i], c, PL_ESTADO, 208, y + 1, 0, NV_C_GLASS_FG_88, a, 210);
       }
       gfx_cor((GfxRect){ x0, y, larg * e, 2 }, 0, 1, 1, 1, 0.11f * a);

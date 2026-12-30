@@ -86,7 +86,7 @@ static void corpoPessoaTv(GfxRect c, float a, void *u) {
           if ((i == pes1.foco) != pass || x > c.x + c.w || x + 170 < c.x) continue;
           if (F > .01f) gfx_sombra_caixa(p, 18, 0, 16, 34, (unsigned)(.60f * F * a * 255));
           ftv_foto(p, 18, q->poster, z);
-          ftv_texto((float)txt_largura(F > .5f ? TXT_G23B : TXT_G22M, q->titulo) > 170 ? TXT_G18M : F > .5f ? TXT_G23B : TXT_G22M, q->titulo, x + 85, y + 264 + 3 * f, 170, 2, 0, 1, z);
+          ftv_texto_cru((float)txt_largura_cru(F > .5f ? TXT_G23B : TXT_G22M, q->titulo) > 170 ? TXT_G18M : F > .5f ? TXT_G23B : TXT_G22M, q->titulo, x + 85, y + 264 + 3 * f, 170, 2, 0, 1, z);
           if (pt) {
             float inicio = fmaxf(x, c.x), fim = fminf(x + 170, c.x + c.w);
             if (fim > inicio) ponteiro_alvo(inicio, y, fim - inicio, 286, pes1Focar, pes1Ativar, i, 0);

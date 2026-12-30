@@ -544,7 +544,7 @@ static void jogoDesenhar(float a) {
   if (jgEv.estado == 0 || jgOculto()) snprintf(t, sizeof t, "%s \xc3\x97 %s", jgNome(A), jgNome(B));
   else snprintf(t, sizeof t, "%s %s \xe2\x80\x93 %s %s", jgNome(A), A->pontos[0] ? A->pontos : "0", B->pontos[0] ? B->pontos : "0", jgNome(B));
   // Nome comprido nao cabe ao lado da hora: ficam as siglas, e o placar inteiro.
-  if (txt_largura(txt_papel_vod(28, 700), t) > 410 && A->sigla[0] && B->sigla[0]) {
+  if (txt_largura_cru(txt_papel_vod(28, 700), t) > 410 && A->sigla[0] && B->sigla[0]) {
     if (jgEv.estado == 0 || jgOculto()) snprintf(t, sizeof t, "%s \xc3\x97 %s", A->sigla, B->sigla);
     else snprintf(t, sizeof t, "%s %s \xe2\x80\x93 %s %s", A->sigla, A->pontos[0] ? A->pontos : "0", B->pontos[0] ? B->pontos : "0", B->sigla);
   }
@@ -579,8 +579,10 @@ static void jogoDesenhar(float a) {
     for (i = 0; i < n; i++) { const EspClassif *c = esportes_classificacao_item(jgTab[i]); if (!strcmp(c->id, A->id) || !strcmp(c->id, B->id)) { meu = i; break; } }
     top = meu > 4 ? meu - 4 : 0; if (top > n - v) top = n - v;
     tx(txt_papel_vod(17, 600), jgEv.liga, NV_C_GLASS_FG_88, JG_X + 92.0f, 190.0f, 300.0f, e);
-    { static const char *const C[2][3] = { { "J", "V", "D" }, { "J", "SG", "Pts" } }; const float cx[3] = { 1700.0f, 1764.0f, 1828.0f };
-      for (i = 0; i < 3; i++) { TxtLinha l = txt_linha_bruta(txt_papel_vod(17, 600), i18n(C[gols][i]), 255, 255, 255, 255); txt_desenhar_alpha(l, cx[i] - (float)l.w, 190.0f, e * 0.88f); }
+    { static const char *const C[2][3] = { { "J", "V", "D" }, { "J", "SG", "Pts" } };
+      static const char *const K[2][3] = { { "Coluna: jogos", "Coluna: vitórias", "Coluna: derrotas" }, { "Coluna: jogos", "Coluna: saldo de gols", "Pts" } };
+      const float cx[3] = { 1700.0f, 1764.0f, 1828.0f };
+      for (i = 0; i < 3; i++) { TxtLinha l = txt_linha_bruta(txt_papel_vod(17, 600), i18n_sigla(C[gols][i], K[gols][i]), 255, 255, 255, 255); txt_desenhar_alpha(l, cx[i] - (float)l.w, 190.0f, e * 0.88f); }
       for (i = 0; i < v; i++) {
         const EspClassif *c = esportes_classificacao_item(jgTab[top + i]); float y = 224.0f + 70.0f * (float)i; char num[3][16]; EspParticipante p;
         if (!strcmp(c->id, A->id) || !strcmp(c->id, B->id)) gfx_cor((GfxRect){ JG_X, y, JG_W, 62.0f }, 16.0f / 62.0f, 1, 1, 1, 0.12f * e);

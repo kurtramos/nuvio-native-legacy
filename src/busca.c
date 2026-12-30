@@ -1567,11 +1567,14 @@ void busca_encerrar(void) {
 void busca_desktop_editar(const char *text) { campoDefinir(text,0); painel=0; refiltrar(); }
 #endif
 const char *busca_consulta(void) { return consulta; }
+// Na TV sem a grade o campo fica no meio do alto: a pilula da musica fica curta, ao lado do relogio,
+// e o campo para antes dela (buCampoRect).
+int busca_alto_no_relogio(void) { return layout_tv_ativo() && buCampoTopo() && !buResultadosPagina(); }
 float busca_ilha_fim(void) {
   float fim;
   // Com a grade do app na TV o campo fica na coluna da esquerda, longe da ilha; com o teclado do
   // aparelho (Android TV tambem) ele vai de ponta a ponta. Na pagina dos resultados nao ha campo.
-  if (!buUmaColuna() || buResultadosPagina()) return 0.0f;
+  if (!buUmaColuna() || buResultadosPagina() || busca_alto_no_relogio()) return 0.0f;
   TXT_INI(); fim = (buTopoEsq() + BU_CAMPO_H) * gfx_escala(); TXT_FIM();
   return fim;
 }
@@ -2533,6 +2536,8 @@ static GfxRect buCampoRect(void) {
       if (ix > NV_LAYOUT_REAL_W * 0.5f && iy < (c.y + c.h) * e && iy + ih > c.y * e)
         c.w = fmaxf(420.0f, fminf(c.w, ix / e - 20.0f - c.x));
     }
+    { const float e = gfx_escala_txt(), v = lmilha_vaga();   // a musica tocando, ao lado do relogio ou do aviso
+      if (v > 0.0f && c.y * e < NV_ILHA_Y + NV_ILHA_H) c.w = fmaxf(420.0f, fminf(c.w, v / e - 20.0f - c.x)); }
   }
   return c;
 }
@@ -3022,9 +3027,9 @@ static void desenhaRecentesTv(Uint32 agora, float dy) {
                 i < n ? "aj_rotate-ccw-clock" : "aj_trash-2", .953f, .949f, .937f, .9f);
     }
     { const float tx = m.x + lado + 20.0f, tw = r.x + w - tx - pad;
-      TxtLinha a = txt_linha_corta(TXT_ILHA_NOME, t, BU_TX, tw), b = { 0, 0, 0 };
+      TxtLinha a = txt_linha_corta_cru(TXT_ILHA_NOME, t, BU_TX, tw), b = { 0, 0, 0 };
       float ty;
-      if (sub[0]) b = txt_linha_corta(txt_papel(NV_TXT_BODY_SIZE, NV_TXT_BODY_WEIGHT), sub, BU_TX, tw);
+      if (sub[0]) b = txt_linha_corta_cru(txt_papel(NV_TXT_BODY_SIZE, NV_TXT_BODY_WEIGHT), sub, BU_TX, tw);
       ty = r.y + (h - a.h - (b.h ? b.h + 2.0f : 0.0f)) * 0.5f;
       txt_desenhar_alpha(a, tx, ty, 1.0f);
       if (b.h) txt_desenhar_alpha(b, tx, ty + a.h + 2.0f, anim_mistura(GFX_TOK_A(NV_C_GLASS_FG_66), GFX_TOK_A(NV_C_GLASS_FG_88), f)); }
@@ -3125,7 +3130,7 @@ static void desenhaPessoasTv(int r, float cy, float grupo, Uint32 agora) {
       gfx_cor(av, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_323339), 1.0f);
       gfx_icone((GfxRect){ av.x + d * .3f, av.y + d * .3f, d * .4f, d * .4f }, "aj_user-round", .78f, .79f, .82f, 1);
     }
-    { TxtLinha nm = txt_linha_corta(TXT_ILHA_NOME, pess[q].nome, BU_TX, tw);
+    { TxtLinha nm = txt_linha_corta_cru(TXT_ILHA_NOME, pess[q].nome, BU_TX, tw);
       char rot[80];
       snprintf(rot, sizeof rot, i18n("Conhecido por  %s"), "");   // o rotulo sozinho, da traducao que ja existe
       for (size_t n = strlen(rot); n && rot[n - 1] == ' '; ) rot[--n] = 0;
@@ -3138,7 +3143,7 @@ static void desenhaPessoasTv(int r, float cy, float grupo, Uint32 agora) {
       if (pess[q].conhecido[0]) {
         y += nm.h + 6.0f;
         txt_desenhar_alpha(k, av.x + tx, y, 0.50f);
-        txt_bloco_corta(TXT_ILHA_GENERO, pess[q].conhecido, 243, 242, 239, av.x + tx, y + k.h + 2.0f, tw, lh,
+        txt_bloco_corta_cru(TXT_ILHA_GENERO, pess[q].conhecido, 243, 242, 239, av.x + tx, y + k.h + 2.0f, tw, lh,
                         anim_mistura(0.72f, 0.92f, f), 2);
       } }
     mot_fim(mot);

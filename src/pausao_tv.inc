@@ -96,7 +96,7 @@ static int ptvTecla(SDL_Keycode k) {
 static void ptvTexto(TxtEstilo e, const char *s, float x, float yc, float max, int al, int tom, float a) {
   TxtLinha n, l;
   if (!s || !s[0] || a < 0.004f) return;
-  n = txt_linha_corta(e, s, 0, 0, 0, 255, max); l = txt_linha_corta(e, s, tom, tom, tom, 255, max);
+  n = txt_linha_corta_cru(e, s, 0, 0, 0, 255, max); l = txt_linha_corta_cru(e, s, tom, tom, tom, 255, max);
   if (al) x -= (float)l.w * (al == 2 ? 0.5f : 1.0f);
   if (tom > 100) txt_desenhar_alpha(n, x, yc - (float)l.h * 0.5f + 1.5f, a * 0.40f);
   txt_desenhar_alpha(l, x, yc - (float)l.h * 0.5f, a);

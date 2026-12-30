@@ -213,6 +213,11 @@ static unsigned player_aberto_ha_ms(void) { decisoes++; return agora; }
 static void player_definir_tentativa(int n, int t) { (void)n; (void)t; }
 static void player_definir_retomada_fonte(double p) { (void)p; }
 static void player_voltar_a_esperar(void) { tocando = -1; }
+static double player_retomada_fonte_pendente(void) { return -1.0; }
+typedef struct { int ativa; } PlrRecuperacao;
+static PlrRecuperacao player_recuperacao_automatica(void) { return (PlrRecuperacao){ 0 }; }
+enum { PLR_TOM_INFO = 0, PLR_TOM_LIMITE, PLR_TOM_NOVO, PLR_TOM_FALHA, PLR_TOM_FEITO };
+static int stream_folha_aberta(void) { return 0; }
 static void player_toast(const char *t, unsigned ms) { (void)t; (void)ms; }
 static void player_toast_ex(const char *t, unsigned ms, const char *i, int k) { (void)t; (void)ms; (void)i; (void)k; }
 static void deuErro(void) { if (!erroEm) erroEm = agora; }

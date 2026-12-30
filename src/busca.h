@@ -48,6 +48,7 @@ const char *busca_consulta(void);
 // Onde acaba (y real) o campo com o microfone, quando ele vai ate a direita: a ilha da musica
 // fica embaixo dele. 0 = o canto da direita esta livre.
 float busca_ilha_fim(void);
+int   busca_alto_no_relogio(void);   // o campo esta na linha do relogio (a pilula da musica fica curta)
 #ifdef NV_DESKTOP_UI
 // AppKit edits preserve trailing spaces and use the normal search debounce.
 void busca_desktop_editar(const char *text);

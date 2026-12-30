@@ -1831,6 +1831,7 @@ static void gs_comp_draw_stage_chave(const int *allIds, int nAll, int sport, int
 static void gs_comp_draw_stage_tabela(int sport, int spoiler, GfxRect st) {
   static const float COL[6] = {532.0f, 616.0f, 700.0f, 784.0f, 876.0f, 976.0f};
   static const char *const CAB[6] = {"J", "V", "E", "D", "SG", "Pts"};
+  static const char *const CHV[6] = {"Coluna: jogos", "Coluna: vitórias", "Coluna: empates", "Coluna: derrotas", "Coluna: saldo de gols", "Pts"};
   int nc = esportes_classificacao_n();
   if (nc <= 0) {
     gd_tx(GD_BODYL, i18n(esportes_classificacao_carregando() ? "Carregando…" : "Nenhum resultado"), NV_C_GLASS_FG_66, st.x, st.y, st.w);
@@ -1839,7 +1840,7 @@ static void gs_comp_draw_stage_tabela(int sport, int spoiler, GfxRect st) {
   gd_tx(GD_CAP, i18n("Pos"), NV_C_GLASS_FG_66, st.x + 16.0f, st.y + 11.0f, 60.0f);
   gd_tx(GD_CAP, i18n("Clube"), NV_C_GLASS_FG_66, st.x + 84.0f, st.y + 11.0f, 400.0f);
   if (!spoiler) for (int c = 0; c < 6; c++) {
-    const char *h = i18n(CAB[c]);
+    const char *h = i18n_sigla(CAB[c], CHV[c]);
     gs_tx_dir(GD_CAP, h, NV_C_GLASS_FG_66, st.x + COL[c] + (c >= 4 ? 72.0f : 64.0f), st.y + 11.0f, 72.0f);
   }
   int rows = nc > 6 ? 6 : nc;

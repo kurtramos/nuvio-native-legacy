@@ -154,6 +154,7 @@ static void corTok(GfxRect r, float raio, uint32_t tok, float aMult) {
   gfx_cor(r, raio, cr, cg, cb, ca * aMult);
 }
 
+static void textoTokCru(TxtEstilo es, const char *s, float x, float y, uint32_t tok, float a, float maxW);   // nome: sem i18n
 static void textoTok(TxtEstilo es, const char *s, float x, float y, uint32_t tok, float a, float maxW) {
   float cr, cg, cb, ca;
   int ir, ig, ib;
@@ -166,6 +167,11 @@ static void textoTok(TxtEstilo es, const char *s, float x, float y, uint32_t tok
   l = maxW > 0.0f ? txt_linha_corta(es, s, ir, ig, ib, 255, maxW)
                   : txt_linha(es, s, ir, ig, ib, 255);
   txt_desenhar_alpha(l, x, y, a * ca);
+}
+static void textoTokCru(TxtEstilo es, const char *s, float x, float y, uint32_t tok, float a, float maxW) {
+  i18n_pausar(1);
+  textoTok(es, s, x, y, tok, a, maxW);
+  i18n_pausar(0);
 }
 
 static float corpoAltura(float h) {
@@ -1281,7 +1287,7 @@ static void desenharFolha(void) {
         plrui_linha_foco(l, T21_R_ROW, f);
         rec_avatar((GfxRect){ l.x + 16.0f, l.y + 10.0f, 44.0f, 44.0f },
                    f10.amigos[i].av, f10.amigos[i].nome, f10.amigos[i].id, 1.0f);
-        textoTok(TXT_ILHA_NOME, f10.amigos[i].nome, l.x + 76.0f, l.y + 16.0f, NV_C_GLASS_FG, 1.0f, l.w - 160.0f);
+        textoTokCru(TXT_ILHA_NOME, f10.amigos[i].nome, l.x + 76.0f, l.y + 16.0f, NV_C_GLASS_FG, 1.0f, l.w - 160.0f);
         gfx_icone((GfxRect){ l.x + l.w - 56.0f, l.y + 16.0f, 32.0f, 32.0f },
                   f10.amigos[i].marcado ? "aj_circle-check" : "aj_circle-dot",
                   GFX_TOK_RGB(NV_C_GLASS_FG), f10.amigos[i].marcado ? 1.0f : 0.35f);

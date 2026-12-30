@@ -2167,7 +2167,9 @@ int main(int argc, char **argv) {
   nuvem_configurar(dirArte);
   sessao_iniciar();
   perfis_carregar_ativo();
+#if NV_PERFIL_VAGA_LIMPA
   perfil_vagas_arranque();   // antes de qualquer leitura de arquivo por perfil
+#endif
   // Vinculos feitos NESTA TV. Vem antes de trakt_carregar (que le o arquivo do
   // pacote) para o vinculo do usuario ganhar do arquivo de quem montou — e num
   // pacote distribuivel esse arquivo nem existe.

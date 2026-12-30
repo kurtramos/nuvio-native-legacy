@@ -92,8 +92,8 @@ static void gj_tabela(const EspEvento *e, int spoiler) {
     return;
   }
   if (!spoiler) {
-    gs_tx_dir(c, i18n("J"), NV_C_GLASS_FG_66, col[0], 364.0f, 70.0f);
-    gs_tx_dir(c, i18n("SG"), NV_C_GLASS_FG_66, col[1], 364.0f, 70.0f);
+    gs_tx_dir(c, i18n_sigla("J", "Coluna: jogos"), NV_C_GLASS_FG_66, col[0], 364.0f, 70.0f);
+    gs_tx_dir(c, i18n_sigla("SG", "Coluna: saldo de gols"), NV_C_GLASS_FG_66, col[1], 364.0f, 70.0f);
     gs_tx_dir(c, i18n("Pts"), NV_C_GLASS_FG_66, col[2], 364.0f, 70.0f);
   }
   for (int i = start, n = 0; i < fim && n < 5; i++, n++) {

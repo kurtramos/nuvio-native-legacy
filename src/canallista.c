@@ -639,7 +639,7 @@ static void placa(const GuiaListaCanal *c, float x, float y, float f, float a) {
       s[n] = c->nome[n]; n++;
     }
     s[n] = 0;
-    l = txt_linha(txt_papel_vod(17, 600), s, 255, 255, 255, 255);
+    l = txt_linha_cru(txt_papel_vod(17, 600), s, 255, 255, 255, 255);
     txt_desenhar_alpha(l, x + (52.0f - (float)l.w) * 0.5f, y + (52.0f - (float)l.h) * 0.5f, a * 0.88f); }
 }
 static void hhmm(char *b, size_t n, time_t t) {
@@ -748,7 +748,7 @@ static void listaDesenhar(float a) {
       b *= anim_clamp((y - CL_Y0 + 60.0f) / 50.0f, 0.0f, 1.0f);
       fundoLinha(r, 16.0f, 0.0f, i == cat ? 1.0f : 0.0f, b);
       const char *nm = catNome(i);
-      int corpo = txt_largura(txt_papel_vod(22, 700), nm) > 228 ? 19 : 22;   // nome comprido: um corpo abaixo antes de cortar
+      int corpo = txt_largura_cru(txt_papel_vod(22, 700), nm) > 228 ? 19 : 22;   // nome comprido: um corpo abaixo antes de cortar
       txFoco(txt_papel_vod(corpo, i == cat ? 700 : 600), nm, i == cat ? 1.0f : 0.0f, i == cat ? 1.0f : 0.88f, r.x + 18.0f, y + (corpo == 22 ? 16.0f : 18.0f), 234.0f, b);
       ponteiro_alvo(r.x, r.y, r.w, r.h, focarCat, ativarCat, i, 0);
     }

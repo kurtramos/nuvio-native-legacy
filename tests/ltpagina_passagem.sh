@@ -44,7 +44,7 @@ s = ler('src/legacytubeui.c')
     trecho(s, '  if (pag.contaFim && coberta)', 'tocarProximo(1);\n') + '}\n', encoding='utf-8')
 s = ler('src/detail.c')
 cond = trecho(s, '    if (!trailer_aberto() && !trailerTentado', 'ajustes_trailer_auto())')
-(out / 'detail.h').write_text(funcao(s, 'static void soltarCanto') + '\n' + funcao(s, 'static void tocarTrailerCheio') +
+(out / 'detail.h').write_text(funcao(s, 'static void soltarCanto') + '\n' + funcao(s, 'static int tocarTrailerCheioSom') + '\n' + funcao(s, 'static int tocarTrailerCheio') +
     '\nstatic int trailerSozinho(Uint32 agora, int topo) {\n' + cond + ' return 1;\n  return 0;\n}\n', encoding='utf-8')
 PY
 cc -Wall -Wextra -Wno-unused-function -DNV_TRAILERIO -I"$work" tests/ltpagina_passagem.c -o "$work/t" -O1 -g -lm && "$work/t"

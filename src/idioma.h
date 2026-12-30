@@ -21,6 +21,8 @@
 #ifndef NV_IDIOMA_H
 #define NV_IDIOMA_H
 
+#include <string.h>
+
 // Devolve `s` traduzido quando o idioma NAO e o portugues (ingles ou qualquer dos
 // outros 28 de idiomacod.h: ro, uk, ru, fr, de, es, it, nl, pl, tr, pt-PT, sv,
 // da, no, cs, sk, sl, hu, lt, bs, sr, bg, el, id, vi, ja, zh-CN, zh-TW) e a
@@ -28,6 +30,15 @@
 // proprio `s`. Nunca devolve NULL se `s` nao for NULL, e o ponteiro
 // devolvido vive tanto quanto o programa (tabela estatica).
 const char *i18n(const char *s);
+
+// SIGLA CURTA NAO E CHAVE. text.c traduz toda linha desenhada: com "J", "D" e
+// "V" na tabela, a inicial de um nome e a tecla J do teclado saiam trocadas. A
+// `chave` diz o que a sigla e ("Coluna: jogos"); em portugues, que nao tem
+// tabela, vale a sigla `pt`.
+static inline const char *i18n_sigla(const char *pt, const char *chave) {
+  const char *t = i18n(chave);
+  return strcmp(t, chave) ? t : pt;
+}
 /* 1 = i18n() returns every string as is until called with 0 (labels that
  * stay in English on purpose, e.g. the Buffer screen switches). */
 void i18n_pausar(int pausar);
