@@ -7968,7 +7968,9 @@ static int avZapUmaConexao(void) {
 // CH+/CH-, PgUp/PgDn e os botoes "Canal -/+": o toque sozinho troca na hora, os
 // seguidos somam ao debounce (aovivo.h). Com uma conexao so, todos esperam.
 static void avZap(int dir) {
-  if (!erroFonte && canallista_zap(dir)) { pedUltimo = 0; esconderControles(); return; }
+  // Legacy+: no celular a lista curta tiraria as setas de baixo do dedo a cada toque. La a troca e
+  // direta, com o OSD no lugar, como sempre foi.
+  if (!erroFonte && !layout_modo_mobile() && canallista_zap(dir)) { pedUltimo = 0; esconderControles(); return; }
   pedUltimo = 0;   // o ultimo pedido vence, como em avPedirUltimo
   aovivo_zap_apertar(&zapEst, dir, SDL_GetTicks());
   if (zapEst.sozinho && avZapUmaConexao()) zapEst.sozinho = 0;

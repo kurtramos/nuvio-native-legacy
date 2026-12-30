@@ -9,13 +9,25 @@
 enum { JA_LANCES, JA_NUMEROS, JA_TABELA, JA_OUTROS, JA_N };
 static EspEvento jgEv; static int jgTem, jgMod, jgEvLiga;
 static char jgCanal[80]; static Uint32 jgProcurou, jgDesde, jgPediu; static int jgTentou;
+static float jgRol;   // celular: a rolagem do dedo, que anda de linha em linha
 static int jgAba, jgFoco = -1, jgTopo, jgSoGols, jgMostra, jgRevendo = -1;   // foco -1 = nas abas
 static EspEvento jgOutro[JG_OUTROS]; static int jgOutroCanal[JG_OUTROS], jgNOutros, jgCursor; static unsigned jgRev;
 static int jgIdx[ESP_MAX_LANCES], jgNIdx;
 
 static double jgValor(const char *s);
 static int jgFiltra(void);
-static void jgEscudo(const EspParticipante *p, float x, float y, float l, float a);
+// Celular: a letra nao encolhe para caber (deitado, 1,44); saem linhas, e o dedo alcanca o resto.
+// `resto` = a folha sem as linhas. 881 = os 9 numeros, a folha mais alta.
+static float jgAlto(void) {
+  if (!clCel()) return 881.0f;
+  return fminf(881.0f, NV_LAYOUT_REAL_H / (escala_min(clEmPe() ? CL_CEL_ESC : 1.44f) * layout_toque_fator()) - 2.0f * CL_CEL_BORDA);
+}
+static int jgCabem(int n, int max, float resto, float alt) {
+  int v = clCel() ? (int)((jgAlto() - resto) / alt + 0.01f) : max;
+  v = v < 1 ? 1 : v > max ? max : v;
+  return n > v ? v : n;
+}
+static void jgEscudo(const EspParticipante *p, float x, float y, float l, float f, float a);
 static int jgOculto(void) { return ajustes_esportes_sem_spoiler() && !jgMostra; }
 static int jgModalidade(const char *id) {
   for (int i = 0; i < esportes_modalidades_n(); i++) if (!strcmp(esportes_modalidade(i)->id, id)) return i;
@@ -353,16 +365,20 @@ static int jgGolOk(void) {
   return 1;
 }
 static float tinta(void);
+static void jgGolToque(int a, int b) { (void)a; (void)b; jgGolOk(); }
 static void jgGolDesenhar(void) {
-  float a = jgGol.a, e = anim_saida(a), w = anim_mistura(REL_W, 640.0f, e), h = anim_mistura(REL_H, 112.0f, e), x = 1872.0f - w, resta, dir;
+  float a = jgGol.a, e = anim_saida(a), w = anim_mistura(REL_W, 640.0f, clE(e)), h = anim_mistura(REL_H, 112.0f, clE(e)), x = 1872.0f - w, resta, dir;
   const EspParticipante *q = &jgGol.ev.participantes[jgGol.quem], *o = &jgGol.ev.participantes[!jgGol.quem];
   char t[260]; GuiaListaCanal c; int temCanal = jgGol.canal >= 0 && guia_lista_canal(jgGol.canal, &c);
   GfxRect r = { x, 31.0f, w, h };
-  folha(r, fminf(1.0f, a * 3.0f)); gfx_recorte(r.x, r.y, r.w, r.h);
-  jgEscudo(q, 1256.0f, 57.0f, 60.0f, e);
+  clEscala(CL_CEL_ESC, 0.0f);   // no celular o aviso fica no alto, e em pe no meio
+  if (clCel()) clMudar(clEmPe() ? (clW - 640.0f) * 0.5f - 1232.0f : clW - 40.0f - 1872.0f, clEmPe() ? 30.0f : CL_CEL_BORDA - 31.0f);
+  folha(r, clCel() ? e : fminf(1.0f, a * 3.0f)); gfx_recorte(r.x, r.y, r.w, r.h);
+  if (temCanal) ponteiro_alvo(r.x, r.y, r.w, r.h, NULL, jgGolToque, 0, 0);
+  jgEscudo(q, 1256.0f, 57.0f, 60.0f, 0.0f, e);
   dir = 1848.0f;
   if (temCanal) {
-    TxtLinha k = txt_linha(txt_papel_vod(20, 700), "OK", 255, 255, 255, 255), v = txt_linha(txt_papel_vod(20, 600), i18n(jgTrocaSozinho() ? "Trocando…" : "Ver"), 255, 255, 255, 255);
+    TxtLinha k = txt_linha(txt_papel_vod(20, 700), clCel() ? "" : "OK", 255, 255, 255, 255), v = txt_linha(txt_papel_vod(20, 600), i18n(jgTrocaSozinho() ? "Trocando…" : "Ver"), 255, 255, 255, 255);
     float bw = 48.0f + (float)k.w + (float)v.w; GfxRect b = { dir - bw, 61.0f, bw, 52.0f };
     gfx_cor(b, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), e);
     txt_desenhar_tom(k, b.x + 20.0f, 87.0f - (float)k.h * 0.5f, 0.045f, 0.045f, 0.045f, e); txt_desenhar_tom(v, b.x + 28.0f + (float)k.w, 87.0f - (float)v.h * 0.5f, 0.045f, 0.045f, 0.045f, e);
@@ -419,7 +435,18 @@ static int jtTecla(SDL_Keycode k, int repete) {
 }
 
 // --- teclas ------------------------------------------------------------------------------
-static void jgIrAba(int a) { if (a >= 0 && a < JA_N && a != jgAba) { jgAba = a; jgTopo = 0; jgFoco = -1; } }
+static void jgIrAba(int a) { if (a >= 0 && a < JA_N && a != jgAba) { jgAba = a; jgTopo = 0; jgFoco = -1; clRolLimpar(); } }
+// Celular: o dedo rola as linhas da aba (`n` linhas de `alt`, `v` na tela a partir de `y`).
+static void jgDedo(int n, int v, float y, float alt, float a) {
+  if (!clCel()) return;
+  if (CL_LIVRE(rolJogo)) { jgTopo = (int)roundf(jgRol / alt); if (jgFoco < n) jgFoco = -1; } else jgRol = alt * (float)jgTopo;
+  CL_ROLAR(rolJogo, JG_X, y, JG_W, alt * (float)v, alt * (float)(n > v ? n - v : 0), &jgRol);
+  if (n > v) {   // ha mais linhas: a barrinha na beira da folha
+    float h = alt * (float)v - 8.0f, p = anim_clamp(jgRol / (alt * (float)(n - v)), 0.0f, 1.0f), b = h * (float)v / (float)n;
+    gfx_cor((GfxRect){ JG_X + JG_W + 11.0f, y, 4.0f, h }, 2.0f / h, 1, 1, 1, 0.08f * a);
+    gfx_cor((GfxRect){ JG_X + JG_W + 11.0f, y + (h - b) * p, 4.0f, b }, 2.0f / b, 1, 1, 1, 0.4f * a);
+  }
+}
 static void jgAoVivo(void) { player_canal_rever(0); jgRevendo = -1; }
 static void jgOk(void) {
   if (jgFoco < 0) { if (jgItens()) jgFoco = 0; return; }
@@ -474,27 +501,28 @@ static void jgOrdenar(void) {
 static float jgAltura(void) {
   if (jgVazia()) return 318.0f;
   switch (jgAba) {
-    case JA_LANCES: return 185.0f + 72.0f * (float)(jgNIdx < 7 ? jgNIdx ? jgNIdx : 1 : 7) + (jgFiltra() || jgRevendo >= 0 ? 62.0f : -16.0f);
-    case JA_NUMEROS: jgNumeros(); return 182.0f + 77.0f * (float)jgNNum + 6.0f;
-    case JA_TABELA: jgOrdenar(); return 224.0f + 70.0f * (float)(jgNTab > 9 ? 9 : jgNTab) - 18.0f;
-    default: return 212.0f + 112.0f * (float)(jgNOutros > 5 ? 5 : jgNOutros) + 57.0f;
+    case JA_LANCES: return 185.0f + 72.0f * (float)(jgNIdx ? jgCabem(jgNIdx, 7, 247.0f, 72.0f) : 1) + (jgFiltra() || jgRevendo >= 0 ? 62.0f : -16.0f);
+    case JA_NUMEROS: jgNumeros(); return 182.0f + 77.0f * (float)jgCabem(jgNNum, 9, 188.0f, 77.0f) + 6.0f;
+    case JA_TABELA: jgOrdenar(); return 224.0f + 70.0f * (float)jgCabem(jgNTab, 9, 206.0f, 70.0f) - 18.0f;
+    default: return 212.0f + 112.0f * (float)jgCabem(jgNOutros, 5, 269.0f, 112.0f) + 57.0f;
   }
 }
-static void jgEscudo(const EspParticipante *p, float x, float y, float l, float a) {
+static void jgEscudo(const EspParticipante *p, float x, float y, float l, float f, float a) {   // f: na linha clara do foco
   GLuint t = p->logo[0] ? tex_obter_larg(p->logo, l) : 0;
   if (t) gfx_logo((GfxRect){ x, y, l, l }, t, a);
-  else { TxtLinha s = txt_linha_corta_bruta(txt_papel_vod(17, 600), p->sigla[0] ? p->sigla : p->nome, 255, 255, 255, 255, l); txt_desenhar_alpha(s, x + (l - (float)s.w) * 0.5f, y + (l - (float)s.h) * 0.5f, a * 0.9f); }
+  else { TxtLinha s = txt_linha_corta_bruta(txt_papel_vod(17, 600), p->sigla[0] ? p->sigla : p->nome, 255, 255, 255, 255, l); float z = f > 0.5f ? tinta() : 1.0f;   // sem escudo, a sigla; branca ela sumia na linha clara
+    txt_desenhar_tom(s, x + (l - (float)s.w) * 0.5f, y + (l - (float)s.h) * 0.5f, z, z, z, a * 0.9f); }
 }
 static void jgFocarAba(int i, int b) { (void)b; if (modo == M_JOGO) { jgIrAba(i); jgFoco = -1; } }
 static void jgFocarItem(int i, int b) { (void)b; if (modo == M_JOGO && i < jgItens()) jgFoco = i; }
 static void jgClicar(int i, int b) { jgFocarItem(i, b); if (modo == M_JOGO) jgOk(); }
 static float jgBotao(int i, float x, float y, const char *ic, const char *rot, float a) {
-  float f = jgFoco == i ? 1.0f : 0.0f, w = 40.0f + 30.0f + (float)txt_largura(txt_papel_vod(20, f > 0.5f ? 700 : 600), rot), t = f > 0.5f ? tinta() : 0.95f;
+  float f = clF(jgFoco == i), w = 40.0f + 30.0f + (float)txt_largura(txt_papel_vod(20, f > 0.5f ? 700 : 600), rot), t = f > 0.5f ? tinta() : 0.95f;
   GfxRect r = { x, y, w, 52.0f };
   fundoLinha(r, 26.0f, 0.10f, f, a);
   gfx_icone((GfxRect){ x + 20.0f, y + 16.0f, 20.0f, 20.0f }, ic, t, t, t, a);
   txFoco(txt_papel_vod(20, f > 0.5f ? 700 : 600), rot, f, 0.95f, x + 50.0f, y + 13.0f, w, a);
-  ponteiro_alvo(x, y, w, 52.0f, jgFocarItem, jgClicar, i, 0);
+  clAlvo(r, 5.0f, 10.0f, jgFocarItem, jgClicar, i);
   return w + 10.0f;
 }
 static double jgValor(const char *s) { double v = 0; for (; *s && !(*s >= '0' && *s <= '9'); s++); v = strtod(s, NULL); return v; }
@@ -518,7 +546,7 @@ static void jgMensagem(float a) {
   int busca = !oculto && (jgAba == JA_TABELA ? esportes_classificacao_carregando() : jgAba == JA_OUTROS ? esportes_carregando() : esportes_estatisticas_carregando());
   const char *t = oculto ? "O placar está oculto" : busca ? "Buscando…" : jgAba == JA_LANCES ? "Os lances ainda não chegaram" : jgAba == JA_NUMEROS ? "Os números ainda não chegaram" :
                   jgAba == JA_TABELA ? "Sem tabela para este campeonato" : "Nenhum outro jogo agora";
-  const char *d = oculto ? "Você escolheu não ver resultados. OK mostra só neste jogo." : jgAba >= JA_TABELA ? "A TV confere de novo a cada 30 segundos." :
+  const char *d = oculto ? clCel() ? "Você escolheu não ver resultados." : "Você escolheu não ver resultados. OK mostra só neste jogo." : jgAba >= JA_TABELA ? "A TV confere de novo a cada 30 segundos." :
                   "Costumam aparecer alguns minutos depois do início. A TV confere de novo a cada 30 segundos.";
   tx(txt_papel_vod(24, 700), i18n(t), NV_C_TEXT_PRIMARY, JG_X, 187.0f, JG_W, a);
   { float y = 226.0f; const char *s = i18n(d); char l1[160]; int corte = 0;   // duas linhas
@@ -538,8 +566,9 @@ static void jogoDesenhar(float a) {
   // Trocar de aba muda so a altura, na mesma folha.
   if (altAba < 0 || a < 0.05f || ajustes_animacoes_reduzidas()) alt = h; else alt += (h - alt) * 0.18f;
   altAba = jgAba;
-  hc = anim_mistura(REL_H, alt, e);
-  { float w = anim_mistura(REL_W, 640.0f, e); GfxRect r = { 1872.0f - w, 31.0f, w, hc };
+  hc = anim_mistura(REL_H, alt, clE(e));
+  clDireita(alt, jgAlto(), e);   // a mesma escala em todas as abas
+  { float w = anim_mistura(REL_W, 640.0f, clE(e)); GfxRect r = { 1872.0f - w, 31.0f, w, hc };
     folha(r, 1.0f - (1.0f - e) * (1.0f - e)); gfx_recorte(r.x, r.y, r.w, r.h); }
   if (jgEv.estado == 0 || jgOculto()) snprintf(t, sizeof t, "%s \xc3\x97 %s", jgNome(A), jgNome(B));
   else snprintf(t, sizeof t, "%s %s \xe2\x80\x93 %s %s", jgNome(A), A->pontos[0] ? A->pontos : "0", B->pontos[0] ? B->pontos : "0", jgNome(B));
@@ -551,20 +580,22 @@ static void jogoDesenhar(float a) {
   cabecalhoDir(t, e);
   { float x = JG_X;
     for (i = 0; i < JA_N; i++) {
-      float f = jgAba == i && jgFoco < 0 ? 1.0f : 0.0f; const char *r = i18n(R[i]);
+      float f = jgAba == i && (jgFoco < 0 || clDedo()) ? 1.0f : 0.0f; const char *r = i18n(R[i]);
       float w = 40.0f + (float)txt_largura(txt_papel_vod(20, 700), r); GfxRect q = { x, 117.0f, w, 48.0f };
       fundoLinha(q, 24.0f, jgAba == i ? 0.20f : 0.08f, f, e);
       { TxtLinha l = txt_linha(txt_papel_vod(20, f > 0.5f ? 700 : 600), r, 255, 255, 255, 255); float k = f > 0.5f ? tinta() : 0.95f;
         txt_desenhar_tom(l, x + (w - (float)l.w) * 0.5f, 117.0f + (48.0f - (float)l.h) * 0.5f, k, k, k, e * (jgAba == i ? 1.0f : 0.88f)); }
-      ponteiro_alvo(q.x, q.y, q.w, q.h, NULL, jgFocarAba, i, 0);
+      clAlvo(q, 4.0f, 16.0f, NULL, jgFocarAba, i);
       x += w + 8.0f;
     } }
   if (jgVazia()) { jgMensagem(e); gfx_sem_recorte(); return; }
   if (jgAba == JA_NUMEROS) {
-    int n = jgNNum; unsigned ca = jgCor(A, NV_C_SENSE_BLUE), cb = jgCor(B, NV_C_V3_ERRO);
+    int v = jgCabem(jgNNum, 9, 188.0f, 77.0f); unsigned ca = jgCor(A, NV_C_SENSE_BLUE), cb = jgCor(B, NV_C_V3_ERRO);
     if (ca == cb) cb = 0xF25C5CFFu;
-    for (i = 0; i < n && i < 9; i++) {
-      const JgNum *s = &jgNum[i]; float y = 185.0f + 77.0f * (float)i, w; double va = s->a, vb = s->b;
+    jgDedo(jgNNum, v, 185.0f, 77.0f, e);
+    if (jgTopo > jgNNum - v) jgTopo = jgNNum - v;
+    for (i = 0; i < v; i++) {
+      const JgNum *s = &jgNum[jgTopo + i]; float y = 185.0f + 77.0f * (float)i, w; double va = s->a, vb = s->b;
       TxtLinha l = txt_linha(txt_papel_vod(24, 700), s->fora, 255, 255, 255, 255), m = txt_linha_corta_bruta(txt_papel_vod(20, 500), s->rot, 255, 255, 255, 255, 380.0f);
       tx(txt_papel_vod(24, 700), s->casa, NV_C_TEXT_PRIMARY, JG_X, y, 120.0f, e);
       txt_desenhar_alpha(l, JG_X + JG_W - (float)l.w, y, e);
@@ -575,9 +606,10 @@ static void jogoDesenhar(float a) {
       gfx_cor((GfxRect){ JG_X + w + 6.0f, y + 38.0f, JG_W - 6.0f - w, 8.0f }, 0.5f, COR(cb) * e);
     }
   } else if (jgAba == JA_TABELA) {
-    int n = jgNTab, gols = !strcmp(jgEv.modalidade, "soccer"), top = 0, v = n > 9 ? 9 : n, meu = 0;
+    int n = jgNTab, gols = !strcmp(jgEv.modalidade, "soccer"), top = 0, v = jgCabem(n, 9, 206.0f, 70.0f), meu = 0;
     for (i = 0; i < n; i++) { const EspClassif *c = esportes_classificacao_item(jgTab[i]); if (!strcmp(c->id, A->id) || !strcmp(c->id, B->id)) { meu = i; break; } }
     top = meu > 4 ? meu - 4 : 0; if (top > n - v) top = n - v;
+    if (clCel()) { if (!CL_LIVRE(rolJogo)) jgTopo = top; jgDedo(n, v, 224.0f, 70.0f, e); top = jgTopo > n - v ? n - v : jgTopo; }
     tx(txt_papel_vod(17, 600), jgEv.liga, NV_C_GLASS_FG_88, JG_X + 92.0f, 190.0f, 300.0f, e);
     { static const char *const C[2][3] = { { "J", "V", "D" }, { "J", "SG", "Pts" } };
       static const char *const K[2][3] = { { "Coluna: jogos", "Coluna: vitórias", "Coluna: derrotas" }, { "Coluna: jogos", "Coluna: saldo de gols", "Pts" } };
@@ -589,7 +621,7 @@ static void jogoDesenhar(float a) {
         snprintf(t, sizeof t, "%d", c->pos > 0 ? c->pos : top + i + 1);
         tx(txt_papel_vod(20, 600), t, NV_C_GLASS_FG_88, JG_X + 14.0f, y + 18.0f, 40.0f, e);
         memset(&p, 0, sizeof p); snprintf(p.logo, sizeof p.logo, "%s", c->logo); snprintf(p.sigla, sizeof p.sigla, "%s", c->sigla);
-        jgEscudo(&p, JG_X + 48.0f, y + 14.0f, 34.0f, e);
+        jgEscudo(&p, JG_X + 48.0f, y + 14.0f, 34.0f, 0.0f, e);
         tx(txt_papel_vod(21, 700), c->curto[0] ? c->curto : c->nome, NV_C_TEXT_PRIMARY, JG_X + 92.0f, y + 17.0f, 300.0f, e);
         snprintf(num[0], 16, "%d", c->jogos);
         if (!gols) { snprintf(num[1], 16, "%d", c->vitorias); snprintf(num[2], 16, "%d", c->derrotas); }
@@ -597,39 +629,42 @@ static void jogoDesenhar(float a) {
         for (int k = 0; k < 3; k++) { TxtLinha l = txt_linha(txt_papel_vod(k == 2 ? 21 : 20, k == 2 ? 700 : 500), num[k], 255, 255, 255, 255); txt_desenhar_alpha(l, cx[k] - (float)l.w, y + (62.0f - (float)l.h) * 0.5f, e * (k == 2 ? 1.0f : 0.88f)); }
       } }
   } else if (jgAba == JA_OUTROS) {
-    int v = jgNOutros > 5 ? 5 : jgNOutros, juntos = jtQuantos();
+    int v = jgCabem(jgNOutros, 5, 269.0f, 112.0f), juntos = jtQuantos();
     if (jgFoco >= 0 && jgFoco < jgNOutros) { if (jgFoco < jgTopo) jgTopo = jgFoco; if (jgFoco >= jgTopo + v) jgTopo = jgFoco - v + 1; }
+    jgDedo(jgNOutros, v, 212.0f, 112.0f, e);
+    if (jgTopo > jgNOutros - v) jgTopo = jgNOutros - v;
     tx(txt_papel_vod(17, 600), i18n("Outros jogos agora"), NV_C_GLASS_FG_66, JG_X, 181.0f, JG_W, e);
     for (i = 0; i < v; i++) {
-      int k = jgTopo + i; const EspEvento *g = &jgOutro[k]; float y = 212.0f + 112.0f * (float)i, f = jgFoco == k ? 1.0f : 0.0f; GuiaListaCanal c;
+      int k = jgTopo + i; const EspEvento *g = &jgOutro[k]; float y = 212.0f + 112.0f * (float)i, f = clF(jgFoco == k); GuiaListaCanal c;
       fundoLinha((GfxRect){ JG_X, y, JG_W, 104.0f }, 20.0f, 0.05f, f, e);
-      jgEscudo(&g->participantes[0], JG_X + 20.0f, y + 30.0f, 44.0f, e);
+      jgEscudo(&g->participantes[0], JG_X + 20.0f, y + 30.0f, 44.0f, f, e);
       if (jgOculto()) snprintf(t, sizeof t, "\xc3\x97"); else snprintf(t, sizeof t, "%s \xe2\x80\x93 %s", g->participantes[0].pontos, g->participantes[1].pontos);
       { TxtLinha l = txt_linha(txt_papel_vod(24, 700), t, 255, 255, 255, 255); float z = f > 0.5f ? tinta() : 0.95f, larg = fmaxf(76.0f, (float)l.w);
         txt_desenhar_tom(l, JG_X + 74.0f + (larg - (float)l.w) * 0.5f, y + (104.0f - (float)l.h) * 0.5f, z, z, z, e);
-        jgEscudo(&g->participantes[1], JG_X + 84.0f + larg, y + 30.0f, 44.0f, e);
+        jgEscudo(&g->participantes[1], JG_X + 84.0f + larg, y + 30.0f, 44.0f, f, e);
         snprintf(t, sizeof t, "%s \xc3\x97 %s", jgNome(&g->participantes[0]), jgNome(&g->participantes[1]));
         txFoco(txt_papel_vod(21, 700), t, f, 0.98f, JG_X + 148.0f + larg, y + 26.0f, JG_W - 168.0f - larg, e);
         snprintf(t, sizeof t, "%s, %s", g->detalhe[0] ? g->detalhe : i18n("Ao vivo"), jgOutroCanal[k] >= 0 && guia_lista_canal(jgOutroCanal[k], &c) ? c.nome : jgCursor < 0 ? i18n("sem canal seu") : i18n("procurando o canal"));
         txFoco(txt_papel_vod(18, 500), t, f, 0.88f, JG_X + 148.0f + larg, y + 56.0f, JG_W - 168.0f - larg, e); }
-      ponteiro_alvo(JG_X, y, JG_W, 104.0f, jgFocarItem, jgClicar, k, 0);
+      clAlvo((GfxRect){ JG_X, y, JG_W, 104.0f }, 0.0f, 4.0f, jgFocarItem, jgClicar, k);
     }
     { float x = JG_X, y = 212.0f + 112.0f * (float)v + 8.0f; int b = jgNOutros;
       if (juntos > 1) { snprintf(t, sizeof t, i18n("Ver os %d juntos"), juntos); x += jgBotao(b++, x, y, "aj_layout-grid", t, e); }
       jgBotao(b, x, y, "aj_bell", i18n("Quando sair gol"), e); }
   } else {
-    int v = jgNIdx > 7 ? 7 : jgNIdx; float y = 185.0f;
+    int v = jgCabem(jgNIdx, 7, 247.0f, 72.0f); float y = 185.0f;
     if (jgFoco >= 0 && jgFoco < jgNIdx) { if (jgFoco < jgTopo) jgTopo = jgFoco; if (jgFoco >= jgTopo + v) jgTopo = jgFoco - v + 1; }
+    jgDedo(jgNIdx, v, y, 72.0f, e);
     if (jgTopo > jgNIdx - v) jgTopo = jgNIdx - v;
     for (i = 0; i < v; i++, y += 72.0f) {
-      int k = jgTopo + i; const EspLance *l = esportes_lance(jgIdx[k]); float f = jgFoco == k ? 1.0f : 0.0f, z = f > 0.5f ? tinta() : 0.95f;
+      int k = jgTopo + i; const EspLance *l = esportes_lance(jgIdx[k]); float f = clF(jgFoco == k), z = f > 0.5f ? tinta() : 0.95f;
       fundoLinha((GfxRect){ JG_X, y, JG_W, 64.0f }, 16.0f, 0.0f, f, e);
       gfx_cor((GfxRect){ JG_X + 12.0f, y + 10.0f, 44.0f, 44.0f }, 13.0f / 44.0f, f > 0.5f ? z : 1, f > 0.5f ? z : 1, f > 0.5f ? z : 1, (f > 0.5f ? 1.0f : 0.08f) * e);
       { float q = f > 0.5f ? 1.0f - z : 1.0f; gfx_icone((GfxRect){ JG_X + 23.0f, y + 21.0f, 22.0f, 22.0f }, jgIcone(l), q, q, q, e); }
       snprintf(t, sizeof t, "%s%s%s", l->tempo, l->tempo[0] ? "  " : "", l->titulo);
       txFoco(txt_papel_vod(21, f > 0.5f ? 700 : 600), t, f, 0.98f, JG_X + 72.0f, y + 9.0f, JG_W - 90.0f, e);
       txFoco(txt_papel_vod(17, 500), jgRevendo == jgIdx[k] ? i18n("Revendo") : l->texto, f, 0.88f, JG_X + 72.0f, y + 36.0f, JG_W - 90.0f, e);
-      ponteiro_alvo(JG_X, y, JG_W, 64.0f, jgFocarItem, jgClicar, k, 0);
+      clAlvo((GfxRect){ JG_X, y, JG_W, 64.0f }, 0.0f, 4.0f, jgFocarItem, jgClicar, k);
     }
     if (!v) { tx(txt_papel_vod(21, 500), i18n("Nenhum gol até agora"), NV_C_GLASS_FG_88, JG_X, y + 18.0f, JG_W, e); y += 72.0f; }
     { float x = JG_X; int q = jgFiltra(); if (q) x += jgBotao(jgNIdx, x, y + 14.0f, jgSoGols ? "aj_list" : "aj_circle-dot", jgSoGols ? i18n("Todos os lances") : i18n("Só gols"), e);
@@ -643,13 +678,16 @@ static void juntosDesenhar(float a) {
   static const struct { const char *ic, *t, *d; } L[3] = {
     { "aj_bell", "Só avisar", "Aviso de 8 segundos" }, { "aj_shuffle", "Trocar sozinho no gol", "Só dos times que você segue" }, { "aj_bell-off", "Não fazer nada", "Nenhum aviso de gol" } };
   float e = anim_saida(a); int o[JG_OUTROS], n = jtOrdem(o), i, k; char t[260];
+  const int conta = jtLimite(player_id_canal());
+  const char *tit = jtSoAviso ? "Gol nos outros jogos" : conta == 1 ? "Sua conta permite uma transmissão" : "Esta TV mostra um jogo por vez";
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_VTELA_H }, 0.0f, GFX_TOK_RGB(NV_C_HOME21_C_080B12A6), 0.86f * e);
+  if (!clCel()) {   // no celular so a folha, com o motivo no titulo: a vitrine sairia miuda
   // Vitrine: os jogos, qual esta na tela e em quais a TV fica de olho.
   gfx_cor((GfxRect){ 96.0f, 150.0f, 1040.0f, 585.0f }, 28.0f / 585.0f, COR(NV_C_HOME21_C_131417) * e);
   for (k = 0; k < n + 1 && k < 4; k++) {
     const EspEvento *g = k ? &jgOutro[o[k - 1]] : &jgEv; float y = 195.0f + 128.0f * (float)k; GuiaListaCanal c; const char *s; TxtLinha l;
     gfx_cor((GfxRect){ 136.0f, y, 960.0f, 112.0f }, 22.0f / 112.0f, 1, 1, 1, 0.05f * e);
-    jgEscudo(&g->participantes[0], 164.0f, y + 28.0f, 56.0f, e); jgEscudo(&g->participantes[1], 232.0f, y + 28.0f, 56.0f, e);
+    jgEscudo(&g->participantes[0], 164.0f, y + 28.0f, 56.0f, 0.0f, e); jgEscudo(&g->participantes[1], 232.0f, y + 28.0f, 56.0f, 0.0f, e);
     if (jgOculto()) snprintf(t, sizeof t, "%s \xc3\x97 %s", jgNome(&g->participantes[0]), jgNome(&g->participantes[1]));
     else snprintf(t, sizeof t, "%s %s \xe2\x80\x93 %s %s", jgNome(&g->participantes[0]), g->participantes[0].pontos, g->participantes[1].pontos, jgNome(&g->participantes[1]));
     tx(txt_papel_vod(24, 700), t, NV_C_TEXT_PRIMARY, 312.0f, y + 24.0f, 540.0f, e);
@@ -659,27 +697,27 @@ static void juntosDesenhar(float a) {
     txt_desenhar_alpha(l, 1068.0f - (float)l.w, y + (112.0f - (float)l.h) * 0.5f, e * 0.9f);
     gfx_icone((GfxRect){ 1032.0f - (float)l.w, y + 44.0f, 24.0f, 24.0f }, !k ? "aj_tv" : jtGol() == JT_NADA ? "aj_bell-off" : "aj_bell", COR(k && jtGol() != JT_NADA ? NV_C_BLUE : NV_C_GLASS_FG) * e);
   }
-  { int conta = jtLimite(player_id_canal());
-    const char *tit = jtSoAviso ? "Gol nos outros jogos" : conta == 1 ? "Sua conta permite uma transmissão" : "Esta TV mostra um jogo por vez";
-    tx(txt_papel_vod(40, 700), i18n(tit), NV_C_TEXT_PRIMARY, 96.0f, 773.0f, 1040.0f, e);
+  { tx(txt_papel_vod(40, 700), i18n(tit), NV_C_TEXT_PRIMARY, 96.0f, 773.0f, 1040.0f, e);
     tx(txt_papel_vod(24, 400), i18n(jtFoco == JT_TROCAR ? "Quando um time seu marcar, a TV troca 2 segundos depois do aviso. Segurar OK volta." : "Fique em um e deixe a TV avisar, ou trocar, quando sair gol nos outros."), NV_C_GLASS_FG_88, 96.0f, 829.0f, 1080.0f, e); }
-  { float w = anim_mistura(REL_W, 640.0f, e), h = anim_mistura(REL_H, 455.0f, e); GfxRect r = { 1872.0f - w, 31.0f, w, h };
+  }
+  clDireita(455.0f, 455.0f, e);
+  { float w = anim_mistura(REL_W, 640.0f, clE(e)), h = anim_mistura(REL_H, 455.0f, clE(e)); GfxRect r = { 1872.0f - w, 31.0f, w, h };
     folha(r, 1.0f - (1.0f - e) * (1.0f - e)); gfx_recorte(r.x, r.y, r.w, r.h); }
-  cabecalhoDir(i18n("Jogos ao vivo"), e);
+  cabecalhoDir(i18n(clCel() ? tit : "Jogos ao vivo"), e);
   tx(txt_papel_vod(17, 600), i18n("Quando sair gol nos outros"), NV_C_GLASS_FG_66, JG_X, 118.0f, JG_W, e);
   for (i = 0; i < 3; i++) {
-    float y = 147.0f + 72.0f * (float)i, f = jtFoco == i ? 1.0f : 0.0f, z = f > 0.5f ? tinta() : 0.95f, q = f > 0.5f ? 1.0f - z : 1.0f;
+    float y = 147.0f + 72.0f * (float)i, f = clF(jtFoco == i), z = f > 0.5f ? tinta() : 0.95f, q = f > 0.5f ? 1.0f - z : 1.0f;
     fundoLinha((GfxRect){ JG_X, y, JG_W, 64.0f }, 16.0f, 0.0f, f, e);
     gfx_cor((GfxRect){ JG_X + 12.0f, y + 10.0f, 44.0f, 44.0f }, 13.0f / 44.0f, f > 0.5f ? z : 1, f > 0.5f ? z : 1, f > 0.5f ? z : 1, (f > 0.5f ? 1.0f : 0.08f) * e);
     gfx_icone((GfxRect){ JG_X + 23.0f, y + 21.0f, 22.0f, 22.0f }, L[i].ic, q, q, q, e);
     txFoco(txt_papel_vod(21, f > 0.5f ? 700 : 600), i18n(L[i].t), f, 0.98f, JG_X + 72.0f, y + 9.0f, JG_W - 130.0f, e);
     txFoco(txt_papel_vod(17, 500), i18n(L[i].d), f, 0.88f, JG_X + 72.0f, y + 36.0f, JG_W - 130.0f, e);
     if (jtGol() == i) gfx_icone((GfxRect){ JG_X + JG_W - 44.0f, y + 20.0f, 24.0f, 24.0f }, "aj_check", z, z, z, e);
-    ponteiro_alvo(JG_X, y, JG_W, 64.0f, jtFocar, jtClicar, i, 0);
+    clAlvo((GfxRect){ JG_X, y, JG_W, 64.0f }, 0.0f, 4.0f, jtFocar, jtClicar, i);
   }
   snprintf(t, sizeof t, i18n("Assistir %s"), jgNome(&jgEv.participantes[0]));
-  { float f = jtFoco == 3 ? 1.0f : 0.0f, w = 70.0f + (float)txt_largura(txt_papel_vod(20, 700), t), z = f > 0.5f ? tinta() : 0.95f; GfxRect r = { JG_X, 373.0f, w, 52.0f };
+  { float f = jtFoco == 3 || clDedo() ? 1.0f : 0.0f, w = 70.0f + (float)txt_largura(txt_papel_vod(20, 700), t), z = f > 0.5f ? tinta() : 0.95f; GfxRect r = { JG_X, 373.0f, w, 52.0f };
     fundoLinha(r, 26.0f, 0.10f, f, e); gfx_icone((GfxRect){ r.x + 20.0f, r.y + 16.0f, 20.0f, 20.0f }, "aj_tv", z, z, z, e);
-    txFoco(txt_papel_vod(20, f > 0.5f ? 700 : 600), t, f, 0.95f, r.x + 50.0f, r.y + 13.0f, w, e); ponteiro_alvo(r.x, r.y, r.w, r.h, jtFocar, jtClicar, 3, 0); }
+    txFoco(txt_papel_vod(20, f > 0.5f ? 700 : 600), t, f, 0.95f, r.x + 50.0f, r.y + 13.0f, w, e); clAlvo(r, 5.0f, 10.0f, jtFocar, jtClicar, 3); }
   gfx_sem_recorte();
 }
