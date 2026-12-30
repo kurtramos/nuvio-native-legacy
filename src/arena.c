@@ -1386,7 +1386,7 @@ int arena_casar_canal(const ArJogo *j, ArCanal *out) {
   time_t agora;
   if (out) memset(out, 0, sizeof *out);
   if (!j) return 0;
-  n = guia_lista_canais(&carreg);
+  n = guia_canais_n(&carreg);
   if (n <= 0) return 0;
   if (n > 4000) n = 4000;   // teto de memoria (~0,5 MB) para a caixa de 1 GB
   nomes = calloc((size_t)n, sizeof *nomes);
@@ -1889,7 +1889,7 @@ static void avancarSnapEpgPh(void) {
   int carreg = 0, nCan, fim, i;
   time_t agora = time(NULL);
   if (!epgSnapAtivo || !epgSnapBuf) return;
-  nCan = guia_lista_canais(&carreg);
+  nCan = guia_canais_n(&carreg);
   if (nCan <= 0 || nCan < epgSnapCur) {
     epgSnapAtivo = 0;
     return;
@@ -1945,7 +1945,7 @@ void arena_atualizar_epg_ph(void) {
   if (epgSnapAtivo) return;
   // Sem jogos achados, tenta de novo em 30 s (nao a cada quadro); com jogos, 180 s.
   if (ultimoEpgPhMs && agoraMs - ultimoEpgPhMs < (nPhEpgJogos > 0 ? 180000u : 30000u)) return;
-  nCan = guia_lista_canais(&carreg);
+  nCan = guia_canais_n(&carreg);
   if (nCan <= 0) { ultimoEpgPhMs = agoraMs ? agoraMs : 1u; return; }
   if (nCan > 2000) nCan = 2000;
   cap = nCan + 256;

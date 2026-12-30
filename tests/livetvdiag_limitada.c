@@ -55,7 +55,7 @@ int guia_canais_para_teste(GuiaVariante *out, char bases[][600], int max, int do
   (void)out; (void)bases; (void)max; (void)doFoco; (void)grupo; (void)ng; return 0;
 }
 void guia_carregar(void) {}
-int guia_lista_canais(int *carregando) { if (carregando) *carregando = 0; return 0; }
+int guia_canais_n(int *carregando) { if (carregando) *carregando = 0; return 0; }
 int guia_conta_selecionada_pronta(void) { return 0; }
 int guia_tem_fontes(void) { return 0; }
 void vazao_fmt_mbps(char *dst, size_t n, int kbps, char sep) {

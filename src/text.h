@@ -246,37 +246,29 @@ typedef enum {
   TXT_EX_TIT,       // titulo dos resultados do Explorar (F-04/05)        44/600
   TXT_EX_SUB,       // complemento do titulo do Explorar                  23/400
   TXT_EX_META,      // metadado sob o cartaz do Explorar                  18/400
-  // EXPLORAR · PARA AGORA (explorar-c.md, cinema.css; dono 15/12: B e a base)
-  TXT_PA_MARCA,     // "Explorar" no topo                                 36/650
-  TXT_PA_KICK,      // linha acima do logo ("Direcao de ...")             22/550
-  TXT_PA_META,      // ano · duracao · genero                             24/500
-  TXT_PA_SIN,       // sinopse do destaque                                26/400
-  TXT_PA_BOT,       // rotulo de acao                                     22/500
-  TXT_PA_BOTF,      // rotulo de acao em foco                             22/700
-  TXT_PA_H2,        // titulo da fileira                                  30/570
-  TXT_PA_CONT,      // "1 de 12"                                          21/400
-  TXT_PA_DICA,      // rodape de teclas                                   20/400
-  TXT_PA_KBD,       // tecla do rodape                                    18/600
-  TXT_PA_TIT88,     // titulo da ficha (ate 13 letras)                    88/650
-  TXT_PA_TIT74,     // titulo da ficha (14 a 25 letras)                   74/650
-  TXT_PA_TIT49,     // titulo da ficha (mais de 25 letras)                49/650
-  TXT_PA_FSIN,      // texto da ficha                                     27/400
-  TXT_PA_RAZ,       // obra da razao da ficha                             23/400
-  TXT_PA_RAZF,      // "Tambem de ..." da razao                           21/570
-  TXT_PA_TRILHA,    // trilha e caminho                                   24/400
-  TXT_PA_PAR,       // titulo das obras da ponte                          39/650
-  TXT_PA_FIO,       // o que as obras da ponte compartilham               32/650
-  TXT_PA_MIX,       // "Mix surpresa"                                     84/650
-  TXT_PA_ESC,       // titulo do "Filme em foco" do Mix sem logo          37/650
-  TXT_PA_CAP,       // nome sob a capa do Mix                             22/600
-  TXT_PA_RUN,       // genero · duracao sob a capa do Mix                 18/450
-  TXT_PA_NOVO,      // selo "Novo" do Mix                                 18/700
-  TXT_PA_Q,         // pergunta das 3 perguntas                           62/650
-  TXT_PA_DIAL,      // duracao no relogio                                 108/650
-  TXT_PA_ANO,       // ano da 3a pergunta                                 186/650
-  TXT_PA_GEN,       // genero do leque                                    46/620
-  TXT_PA_LIM,       // "Desde"                                            29/550
-  TXT_PA_Q25,       // contagem e fim no relogio                          25/500
+  // EXPLORAR DA TV (explorar-c.md, Explorar-viagem.css)
+  TXT_PA_MARCA,     // "Explorar" no topo                                       36/600
+  TXT_PA_KICK,      // motivo da conexao, trilha de origem                      22/500
+  TXT_PA_KICK2,     // obras ligadas, na ficha                                  22/400
+  TXT_PA_SIN,       // frase da coluna, metadados e sinopse do destaque         25/400
+  TXT_PA_BOT,       // rotulo de acao                                           22/500
+  TXT_PA_BOTF,      // rotulo de acao em foco                                   22/700
+  TXT_PA_H2,        // titulo de grupo e de fileira                             26/600
+  TXT_PA_CONT,      // tipo do Mix                                              21/500
+  TXT_PA_DICA,      // ano das obras ligadas                                    20/400
+  TXT_PA_KBD,       // capsula da ilha                                          18/600
+  TXT_PA_TIT,       // titulo da pagina ou da obra sem logo                     64/600
+  TXT_PA_FSIN,      // sinopse da ficha                                         28/400
+  TXT_PA_RAZF,      // nome da aba, tipo do Mix em foco                         21/600
+  TXT_PA_TRILHA,    // metadados da ficha                                       24/400
+  TXT_PA_PAR,       // nome sob a capa                                          20/600
+  TXT_PA_FIO,       // o que duas obras tem em comum                            34/600
+  TXT_PA_ESC,       // direcao e grupo, na ficha                                24/600
+  TXT_PA_CAP,       // obras da conexao; pedido na ilha                         22/600
+  TXT_PA_RUN,       // duracao sob a capa                                       18/400
+  TXT_PA_NOVO,      // selo "Novo" do Mix                                       17/600
+  TXT_PA_GEN,       // nome do clima                                            27/600
+  TXT_PA_LIM,       // contagem do clima                                        19/400
   TXT_LUZ_BTN,      // "Ver título" da Dinamica (luz ambiente F01)       25/700
   // Escala para TV grande (20/12/2026): cada par desceu um degrau em relacao
   // a escala de origem (26>22, 28>24, 34>28, 40>32, 60>48, 68>52, 80>64,
@@ -310,6 +302,23 @@ typedef enum {
   TXT_CB_24L,       // sinopse do filme em Sobre (CF-04)                    24/300
   TXT_CB_28B,       // linhas do menu "..." (CB-22)                         28/600
   TXT_CB_40S,       // fala longa em serifa (Newsreader 500, CB-15/CF-18)   40/500
+  TXT_CB_40M,       // o trecho da resenha (CB-14)                          40/500
+  TXT_CB_28M,       // o trecho na lista de resenhas (CB-28)                28/500
+  TXT_CB_26R,       // sinopse ao lado do cartao do episodio (CB-02)        26/400
+  TXT_CB_19M,       // apoio das linhas das listas (CB-27, CB-28)           19/500
+  TXT_CB_40B,       // titulo da ficha, nome na lista (CB-16, CB-30)        40/700
+  TXT_CB_60B,       // a frase do titulo em Sobre (CB-06)                   60/700
+  TXT_CB_26B,       // valores da ficha (CB-16)                             26/600
+  TXT_CB_28T,       // sinopse inteira em Sobre (CB-06)                     28/400
+  TXT_CB_96B,       // personagem na Historia (CS-01)                          96/700
+  TXT_CB_84B,       // nome da pessoa em Sobre (CS-05)                         84/700
+  TXT_CB_44B,       // titulo em foco nas Conquistas (CS-06)                   44/700
+  TXT_CB_38B,       // nivel do cristal (CS-06)                                38/700
+  TXT_CB_30T,       // biografia com as parcerias (CS-11)                      30/400
+  TXT_CB_26M,       // titulo e ano na Historia (CS-01)                        26/500
+  TXT_CB_21B,       // nome sob o cartaz da grade (CS-02)                      21/600
+  TXT_CB_20B,       // nome sob o cartaz da Historia (CS-01)                   20/600
+  TXT_CB_20M,       // contagem dos filtros (CS-01)                            20/500
   // FLUXO 05 LOTE 6 (VOD palco aberto, V-01..V-21). As pranchas do VOD
   // desenham em Inter de TEXTO ($font-ui = "Inter"), nao na Inter Display
   // do resto do app: a Display e 3-9% mais estreita no mesmo corpo e a
@@ -418,8 +427,13 @@ typedef enum {
   TXT_VOD_19R,
   TXT_VOD_27B,  // titulo da celula em foco da grade (Fluxo 05, G-01)
   TXT_VOD_25B,  // nome do canal nos cartoes (Fluxo 05, G-13)
+  TXT_VOD_24R, TXT_VOD_24M,   // nome e programa do canal que abre (O-19)
+  TXT_VOD_200B, // numero do canal ao percorrer a lista (Fluxo 05, O-16)
   TXT_VOD_29B,  // jogo na troca automatica de canal (Fluxo 05, E-04)
   TXT_VOD_112S, // numero da contagem do Assistir Juntos (Fluxo 10, C-01 a C-03)
+  TXT_VOD_104B, // o numero da resposta do Sense (Fluxo 13, 18)
+  TXT_VOD_44S,  // o nome sobre a cena da resposta (Fluxo 13, 18)
+  TXT_VOD_29S,  // o titulo da previa da fileira (Fluxo 13, 18)
   TXT_NFONTES
 } TxtEstilo;
 
@@ -665,6 +679,9 @@ float txt_glifos_largura(TxtEstilo estilo, const char *s);
 size_t txt_token_tam(const char *s);
 
 // Com alpha = 0, os blocos so medem: mesma quebra, sem rasterizacao nem GL.
+// Brilho do texto desta TV (calibra.h): multiplica a tinta CLARA; a escura, sobre placa,
+// nao muda. 1 = como o app sempre foi.
+void txt_brilho(float k);
 float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
                 float x, float y, float larg, float leading, float alpha, int maxLinhas);
 // Wrap provider content without translating the text or individual lines.

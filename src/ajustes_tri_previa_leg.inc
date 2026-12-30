@@ -26,7 +26,7 @@ static float lgLarg(TxtEstilo e, const char *s) { return (float)txt_largura_fami
 static void lgI(const char *n, float cx, float cy, float d, float a) { pvIc(n, cx - d * 0.5f, cy - d * 0.5f, d, LG_B, a); }
 static void lgCx(GfxRect r, float raio, float a) { gfx_cor(r, raio / r.h, 1, 1, 1, a); }
 static void lgAc(GfxRect r, float raio) { gfx_cor(r, raio / r.h, lgA[0], lgA[1], lgA[2], 1); }
-static void lgFoto(const char *arq, float veu) {
+static void lgArteFundo(const char *arq, float veu) {
   pvImg(arq, (GfxRect){ 0, -6, PV_W, 472 }, 0, 1);
   gfx_cor(PV_N1R, 0, 0.02f, 0.03f, 0.05f, veu);
   pvVert((GfxRect){ 0, 200, PV_W, 260 }, PV_HEX(5, 7, 11, 0), PV_HEX(5, 7, 11, 0.85f));
@@ -259,7 +259,7 @@ static void pvLegacy(void) {
     case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: {
       int est = op == AJ_QUAL_ESTILO ? v : ajustes_qualidade_estilo(), casa = op == AJ_QUAL_HOME;
       int selos = op == AJ_QUAL_SELOS || op == AJ_QUAL_SERIES || casa ? liga : 1;
-      lgFoto(op == AJ_QUAL_SERIES ? "severance-hero" : "dune-part-two-hero", 0.42f);
+      lgArteFundo(op == AJ_QUAL_SERIES ? "severance-hero" : "dune-part-two-hero", 0.42f);
       lgT(TXT_VOD_34B, op == AJ_QUAL_SERIES ? "Severance" : "Dune: Part Two", LG_B, 60, 150, 700, -1, 1);
       snprintf(b, sizeof b, i18n("T%d:E%d"), 1, 7);
       lgT(TXT_VOD_22M, op == AJ_QUAL_SERIES ? b : "2024", LG_M, 60, 190, 700, -1, 1);
@@ -303,13 +303,13 @@ static void pvLegacy(void) {
     case AJ_SEEK_PASSO: {
       const char *p = v ? pvE->val : "10 s";   // automatic starts at ten seconds
       float w;
-      lgFoto("dune-part-two-hero", 0.12f);
+      lgArteFundo("dune-part-two-hero", 0.12f);
       w = lgLarg(TXT_VOD_36B, p) + 118;
       for (i = 0; i < 2; i++) { float x = i ? 432 : 408 - w; gfx_cor((GfxRect){ x, 182, w, 88 }, 0.5f, 0, 0, 0, 0.66f); lgI(i ? "rotate-cw" : "rotate-ccw", i ? x + w - 52 : x + 52, 226, 44, 1); lgT(TXT_VOD_36B, p, LG_B, i ? x + 34 : x + w - 34, 226, 0, i ? -1 : 1, 1); }
       lgBarra(46, 342, 748, 10, 0.46f, 0); break; }
     case AJ_SEEK_ACELERAR: {
       static const char *const S[4] = { "10 s", "20 s", "40 s", "80 s" };
-      lgFoto("dune-part-two-hero", 0.12f);
+      lgArteFundo("dune-part-two-hero", 0.12f);
       if (liga) lgPils(S, 4, 3, 420, 226, 1); else lgPils((const char *const[]){ "10 s", "10 s", "10 s", "10 s" }, 4, -1, 420, 226, 1);
       lgBarra(46, 342, 748, 10, liga ? 0.72f : 0.30f, 0); break; }
     case AJ_QUADROS_TAXA: pvImg("dune-part-two-hero", (GfxRect){ 110, 132, 280, 158 }, 16, 1); lgPil("24 fps", NULL, 126, 256, -1); lgI("arrow-right", 436, 211, 44, 0.5f); lgAparelho((GfxRect){ 484, 118, 300, 186 }, 1);
@@ -320,7 +320,7 @@ static void pvLegacy(void) {
       { float w = lgLarg(TXT_VOD_40B, "Legacy"), p = lgLarg(TXT_VOD_40B, "+"); lgT(TXT_VOD_40B, "Legacy", LG_B, 420 - p * 0.5f, 190, 0, 0, 1); lgT(TXT_VOD_40B, "+", (int)(lgA[0] * 255), (int)(lgA[1] * 255), (int)(lgA[2] * 255), 420 + w * 0.5f, 190, 0, 0, 1); }
       lgOpcoes(420, 354, 0); break;
     case AJ_DESCANSO_PAUSA:
-      lgFoto(v == 0 ? "interstellar-hero" : "the-batman-hero", v == 0 ? 0.05f : v == 1 ? 0.60f : 0.90f);
+      lgArteFundo(v == 0 ? "interstellar-hero" : "the-batman-hero", v == 0 ? 0.05f : v == 1 ? 0.60f : 0.90f);
       if (v == 0) { lgT(TXT_VOD_46B, "Interstellar", LG_B, 46, 268, 700, -1, 1); }
       else { lgT(v == 1 ? TXT_VOD_112S : TXT_VOD_30B, "19:04", LG_B, 420, v == 1 ? 196 : 216, 0, 0, v == 1 ? 1 : 0.6f); if (v == 1) lgT(TXT_VOD_22M, i18n("Pausado"), LG_M, 420, 274, 0, 0, 1); }
       lgOpcoes(420, 354, 1); break;
@@ -335,7 +335,7 @@ static void pvLegacy(void) {
         gfx_cor((GfxRect){ 400, 226, 250, 20 }, 0.5f, 1, 1, 1, 0.92f); gfx_cor((GfxRect){ 400, 258, 160, 12 }, 0.5f, 1, 1, 1, 0.45f);
         gfx_cor((GfxRect){ 400, 292, 360, 6 }, 0.5f, 1, 1, 1, 0.2f); gfx_cor((GfxRect){ 400, 292, 150, 6 }, 0.5f, lgA[0], lgA[1], lgA[2], 1);
       } else {
-        lgFoto(v == 1 ? "interstellar-hero" : "the-batman-hero", v == 1 ? 0.05f : v == 2 ? 0.60f : 0.90f);
+        lgArteFundo(v == 1 ? "interstellar-hero" : "the-batman-hero", v == 1 ? 0.05f : v == 2 ? 0.60f : 0.90f);
         if (v == 1) lgT(TXT_VOD_46B, "Interstellar", LG_B, 46, 268, 700, -1, 1); else lgT(v == 2 ? TXT_VOD_112S : TXT_VOD_30B, "19:04", LG_B, 420, v == 2 ? 196 : 216, 0, 0, v == 2 ? 1 : 0.6f);
       }
       lgOpcoes(420, 354, 1); break;
@@ -373,12 +373,12 @@ static void pvLegacy(void) {
     case AJ_LM_QUALIDADE: { int n = v == 0 ? 36 : v == 1 ? 22 : 12; lgOndaAc(420, 200, n, v == 0 ? 10 : v == 1 ? 14 : 22, v == 0 ? 8 : v == 1 ? 15 : 31); lgOpcoes(420, 354, 0); break; }
     case AJ_LM_VERSAO: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI: {   // the cover, the picture of a video, or half of each
       int clipe = op == AJ_LM_VERSAO ? v == 1 : op == AJ_LM_CLIPE_SAIR ? v == 1 : !liga, meio = op == AJ_LM_VERSAO && v == 2;
-      if (clipe || meio) { lgFoto("blade-runner-2049-hero", 0.12f); }
+      if (clipe || meio) { lgArteFundo("blade-runner-2049-hero", 0.12f); }
       if (!clipe) { if (meio) { gfx_cor((GfxRect){ 0, 0, 420, 480 }, 0, 0.09f, 0.10f, 0.15f, 1); lgCapa(0, 116, 116, 196, 18); gfx_cor((GfxRect){ 418, 0, 4, 480 }, 0, 1, 1, 1, 0.9f); } else lgCapa(0, 306, 70, 228, 20); }
       if (op == AJ_LM_CLIPE_SAIR && !clipe) lgOndaAc(700, 184, 12, 11, 9);
       { const char *s[2]; s[0] = i18n("A música"); s[1] = i18n("Vídeo"); lgPils(s, 2, meio ? -1 : clipe, 420, 372, clipe || meio); }
       break; }
-    case AJ_LM_CLIPE_QUAL: lgFoto("blade-runner-2049-hero", 0.30f); lgT(TXT_VOD_66B, pvE->val, LG_B, 420, 196, 760, 0, 1); lgOpcoes(420, 316, 1); break;
+    case AJ_LM_CLIPE_QUAL: lgArteFundo("blade-runner-2049-hero", 0.30f); lgT(TXT_VOD_66B, pvE->val, LG_B, 420, 196, 760, 0, 1); lgOpcoes(420, 316, 1); break;
     case AJ_LM_ENTRE: {
       int cruza = v >= 1 && v <= 6, k;
       float q = cruza ? 40.0f + 26.0f * v : v == 7 ? -60 : 0;
@@ -396,7 +396,7 @@ static void pvLegacy(void) {
       lgOnda(210, 200, A1, 12, 12, 9, 0.56f, 0.64f, 0.75f, 1); lgOnda(630, 200, A2, 12, 12, 9, lgA[0], lgA[1], lgA[2], 1); lgMeioLiga(v); break; }
     case AJ_LM_PULAR_SILENCIO: lgOndaAc(liga ? 230 : 200, 220, 12, 11, 9); lgOndaAc(liga ? 610 : 640, 220, 12, 11, 9);
       if (liga) { gfx_anel((GfxRect){ 366, 166, 108, 108 }, 0.18f, 3, 1, 1, 1, 0.40f); lgI("skip-forward", 420, 220, 48, 1); } else { static const unsigned char Z[11] = { 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5 }; lgOnda(420, 220, Z, 11, 11, 9, 1, 1, 1, 0.35f); } break;
-    case AJ_LM_VELOCIDADE: case AJ_LT_VELOCIDADE: if (op == AJ_LT_VELOCIDADE) lgFoto("blade-runner-2049-hero", 0.25f); lgT(TXT_VOD_66B, pvE->val, LG_B, 420, 196, 760, 0, 1); lgOpcoes(420, 316, op == AJ_LT_VELOCIDADE); break;
+    case AJ_LM_VELOCIDADE: case AJ_LT_VELOCIDADE: if (op == AJ_LT_VELOCIDADE) lgArteFundo("blade-runner-2049-hero", 0.25f); lgT(TXT_VOD_66B, pvE->val, LG_B, 420, 196, 760, 0, 1); lgOpcoes(420, 316, op == AJ_LT_VELOCIDADE); break;
     case AJ_LM_TIMER: pvVert(PV_N1R, PV_HEX(22, 30, 58, 1), PV_HEX(7, 8, 14, 1)); lgI("moon", 270, 206, 128, v ? 1 : 0.4f); lgT(TXT_VOD_46B, pvE->val, LG_B, 376, 206, 420, -1, 1); lgOpcoes(420, 354, 0); break;
     case AJ_LM_LETRAS: {   // V_LM_LETRAS: all, synced only, LRCLIB only, captions only, off
       char t[2][120];
@@ -422,22 +422,22 @@ static void pvLegacy(void) {
       }
       break; }
     // --- LegacyTube ---
-    case AJ_LT_QUALIDADE: lgFoto("blade-runner-2049-hero", 0.10f); lgOpcoes(420, 230, 1); break;
+    case AJ_LT_QUALIDADE: lgArteFundo("blade-runner-2049-hero", 0.10f); lgOpcoes(420, 230, 1); break;
     case AJ_LT_FORMATO: {
       LgLin l[3] = { { "film", "AV1", NULL, 0 }, { "film", "VP9", NULL, 0 }, { "film", "H.264", NULL, 0 } };
       int q = v == 0 ? 1 : v == 2 ? 0 : 2;
       l[q].est = 1; if (v == 3) l[0].est = l[1].est = 3;
       lgLinhas(l, 3, 420, 230, 620); break; }
     case AJ_LT_FRACO: { lgAparelho((GfxRect){ 96, 110, 330, 200 }, 1); lgI("tv", 261, 210, 84, 0.9f); lgPil("720p", NULL, 470, 160, v == 1); lgPil("H.264", NULL, 470, 222, v == 1); lgPil(i18n("Animações"), "minus", 470, 284, v == 1); lgOpcoes(420, 364, 0); break; }
-    case AJ_LT_AUTOPLAY: lgFoto("blade-runner-2049-hero", 0.32f); if (!liga) { lgBarra(46, 342, 748, 10, 1, 0); lgI("rotate-ccw", 420, 216, 92, 1); break; }
+    case AJ_LT_AUTOPLAY: lgArteFundo("blade-runner-2049-hero", 0.32f); if (!liga) { lgBarra(46, 342, 748, 10, 1, 0); lgI("rotate-ccw", 420, 216, 92, 1); break; }
       gfx_cor((GfxRect){ 206, 146, 428, 156 }, 0.18f, 0.06f, 0.075f, 0.10f, 0.95f); pvImg("the-batman-hero", (GfxRect){ 230, 168, 200, 112 }, 12, 1); lgT(TXT_VOD_20M, i18n("A seguir"), LG_M, 454, 192, 120, -1, 1); lgT(TXT_VOD_52B, "5", LG_B, 454, 244, 0, -1, 1); lgI("skip-forward", 586, 224, 52, 1); break;
-    case AJ_LT_LEGENDAS: lgFoto("blade-runner-2049-hero", 0.10f); if (v != 1) { float w = lgLarg(TXT_VOD_30S, "Hello and welcome back!") + 56; gfx_cor((GfxRect){ 420 - w * 0.5f, 236, w, 62 }, 0.2f, 0, 0, 0, 0.72f); lgT(TXT_VOD_30S, "Hello and welcome back!", LG_B, 420, 267, 0, 0, 1); } lgT(TXT_VOD_22S, pvE->val, LG_B, 420, 354, 760, 0, 1); break;
-    case AJ_LT_AUDIO: { LgLin l[2] = { { "languages", pvE->val, NULL, 1 }, { "languages", NULL, NULL, 0 } }; uxValorTexto(op, v ? 0 : 2, b, sizeof b); l[1].t = b; lgFoto("blade-runner-2049-hero", 0.45f); lgLinhas(l, 2, 420, 230, 520); break; }
+    case AJ_LT_LEGENDAS: lgArteFundo("blade-runner-2049-hero", 0.10f); if (v != 1) { float w = lgLarg(TXT_VOD_30S, "Hello and welcome back!") + 56; gfx_cor((GfxRect){ 420 - w * 0.5f, 236, w, 62 }, 0.2f, 0, 0, 0, 0.72f); lgT(TXT_VOD_30S, "Hello and welcome back!", LG_B, 420, 267, 0, 0, 1); } lgT(TXT_VOD_22S, pvE->val, LG_B, 420, 354, 760, 0, 1); break;
+    case AJ_LT_AUDIO: { LgLin l[2] = { { "languages", pvE->val, NULL, 1 }, { "languages", NULL, NULL, 0 } }; uxValorTexto(op, v ? 0 : 2, b, sizeof b); l[1].t = b; lgArteFundo("blade-runner-2049-hero", 0.45f); lgLinhas(l, 2, 420, 230, 520); break; }
     case AJ_LT_DISLIKE: lgPil("128K", "thumbs-up", 250, 224, 0); { GfxRect r = { 420, 180, 230, 88 }; if (liga) lgAc(r, 44); else lgCx(r, 44, 0.12f); pvIc("thumbs-down", 452, 202, 44, liga ? lgTinta[0] : 243, liga ? lgTinta[1] : 242, liga ? lgTinta[2] : 239, 1); if (liga) lgT(TXT_VOD_36B, "2.1K", lgTinta[0], lgTinta[1], lgTinta[2], 514, 224, 0, -1, 1); } break;
     case AJ_LT_REFORCO: lgI("volume-2", 170, 210, 74, 1); lgBarra(230, 198, 470, 24, 0, 0); lgCx((GfxRect){ 230, 198, 310, 24 }, 12, 1); if (v) lgAc((GfxRect){ 540, 198, 53.0f * v, 24 }, 12); lgT(TXT_VOD_20M, "100%", LG_M, 540, 252, 0, 0, 1); lgOpcoes(420, 344, 0); break;
     case AJ_SAIR_LT: case AJ_SAIR_CANAL: lgSair(v, op == AJ_SAIR_CANAL); lgOpcoes(420, 364, 0); break;
-    case AJ_LT_SB_CATS: lgFoto("blade-runner-2049-hero", 0.10f); lgSegmentos(); lgAviso(i18n("Patrocínio pulado"), "fast-forward"); break;
-    case AJ_LT_SB_PERGUNTAR: lgFoto("blade-runner-2049-hero", 0.10f); lgSegmentos(); if (liga) lgPil(i18n("Pular"), "skip-forward", 794 - lgPilMede(i18n("Pular"), "x"), 282, 2); else lgAviso(i18n("Patrocínio pulado"), "fast-forward"); break;
+    case AJ_LT_SB_CATS: lgArteFundo("blade-runner-2049-hero", 0.10f); lgSegmentos(); lgAviso(i18n("Patrocínio pulado"), "fast-forward"); break;
+    case AJ_LT_SB_PERGUNTAR: lgArteFundo("blade-runner-2049-hero", 0.10f); lgSegmentos(); if (liga) lgPil(i18n("Pular"), "skip-forward", 794 - lgPilMede(i18n("Pular"), "x"), 282, 2); else lgAviso(i18n("Patrocínio pulado"), "fast-forward"); break;
     case AJ_LT_DEARROW_TIT: lgVideo("blade-runner-2049-hero", 50, 88, 320, "YOU WON'T BELIEVE THIS!!!", NULL, 1); lgVideo("blade-runner-2049-hero", 470, 88, 320, "How a jet engine is tested", NULL, 1); lgMeioLiga(v); break;
     case AJ_LT_DEARROW_CAPA: lgVideo("blade-runner-2049-hero", 50, 88, 320, "How a jet engine is tested", NULL, 1); gfx_cor((GfxRect){ 50, 88, 320, 180 }, 14.0f / 180, 1, 0.17f, 0.17f, 0.42f); lgT(TXT_VOD_66B, "WOW!", 255, 230, 0, 210, 178, 0, 0, 1); lgVideo("blade-runner-2049-hero", 470, 88, 320, "How a jet engine is tested", NULL, 1); lgMeioLiga(v); break;
     case AJ_LT_SEM_SHORTS: lgVideo("arrival-hero", 60, 156, 250, "City walk at night", NULL, 1); lgVideo("the-batman-hero", 530, 156, 250, "Best street food", NULL, 1); pvImg("talk-to-me-poster", (GfxRect){ 344, 104, 152, 252 }, 16, liga ? 0.28f : 1); if (liga) { gfx_anel((GfxRect){ 344, 104, 152, 252 }, 16.0f / 252, 3, 1, 1, 1, 0.45f); lgI("eye-off", 420, 230, 60, 1); } break;
@@ -468,11 +468,11 @@ static void pvLegacy(void) {
     case AJ_LIVETV_CONTAS_IR: { const LgLin l[3] = { { "list-video", "M3U", NULL, 4 }, { "server", "Xtream", NULL, 4 }, { "satellite-dish", "Stalker", NULL, 5 } }; lgLinhas(l, 3, 420, 230, 620); break; }
     // --- Legacy Arena ---
     case AJ_ARENA_ESCONDER_PLACAR: lgJogo(210, 206, 376, "98", "101", "Q3", 1); lgJogo(630, 206, 376, "–", "–", i18n("Oculto"), 1); lgMeioLiga(v); break;
-    case AJ_ARENA_LEMBRETE_SINTONIA: lgFoto("the-batman-hero", 0.62f); gfx_cor((GfxRect){ 220, 112, 400, 232 }, 0.12f, 0.06f, 0.075f, 0.10f, 0.96f); LG_GSW(330, 190, 96); LG_DEN(510, 190, 96); if (liga) { lgI("tv", 380, 296, 44, 1); lgT(TXT_VOD_36B, "5", LG_B, 440, 296, 0, 0, 1); } else lgI("bell", 420, 296, 48, 1); break;
+    case AJ_ARENA_LEMBRETE_SINTONIA: lgArteFundo("the-batman-hero", 0.62f); gfx_cor((GfxRect){ 220, 112, 400, 232 }, 0.12f, 0.06f, 0.075f, 0.10f, 0.96f); LG_GSW(330, 190, 96); LG_DEN(510, 190, 96); if (liga) { lgI("tv", 380, 296, 44, 1); lgT(TXT_VOD_36B, "5", LG_B, 440, 296, 0, 0, 1); } else lgI("bell", 420, 296, 48, 1); break;
     case AJ_ARENA_TIMES: for (i = 0; i < 3; i++) { float x = 200 + 220.0f * i; lgCx((GfxRect){ x - 86, 140, 172, 172 }, 86, 0.10f); if (i == 0) LG_GSW(x, 226, 112); else if (i == 1) LG_LAL(x, 226, 112); else LG_BOS(x, 226, 112); lgAc((GfxRect){ x + 34, 260, 52, 52 }, 26); pvIc("star", x + 46, 272, 28, lgTinta[0], lgTinta[1], lgTinta[2], 1); } break;
     case AJ_ARENA_LIGAS: { const LgLin l[3] = { { "star", "NBA", NULL, 1 }, { "star", "PBA", NULL, 1 }, { "trophy", "Premier League", NULL, 0 } }; lgLinhas(l, 3, 420, 230, 620); break; }
-    case AJ_ARENA_LEMBRETES: lgFoto("blade-runner-2049-hero", 0.10f); snprintf(b, sizeof b, "Lakers x Celtics · 10 min"); lgAviso(b, "bell"); lgBarra(46, 342, 748, 10, 0.5f, 0); break;
-    case AJ_ARENA_ALERTAS: lgFoto("blade-runner-2049-hero", 0.10f); if (v) lgJogo(560, 128, 470, "98", "101", "Q4 1:20", 1); lgOpcoes(420, 354, 1); break;
+    case AJ_ARENA_LEMBRETES: lgArteFundo("blade-runner-2049-hero", 0.10f); snprintf(b, sizeof b, "Lakers x Celtics · 10 min"); lgAviso(b, "bell"); lgBarra(46, 342, 748, 10, 0.5f, 0); break;
+    case AJ_ARENA_ALERTAS: lgArteFundo("blade-runner-2049-hero", 0.10f); if (v) lgJogo(560, 128, 470, "98", "101", "Q4 1:20", 1); lgOpcoes(420, 354, 1); break;
     case AJ_ARENA_TODAS_LIGAS: { static const char *const L[9] = { "NBA", "PBA", "EPL", "La Liga", "UFC", "F1", "MLB", "NHL", "ATP" }; for (i = 0; i < 9; i++) { GfxRect r = { 150 + 184.0f * (i % 3), 116 + 82.0f * (i / 3), 170, 64 }; int on = liga || i < 3; if (on) lgAc(r, 32); else lgCx(r, 32, 0.07f); lgT(TXT_VOD_24S, L[i], on ? lgTinta[0] : 243, on ? lgTinta[1] : 242, on ? lgTinta[2] : 239, r.x + 85, r.y + 32, 150, 0, on ? 1 : 0.4f); } break; }
     case AJ_ARENA_APISPORTS: { const LgLin l[3] = { { "key", "•••• •••• ••••", NULL, 0 }, { "trophy", "PBA", NULL, 1 }, { "trophy", "MPBL · PVL", NULL, 0 } }; lgLinhas(l, 3, 420, 230, 620); break; }
     // --- this device and Legacy+ ---

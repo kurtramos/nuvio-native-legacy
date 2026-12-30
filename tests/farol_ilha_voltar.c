@@ -128,6 +128,12 @@ float modal21_botao_f(GfxRect r, const char *rotulo, const char *icone,
                       float foco, int estilo, float a) {
   return modal21_botao(r, rotulo, icone, foco > 0.5f, estilo, a);
 }
+void modal21_botao_repouso(unsigned cor, unsigned anel) { (void)cor; (void)anel; }
+GfxTransforma modal21_botao_mover(GfxRect r, const char *rotulo, float f, int linha) {
+  GfxTransforma t; (void)r; (void)rotulo; (void)f; (void)linha; memset(&t, 0, sizeof t); return t;
+}
+void gfx_transforma_por(GfxTransforma t) { (void)t; }
+float gfx_opacidade_grupo = 1.0f;
 void gfx_transformar(float ox, float oy, float s, float dx, float dy) { (void)ox; (void)oy; (void)s; (void)dx; (void)dy; }
 void gfx_sem_transformar(void) {}
 GfxRecorteAnt gfx_recorte_dentro(float x, float y, float w, float h) {
@@ -147,7 +153,6 @@ void juntos_acao(const char *c, int b)   { (void)c; (void)b; }
 void juntosui_atualizar(Uint32 a)        { (void)a; }
 void dormiu_acao(const char *c, int b)   { (void)c; (void)b; }
 void diarionuvem_acao(int b)             { (void)b; }
-void paraagora_ilha_acao(const char *c, int b) { (void)c; (void)b; }
 int roteiro_sem_rede(void) { return 0; }
 int senseui_ilha_estado(char *txt, size_t tam) { (void)txt; (void)tam; return 0; }
 void diarionuvem_acao_desligar(int b)    { (void)b; }
@@ -159,6 +164,10 @@ void avisodisp_por(const char *c)        { (void)c; }
 int  avisodisp_tem(const char *c)        { (void)c; return 0; }
 
 // ------------------------------------------------------------------ gfx ---
+int gfx_sense_luz(GfxRect r, float raioPx, float fase, const float a[4], const float b[4], const float c[4], const float d[4], float op) {
+  (void)r; (void)raioPx; (void)fase; (void)a; (void)b; (void)c; (void)d; (void)op; return 0;
+}
+int gfx_sense_marca(GfxRect r, float giro, float abre, float pulso, float op) { (void)r; (void)giro; (void)abre; (void)pulso; (void)op; return 0; }
 int gfx_sense_fluxo(GfxRect r, float raio, float fase, int campo, float a) { return 0; }
 int gfx_sense_material(GfxRect r, float raio, int mat, float still, float p1, float p2, float a) { return 0; }
 void gfx_degrade(GfxRect r, float raio, int horizontal, int n, const float *pos, const unsigned *cor) {}
@@ -256,6 +265,7 @@ GLuint tex_obter_larg_qualquer(const char *c, float l) { (void)c; (void)l; retur
 void  ajustes_acento(float *r, float *g, float *b) { if (r) *r = 0.4f; if (g) *g = 0.7f; if (b) *b = 1.0f; }
 int   ajustes_farol_avisos(void)  { return 1; }
 int   ajustes_relogio_12h(void)   { return 0; }
+int ajustes_relogio_negrito(void) { return 0; }
 int   ajustes_relogio_ligado(void){ return 1; }
 int   ajustes_animacoes_reduzidas(void) { return 0; }
 int   ajustes_vidro(void)         { return 1; }

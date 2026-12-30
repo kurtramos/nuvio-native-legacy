@@ -10,9 +10,12 @@ python3 - "$work/render.c" <<'PY'
 from pathlib import Path
 import sys
 s = Path('src/player.c').read_text()
-a = s.index('static void desenharCinema(')
-b = s.index('\nvoid player_desenhar(', a)
-Path(sys.argv[1]).write_text(s[a:b])
+# Isole apenas a abertura. Outros desenhos entre Cinema e player_desenhar
+# dependem do decoder, da busca e da recuperação de fontes.
+def renderer(name):
+    start = s.index('static ' + name + '(')
+    return s[start:s.index('\n}\n', start) + 3]
+Path(sys.argv[1]).write_text(''.join(map(renderer, ('int linhaAnel', 'void veuBaseAbertura', 'void fundoAbertura', 'void desenharCinema'))))
 a=s.index('int  player_carregando(void)')
 b=s.index('\nint  player_controles_visiveis',a)
 Path(sys.argv[1]).with_name('loading-state.c').write_text(s[a:b])

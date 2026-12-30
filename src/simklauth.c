@@ -16,6 +16,7 @@
 #include <string.h>
 #include <pthread.h>
 #include "credfio.h"
+extern __attribute__((weak)) void simklprox_esquecer(void);   // the tests link without it
 
 // O VINCULO E POR PERFIL (simkl-p<N>.txt), pelo mesmo motivo e com a mesma
 // migracao do Trakt (ver o topo de traktauth.c): o simkl.txt antigo e do
@@ -33,7 +34,7 @@
 // Wi-Fi ou um 5xx/429 passageiro NAO e o codigo recusado.
 #define SMK_FALHAS_MAX 8
 
-static SmkEstado estado = SMK_PARADO;
+static _Atomic SmkEstado estado = SMK_PARADO;
 static char userCode[48];
 static char url[200];
 static char erro[200];
@@ -44,7 +45,11 @@ static unsigned ultimoAgora;
 static int falhasSeguidas;
 
 static pthread_t fio;
-static int fioVivo, fioPronto, tokenNovo, notaEpocaPendente;
+static int fioVivo, tokenNovo, notaEpocaPendente;
+static _Atomic int fioPronto;
+// Há um único pedido/poll em voo. Voltar revoga só a resposta desse código.
+static int codigoCancelado;
+static int trocaPendente, contaTrocada;   // o PIN novo entrou no lugar de outra conta
 static char notaEpoca[PROV_EPOCA_TAM];
 
 // DE QUEM E O ESTADO ACIMA. Mesma costura de traktauth.c: a troca de perfil
@@ -208,6 +213,7 @@ static void zerarEstado(void) {
   token[0] = userCode[0] = url[0] = erro[0] = 0;
   deviceCode[0] = 0;
   tokenNovo = notaEpocaPendente = 0;
+  trocaPendente = contaTrocada = 0;
   notaEpoca[0] = 0;
   comecouMs = 0;
   falhasSeguidas = 0;
@@ -254,6 +260,9 @@ void simklauth_desconectar(void) {
   dados_gravar(arq(perfil).s, "!");
   bibliotecaApagar(perfil);
   pthread_mutex_unlock(&trava);
+  // As respostas derivadas sao compartilhadas, sem identificador de perfil.
+  // Invalida tambem as escritas em voo, preservando os demais vinculos.
+  if (simklprox_esquecer) simklprox_esquecer();
 }
 
 void simklauth_esquecer(void) {
@@ -268,6 +277,7 @@ void simklauth_esquecer(void) {
   dados_apagar(SMK_ARQ_LEGADO);
   perfil = 1;
   pthread_mutex_unlock(&trava);
+  if (simklprox_esquecer) simklprox_esquecer();
 }
 
 // O Simkl respondeu 401 a um pedido que saiu com a credencial de geracao `cred`
@@ -327,7 +337,7 @@ static void *fioPedir(void *u) {
 
   if (!nuvem_simkl_cliente()[0]) {
     pthread_mutex_lock(&trava);
-    if (gerFio == geracao && mesmaConta(usuarioFio)) {
+    if (!codigoCancelado && gerFio == geracao && mesmaConta(usuarioFio)) {
       snprintf(erro, sizeof erro, "pacote sem a chave do Simkl");
       estado = SMK_ERRO;
     }
@@ -364,7 +374,7 @@ static void *fioPedir(void *u) {
   }
   pthread_mutex_lock(&trava);
   // PIN pedido por um perfil que ja saiu da tela: ninguem vai digita-lo.
-  if (gerFio != geracao || !mesmaConta(usuarioFio)) {
+  if (codigoCancelado || gerFio != geracao || !mesmaConta(usuarioFio)) {
     pthread_mutex_unlock(&trava);
     free(r);
     fioPronto = 1;
@@ -445,7 +455,7 @@ static void *fioPoll(void *u) {
     r = pegar(caminho, &st);
   }
   pthread_mutex_lock(&trava);
-  if (!mesmaConta(usuarioFio)) {
+  if (codigoCancelado || !mesmaConta(usuarioFio)) {
     pthread_mutex_unlock(&trava);
     free(r);
     fioPronto = 1;
@@ -475,6 +485,7 @@ static void *fioPoll(void *u) {
     switch (oauth2 ? simklauth_classificar2(st, r, t, sizeof t) : simklauth_classificar(st, r, t, sizeof t)) {
       case SMK_POLL_OK:
         credGeracao++;
+        if (token[0] && strcmp(token, t)) trocaPendente = 1;
         notaEpoca[0] = 0;
         notaEpocaPendente = 1;
         snprintf(token, sizeof token, "%s", t);
@@ -517,6 +528,7 @@ static void *fioPoll(void *u) {
 
 static void soltar(void *(*rotina)(void *)) {
   if (fioVivo) return;
+  codigoCancelado = 0;
   usuarioCopiar(usuarioFio);
   if (strcmp(usuarioFio, usuarioEstado)) return;
   fioPronto = 0;
@@ -558,8 +570,18 @@ void simklauth_passo(unsigned agoraMs) {
     pthread_mutex_lock(&trava);
     if (g == geracao && notaEpocaPendente) {
       if (marca >= 0) dados_uuid(notaEpoca, sizeof notaEpoca);
-      if (!gravarEm(p, token, notaEpoca)) notaEpoca[0] = 0;
+      if (!gravarEm(p, token, notaEpoca)) {
+        notaEpoca[0] = 0;
+        // Sem gravar a nova, o proximo arranque voltaria calado para a conta trocada.
+        // A falha pode vir depois da troca do arquivo: so apaga o que nao e a nova.
+        if (trocaPendente) {
+          char *b = dados_ler(arq(p).s);
+          if (!b || strncmp(b, token, strlen(token))) dados_apagar(arq(p).s);
+          free(b);
+        }
+      }
       notaEpocaPendente = 0;
+      if (trocaPendente) { bibliotecaApagar(p); trocaPendente = 0; contaTrocada = 1; }
     }
     pthread_mutex_unlock(&trava);
   }
@@ -594,9 +616,15 @@ void simklauth_passo(unsigned agoraMs) {
   }
 }
 
+int simklauth_conta_trocada(void) { int t = contaTrocada; contaTrocada = 0; return t; }
 void simklauth_cancelar(void) {
-  if (estado == SMK_PEDINDO || estado == SMK_AGUARDANDO || estado == SMK_ERRO)
+  pthread_mutex_lock(&trava);
+  if (estado == SMK_PEDINDO || estado == SMK_AGUARDANDO || estado == SMK_ERRO) {
+    if (gerFio == geracao) codigoCancelado = 1;
+    userCode[0] = 0;
     estado = token[0] ? SMK_LIGADO : SMK_PARADO;
+  }
+  pthread_mutex_unlock(&trava);
 }
 
 SmkEstado   simklauth_estado(void) { return estado; }

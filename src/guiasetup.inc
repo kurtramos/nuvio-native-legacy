@@ -1,7 +1,7 @@
 /* One TV setup page: source actions, guide options and category visibility. */
 static float sources_on[4],sources_velocity[4];
-#define SOURCES_CATEGORIES 30000
-static GuiaCategoria *sources_categories;   // ~5 MB, so quando a pagina abre
+/* Do tamanho exato do inventario; 30000 vagas fixas eram 5,3 MiB parados. */
+static GuiaCategoria *sources_categories;
 static int sources_category_count;
 static unsigned sources_category_revision=~0u;
 static uint64_t sources_category_session;
@@ -11,6 +11,7 @@ static void sources_switch(int id,const char *name,int on,float x,float y,float 
   ajustes_ui_interruptor(x+w-18,y+32,on,1);
 }
 static void g5p_papel_foco(GfxRect r,float raio,float f);
+static void fn_atualizar(int i);
 static void sources_screen(void){
   /* Follow source identity if a background publication changes list order. */
   if(focus>=100&&focus<116&&sources_key[0]){
@@ -66,9 +67,13 @@ static void sources_screen(void){
   unsigned revision=guia_busca_revisao();uint64_t session=perfis_sessao_geracao();
   int language=ajustes_idioma();
   if(sources_category_revision!=revision||sources_category_session!=session||sources_category_language!=language){
-    if(!sources_categories)sources_categories=calloc(SOURCES_CATEGORIES,sizeof *sources_categories);
-    sources_category_count=sources_categories?guia_categorias(sources_categories,SOURCES_CATEGORIES):0;
-    sources_category_revision=revision;sources_category_session=session;sources_category_language=language;
+    int precisa=guia_categorias(NULL,0);if(precisa>30000)precisa=30000;
+    free(sources_categories);
+    sources_categories=precisa>0?malloc((size_t)precisa*sizeof *sources_categories):NULL;
+    sources_category_count=sources_categories?guia_categorias(sources_categories,precisa):0;
+    /* Sem memoria a lista nao foi lida: revisao invalida, e o quadro seguinte tenta de novo. */
+    sources_category_revision=precisa>0&&!sources_categories?~0u:revision;
+    sources_category_session=session;sources_category_language=language;
   }
   if(sources_category_offset>=sources_category_count)sources_category_offset=0;
   for(int i=0;i<3&&sources_category_offset+i<sources_category_count;i++){
@@ -101,7 +106,7 @@ static int sources_activate(int id){
     snprintf(sources_key,sizeof sources_key,"%s",source.chave);
     if(action!=3)sources_remove=-1;
     if(action==0){guia_fonte_alternar(i);gv_snap_force=dirty=1;}
-    else if(action==1)guia_recarregar(0);
+    else if(action==1)fn_atualizar(i);
     else if(action==2){snprintf(sources_edit,sizeof sources_edit,"%s",source.chave);input(8,"Nome da fonte",source.nome,0);}
     else if(sources_remove!=i)sources_remove=i;
     else{if(guia_fonte_remover(i)){sources_key[0]=0;focus=100;sources_remove=-1;}else snprintf(message,sizeof message,"%s",i18n("Não foi possível salvar a lista"));}

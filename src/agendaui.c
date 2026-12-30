@@ -164,6 +164,7 @@
 #include "ilha.h"
 #include "lmilha.h"
 #include "relogiocap.h"
+#include "modal21.h"
 #include "text.h"
 #include "sinopse.h"
 #include "tex_cache.h"

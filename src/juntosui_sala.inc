@@ -23,6 +23,7 @@
 #include "player.h"
 #include "qr.h"
 #include "recomenda.h"
+#include "relogiocap.h"
 #include "socialvis.h"
 #include "streams.h"
 #include "teclavoltar.h"
@@ -216,22 +217,18 @@ static void f10s_desenhar_relogio(const F10UiCtx *ctx, const JsMotor *m,
                                   float rightEdge, float y, float a) {
   char hora[16], inic[8];
   const char *avUrl = NULL, *avNome = NULL;
-  float x;
-  TxtLinha th;
   GfxRect av;
   if (a <= 0.005f) return;
   if (ctx && ctx->host.desenhar_relogio) {
     ctx->host.desenhar_relogio(ctx->host.u, rightEdge, y, a);
     return;
   }
-  x = rightEdge - 129.0f;
   f10s_obter_hora_ctx(ctx, hora, sizeof hora);
   f10s_obter_perfil_ctx(ctx, m, inic, sizeof inic, &avUrl, &avNome);
-  th = f10s_medir_tok(TXT_PAPEL_BODY, hora, NV_C_GLASS_FG, 0.0f);
-  txt_desenhar_alpha(th, x + (64.0f - (float)th.w) * 0.5f, y + (40.0f - (float)th.h) * 0.5f, a);
-  f10s_cor_tok((GfxRect){ x + 78.0f, y + 10.0f, 1.0f, 20.0f }, 0.0f, NV_C_GLASS_DIVIDER, a);
-  av = (GfxRect){ x + 93.0f, y + 2.0f, 36.0f, 36.0f };
-  if (avUrl && avUrl[0] && tex_obter_larg(avUrl, 36.0f)) {
+  rel_so_hora(rightEdge - REL_COLA, y + 20.0f, hora, a);
+  rel_fio(rightEdge - REL_AV - REL_GAP - 1.0f, y + 20.0f, a);
+  av = (GfxRect){ rightEdge - REL_AV, y + 20.0f - REL_AV * 0.5f, REL_AV, REL_AV };
+  if (avUrl && avUrl[0] && tex_obter_larg(avUrl, REL_AV)) {
     rec_avatar(av, avUrl, avNome, avNome, a);
   } else {
     TxtLinha ti;
@@ -473,17 +470,34 @@ static void f10s_carregar_amigos(F10UiCtx *ctx) {
   for (i = 0; i < ctx->nAmigos; i++)
     if (ctx->amigos[i].marcado) f10_focus_copy_str(ids[marcados++], JSP_ID, ctx->amigos[i].id);
   ctx->nAmigos = 0;
-  for (i = 0; i < n && ctx->nAmigos < F10_UI_FRIENDS_MAX; i++) {
+  for (i = 0; i < n && ctx->nAmigos < (ctx->plateia ? F10_UI_FRIENDS_MAX : 8); i++) {
     const SvAmigo *a = socialvis_amigo(i);
     if (!a || !a->id[0]) continue;
     snprintf(ctx->amigos[ctx->nAmigos].id, sizeof ctx->amigos[0].id, "%s", a->id);
     snprintf(ctx->amigos[ctx->nAmigos].nome, sizeof ctx->amigos[0].nome, "%s",
              a->apelido[0] ? a->apelido : a->nome);
     snprintf(ctx->amigos[ctx->nAmigos].av, sizeof ctx->amigos[0].av, "%s", a->avatar);
+    ctx->amigos[ctx->nAmigos].online = a->agora;
     ctx->amigos[ctx->nAmigos].marcado = 0;
     for (int j = 0; j < marcados; j++)
       if (!strcmp(ids[j], a->id)) ctx->amigos[ctx->nAmigos].marcado = 1;
     ctx->nAmigos++;
+  }
+  if (ctx->plateia) {
+    static RecContato contatos[REC_CONTATOS_MAX];
+    int nc = recomenda_contatos(contatos, REC_CONTATOS_MAX);
+    for (i = 0; i < nc && ctx->nAmigos < F10_UI_FRIENDS_MAX; i++) {
+      const RecContato *c = &contatos[i];
+      int j;
+      for (j = 0; j < ctx->nAmigos && strcmp(ctx->amigos[j].id, c->id); j++) {}
+      if (!c->id[0] || j < ctx->nAmigos) continue;
+      F10AmigoItem *a = &ctx->amigos[ctx->nAmigos++];
+      memset(a, 0, sizeof *a);
+      f10_focus_copy_str(a->id, sizeof a->id, c->id);
+      f10_focus_copy_str(a->nome, sizeof a->nome, c->apelido[0] ? c->apelido : c->nome);
+      f10_focus_copy_str(a->av, sizeof a->av, c->avatar);
+      for (j = 0; j < marcados; j++) if (!strcmp(ids[j], a->id)) a->marcado = 1;
+    }
   }
 }
 
@@ -640,7 +654,7 @@ static int f10s_sala_build_items(const F10UiCtx *ctx, const JsMotor *m,
   int nSeats = 0, nActs = 0;
 
   /* Fileira 0: lugares (3 lugares de 232 px no padrao 2 membros + 1 livre) */
-  if (!t28b) {
+  if (!t28b && !ctx->plateia) {
     for (i = 0; i < nm && k < F10S_MAX_ITEMS; i++) {
       memset(&items[k], 0, sizeof items[k]);
       items[k].kind = F10_FK_MEMBER;
@@ -693,7 +707,7 @@ static int f10s_sala_build_items(const F10UiCtx *ctx, const JsMotor *m,
       items[k].destructive = 0;
       k++; nActs++;
     }
-    if (nm >= F10_UI_SEATS_MAX) {
+    if (ctx->plateia || nm >= F10_UI_SEATS_MAX) {
       memset(&items[k], 0, sizeof items[k]);
       items[k].kind = F10_FK_ACTION;
       items[k].action_id = F10_ACT_CONVIDAR;
@@ -721,7 +735,8 @@ static int f10s_sala_build_items(const F10UiCtx *ctx, const JsMotor *m,
   if (nActsOut) *nActsOut = nActs;
   if (prefSafeOut) {
     *prefSafeOut = t28b ? F10_ACT_TENTAR_NOVO
-                        : semLocal ? F10_ACT_ESCOLHER_FONTE : F10_ACT_CONVIDAR;
+                        : semLocal ? F10_ACT_ESCOLHER_FONTE
+                        : ctx->plateia && host ? F10_ACT_COMECAR : F10_ACT_CONVIDAR;
   }
   return k;
 }
@@ -1612,6 +1627,8 @@ void f10_sala_atualizar(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs, float
   }
 
   /* 6. M6 Cinema -> Player (fila de 1 comando entregue em q34) */
+  if (ctx->plateia && ctx->cinemaAtivo && !ctx->cinemaStartMs && ctx->camada == F10_CAM_SALA)
+    f10s_iniciar_m6(ctx, agoraMs);
   if (ctx->cinemaAtivo && ctx->cinemaStartMs > 0u) {
     double elapsed = (agoraMs >= ctx->cinemaStartMs) ? (double)(agoraMs - ctx->cinemaStartMs) : 0.0;
     F10M6Frame m6 = f10_m6_eval(elapsed, vid, red);
@@ -2929,7 +2946,7 @@ static void f10s_corpo_sala(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs, F
                         : t28a ? i18n("Reconectando…")
                         : semLocal ? i18n("Sem fonte nesta TV")
                         : i18n("Sala privada");
-  f10s_texto_tok(TXT_PAPEL_TITLE, hdrTitulo, hx, r.y + 16.0f, NV_C_GLASS_FG, bodyA, r.w - 220.0f);
+  f10s_texto_tok(TXT_PAPEL_TITLE, hdrTitulo, hx, r.y + 13.0f, NV_C_GLASS_FG, bodyA, r.w - 220.0f);
 
   /* Fileira de lugares: 3 lugares de 232 px com margem de 32 px (32 + 3*232 + 32 = 760). */
   total = f10s_sala_build_items(ctx, m, items, &nSeats, &nActs, &prefSafe);
@@ -3128,7 +3145,7 @@ static void f10s_desenhar_camadas(F10UiCtx *ctx, const JsMotor *m, uint64_t agor
     c[PERGUNTA].d = q.dest;
     c[PERGUNTA].veu = veuPlayer;
   }
-  c[CONVITE].mx = c[AJUSTES].mx = 22.0f;
+  c[CONVITE].mx = c[AJUSTES].mx = REL_PAD;
   c[CONVITE].my = c[AJUSTES].my = 12.0f;
   c[PERGUNTA].mx = 48.0f;
   c[PERGUNTA].my = 44.0f;
@@ -3139,9 +3156,13 @@ static void f10s_desenhar_camadas(F10UiCtx *ctx, const JsMotor *m, uint64_t agor
     cx = f10_m1_rect(cx, c[BASE].d, frSala.g, red);
     mat = (float)f10_unit(frSala.g) * cena;
   }
-  /* Na Ilha do lobby a hora acompanha a margem de 32 dos lugares; nas Folhas, 22. */
-  mx = 22.0f + 10.0f * (float)f10_unit(frSala.g) * (float)comSala;
-  my = 12.0f + 4.0f * (float)f10_unit(frSala.g) * (float)comSala;
+  /* A hora fica parada no lugar que tem na capsula, no lobby e nas Folhas. O topo
+   * vai de 35 a 31 enquanto a caixa cresce, e `my` compensa. */
+  {
+    const float g = (float)f10_unit(frSala.g) * (float)comSala, my0 = red ? 12.0f : REL_H * 0.5f - 20.0f;
+    mx = REL_PAD;
+    my = my0 + (12.0f - my0) * g;
+  }
 
   for (k = BASE; k < NCAM; k++) {
     corpo[k] = c[k].on ? (float)(red && k ? f10_unit(2.0 * c[k].f.g - 1.0) : c[k].f.body) * cena : 0.0f;
@@ -3263,6 +3284,9 @@ static F10Frame f10s_frame_sala(F10UiCtx *ctx, uint64_t agoraMs) {
 
 static int f10s_desenhar_volta_contagem(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs);
 
+static void plDesenharSala(void);
+static void plDesenharContagem(int num);
+
 void f10_sala_desenhar(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs) {
   F10Frame fr;
   float islandA;
@@ -3278,6 +3302,16 @@ void f10_sala_desenhar(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs) {
   f10s_ptr_m = m;
   f10s_ptr_agora = agoraMs;
 
+  if (ctx->plateia && m && ctx->camada != F10_CAM_SAIR && (ctx->countdown.active || ctx->cinemaAtivo)) {
+    if (ctx->countdown.active) plDesenharContagem(ctx->countdown.last_digit);
+    return;
+  }
+  if (ctx->plateia && m && !ctx->cinemaAtivo && !ctx->countdown.active) {
+    plDesenharSala();
+    if (ctx->surfAjustes.active || ctx->surfPergunta.active)
+      f10s_desenhar_camadas(ctx, m, agoraMs, 0, (F10Frame){0}, 1.0f);
+    return;
+  }
   if (ctx->countdown.active) {
     f10_sala_desenhar_contagem(ctx, m, agoraMs);
     return;
@@ -3392,9 +3426,8 @@ static void f10s_desenhar_cena_contagem(F10UiCtx *ctx, const JsMotor *m, uint64_
                    120.0f + (float)th.w + 24.0f, 52.0f, NV_C_GLASS_FG_88, texA, 900.0f);
   }
   if (p.tudo >= 1.0f) {
-    /* O relogio da ilha anda os 10 px ate a margem da contagem. */
     const float g = ctx->surfPergunta.active ? (float)f10_unit(f10_surf_eval(&ctx->surfPergunta, agoraMs, red).g) : 0.0f;
-    f10s_desenhar_relogio(ctx, m, 1840.0f + 10.0f * p.momento, 47.0f - 4.0f * p.momento, 1.0f - g);
+    f10s_desenhar_relogio(ctx, m, 1872.0f - REL_PAD, REL_YC - 20.0f, 1.0f - g);
   }
 
   if (p.digito > 0 && p.digA * p.tudo > 0.005f) {
@@ -3601,7 +3634,7 @@ void f10_sala_desenhar_cinema(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs)
   }
 
   /* M6: 1 unico relogio sempre acima da superficie a 100% durante toda a transicao! */
-  f10s_desenhar_relogio(ctx, m, 1850.0f, 43.0f, 1.0f);
+  f10s_desenhar_relogio(ctx, m, 1872.0f - REL_PAD, REL_YC - 20.0f, 1.0f);
 }
 
 /* ---- Desenho: D-01 T39 Sala descartada no Detalhe (M15) ------------------ */
@@ -3654,17 +3687,13 @@ void f10_sala_desenhar_t39(F10UiCtx *ctx, uint64_t agoraMs) {
   }
 
   /* M15 excecao confirmada: hora permanece visivel, avatar entra/sai em fade (pose.avatar_alpha). */
-  rightEdge = r.x + r.w - 22.0f;
-  clockY = r.y + (r.h - 40.0f) * 0.5f;
+  rightEdge = r.x + r.w - REL_PAD;
+  clockY = r.y + r.h * 0.5f;
   f10s_obter_hora_ctx(ctx, hora, sizeof hora);
-  {
-    TxtLinha th = f10s_medir_tok(TXT_PAPEL_BODY, hora, NV_C_GLASS_FG, 0.0f);
-    float hx = rightEdge - (avA > 0.01f ? 129.0f : 64.0f);
-    txt_desenhar_alpha(th, hx + (64.0f - (float)th.w) * 0.5f, clockY + (40.0f - (float)th.h) * 0.5f, 1.0f);
-  }
+  rel_so_hora(rightEdge - (avA > 0.01f ? REL_COLA : 0.0f), clockY, hora, 1.0f);
   if (avA > 0.01f) {
-    GfxRect av = { rightEdge - 36.0f, clockY + 2.0f, 36.0f, 36.0f };
-    f10s_cor_tok((GfxRect){ rightEdge - 51.0f, clockY + 10.0f, 1.0f, 20.0f }, 0.0f, NV_C_GLASS_DIVIDER, avA);
+    GfxRect av = { rightEdge - REL_AV, clockY - REL_AV * 0.5f, REL_AV, REL_AV };
+    rel_fio(rightEdge - REL_AV - REL_GAP - 1.0f, clockY, avA);
     f10s_obter_perfil_ctx(ctx, NULL, ini, sizeof ini, &avUrl, &avNome);
     if (avUrl && avUrl[0] && tex_obter_larg(avUrl, av.w)) {
       rec_avatar(av, avUrl, avNome, avNome, avA);

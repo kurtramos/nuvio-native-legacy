@@ -62,6 +62,10 @@ def compile_player(tmp, extra=()):
     deps.append(jar("com.squareup.okio", "okio-jvm", "3.6.0"))
     deps.append(aar_jar("androidx.tvprovider", "tvprovider", "1.0.0", tmp))
     sources = sorted((root / "android/app/src/main/java").rglob("*.kt"))
+    build_config = tmp / "BuildConfig.kt"
+    build_config.write_text("package space.nuvio.nativelegacy\n"
+                            "object BuildConfig { const val NUVIO_AUDIO_DELAY_EXPERIMENT: Boolean = true }\n")
+    sources.append(build_config)
     # FFmpeg audio classes vendored from NuvioTV (Java, next to AudioSyncFfmpegDecoder.kt).
     ffmpeg_java = kt.parents[2] / "androidx" / "media3" / "decoder" / "ffmpeg"
     sources += sorted(ffmpeg_java.glob("*.java"))

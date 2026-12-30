@@ -784,34 +784,26 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 18, PESO_REGULAR },   // TXT_EX_META
   { 36, PESO_UI_600  },   // TXT_PA_MARCA
   { 22, PESO_MEDIUM  },   // TXT_PA_KICK
-  { 24, PESO_MEDIUM  },   // TXT_PA_META
-  { 26, PESO_REGULAR },   // TXT_PA_SIN
+  { 22, PESO_REGULAR },   // TXT_PA_KICK2
+  { 25, PESO_REGULAR },   // TXT_PA_SIN
   { 22, PESO_MEDIUM  },   // TXT_PA_BOT
   { 22, PESO_BOLD    },   // TXT_PA_BOTF
-  { 30, PESO_UI_600  },   // TXT_PA_H2
-  { 21, PESO_REGULAR },   // TXT_PA_CONT
+  { 26, PESO_UI_600  },   // TXT_PA_H2
+  { 21, PESO_MEDIUM  },   // TXT_PA_CONT
   { 20, PESO_REGULAR },   // TXT_PA_DICA
   { 18, PESO_UI_600  },   // TXT_PA_KBD
-  { 88, PESO_UI_600  },   // TXT_PA_TIT88
-  { 74, PESO_UI_600  },   // TXT_PA_TIT74
-  { 49, PESO_UI_600  },   // TXT_PA_TIT49
-  { 27, PESO_REGULAR },   // TXT_PA_FSIN
-  { 23, PESO_REGULAR },   // TXT_PA_RAZ
+  { 64, PESO_UI_600  },   // TXT_PA_TIT
+  { 28, PESO_REGULAR },   // TXT_PA_FSIN
   { 21, PESO_UI_600  },   // TXT_PA_RAZF
   { 24, PESO_REGULAR },   // TXT_PA_TRILHA
-  { 39, PESO_UI_600  },   // TXT_PA_PAR
-  { 32, PESO_UI_600  },   // TXT_PA_FIO
-  { 84, PESO_UI_600  },   // TXT_PA_MIX
-  { 37, PESO_UI_600  },   // TXT_PA_ESC
+  { 20, PESO_UI_600  },   // TXT_PA_PAR
+  { 34, PESO_UI_600  },   // TXT_PA_FIO
+  { 24, PESO_UI_600  },   // TXT_PA_ESC
   { 22, PESO_UI_600  },   // TXT_PA_CAP
   { 18, PESO_REGULAR },   // TXT_PA_RUN
-  { 18, PESO_BOLD    },   // TXT_PA_NOVO
-  { 62, PESO_UI_600  },   // TXT_PA_Q
-  { 108, PESO_UI_600 },   // TXT_PA_DIAL
-  { 186, PESO_UI_600 },   // TXT_PA_ANO
-  { 46, PESO_UI_600  },   // TXT_PA_GEN
-  { 29, PESO_MEDIUM  },   // TXT_PA_LIM
-  { 25, PESO_MEDIUM  },   // TXT_PA_Q25
+  { 17, PESO_UI_600  },   // TXT_PA_NOVO
+  { 27, PESO_UI_600  },   // TXT_PA_GEN
+  { 19, PESO_REGULAR },   // TXT_PA_LIM
   { 25, PESO_BOLD    },   // TXT_LUZ_BTN
   // Ate 32 as pranchas do Cinema B medem na Inter de TEXTO (como o VOD), sem
   // espacamento; de 48 em diante a Display ja da a largura do -1,3/-1,8 delas.
@@ -842,6 +834,23 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 24, PESO_LEVE    },   // TXT_CB_24L (300)
   { 28, PESO_TXT_S},   // TXT_CB_28B
   { 40, PESO_SERIFA  },   // TXT_CB_40S
+  { 40, PESO_TXT_M},   // TXT_CB_40M
+  { 28, PESO_TXT_M},   // TXT_CB_28M
+  { 26, PESO_TXT_R},   // TXT_CB_26R
+  { 19, PESO_TXT_M},   // TXT_CB_19M
+  { 40, PESO_TXT_B},   // TXT_CB_40B
+  { 60, PESO_BOLD    },   // TXT_CB_60B
+  { 26, PESO_TXT_S},   // TXT_CB_26B
+  { 28, PESO_TXT_R},   // TXT_CB_28T
+  { 96, PESO_BOLD   },   // TXT_CB_96B
+  { 84, PESO_BOLD   },   // TXT_CB_84B
+  { 44, PESO_TXT_B},   // TXT_CB_44B
+  { 38, PESO_TXT_B},   // TXT_CB_38B
+  { 30, PESO_TXT_R},   // TXT_CB_30T
+  { 26, PESO_TXT_M},   // TXT_CB_26M
+  { 21, PESO_TXT_S},   // TXT_CB_21B
+  { 20, PESO_TXT_S},   // TXT_CB_20B
+  { 20, PESO_TXT_M},   // TXT_CB_20M
   { 60, PESO_TXT_B },   // TXT_VOD_60B
   { 58, PESO_TXT_B },   // TXT_VOD_58B
   { 28, PESO_TXT_B },   // TXT_VOD_28B
@@ -936,8 +945,14 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 19, PESO_TXT_R },   // TXT_VOD_19R (Dock)
   { 27, PESO_TXT_B },   // TXT_VOD_27B (célula em foco da grade do guia)
   { 25, PESO_TXT_B },   // TXT_VOD_25B (nome do canal nos cartões do guia)
+  { 24, PESO_TXT_R },   // TXT_VOD_24R (vitrine do Guia)
+  { 24, PESO_TXT_M },   // TXT_VOD_24M (O-19)
+  { 200, PESO_TXT_B },  // TXT_VOD_200B (O-16)
   { 29, PESO_TXT_B },   // TXT_VOD_29B (jogo na troca automática de canal)
   { 112, PESO_TXT_S },  // TXT_VOD_112S (contagem do Fluxo 10)
+  { 104, PESO_TXT_B },  // TXT_VOD_104B (resposta do Sense)
+  { 44, PESO_TXT_S },   // TXT_VOD_44S (resposta do Sense)
+  { 29, PESO_TXT_S },   // TXT_VOD_29S (resposta do Sense)
 };
 
 static const struct { int corpo, peso; TxtEstilo estilo; } PAPEIS[] = {
@@ -1032,7 +1047,13 @@ static const struct { int corpo, peso; TxtEstilo estilo; } PAPEIS_VOD[] = {
   { 27, 700, TXT_VOD_27B },
   { 25, 700, TXT_VOD_25B },
   { 34, 700, TXT_VOD_34B },
+  { 200, 700, TXT_VOD_200B },
+  { 24, 400, TXT_VOD_24R },
+  { 24, 500, TXT_VOD_24M },
   { 29, 700, TXT_VOD_29B },
+  { 104, 700, TXT_VOD_104B },
+  { 44, 600, TXT_VOD_44S },
+  { 29, 600, TXT_VOD_29S },
 };
 
 TxtEstilo txt_papel_vod(int corpo, int peso) {
@@ -1246,6 +1267,25 @@ static Escrita escritaDe(Uint32 cp) {
 
 static int carregarFamilia(TxtFamilia familia);
 static void abrirEstiloCamada(TxtFamilia familia, int i);
+
+// TTF_GlyphIsProvided32 entrou na SDL_ttf 2.20; a C9 ainda roda a 2.0.14.
+// Nos alvos de TV esse simbolo nem entra no binario. Nos demais, consultar a
+// versao ligada antes de chamar evita um lookup dinamico fatal quando aparece
+// texto de addon com simbolo fora do BMP.
+static int glifoFornecido32(TTF_Font *fonte, Uint32 cp) {
+  static int tem32 = -1;
+  if (tem32 < 0) {
+    const SDL_version *v = TTF_Linked_Version();
+    tem32 = v && SDL_VERSIONNUM(v->major, v->minor, v->patch) >= SDL_VERSIONNUM(2, 20, 0);
+  }
+#if defined(NV_WEBOS) || defined(NV_TPK)
+  (void)tem32;
+  return cp < 0x10000 && TTF_GlyphIsProvided(fonte, (Uint16)cp);
+#else
+  if (tem32) return TTF_GlyphIsProvided32(fonte, cp);
+  return cp < 0x10000 && TTF_GlyphIsProvided(fonte, (Uint16)cp);
+#endif
+}
 static void camadaAtualizar(void);
 
 // Quantos caracteres da linha `s` a fonte NAO desenha, e o primeiro deles em
@@ -1265,7 +1305,7 @@ static int faltantes(TTF_Font *fonte, const char *s, Uint32 *primeiro) {
     p += tam;
     if (addonVerbatim) {
       // Provider symbols and supplementary letters need real coverage checks.
-      if (TTF_GlyphIsProvided32(fonte, cp)) continue;
+      if (glifoFornecido32(fonte, cp)) continue;
     } else {
       if (cp >= 0x10000 || decorativo(cp)) continue;
       if (TTF_GlyphIsProvided(fonte, (Uint16)cp)) continue;
@@ -2495,6 +2535,27 @@ static void addonEmojiAsciiMontar(void) {
   addonEmojiAsciiPronto = 1;
 }
 
+// #1337: letras matemáticas em negrito (serifa, itálica, cursiva, fraktur
+// e sem serifa) e as duas séries de dígitos em negrito.
+static int addonNegrito(Uint32 cp) {
+  return (cp >= 0x1D400 && cp <= 0x1D433) || (cp >= 0x1D468 && cp <= 0x1D49B) ||
+         (cp >= 0x1D4D0 && cp <= 0x1D503) || (cp >= 0x1D56C && cp <= 0x1D59F) ||
+         (cp >= 0x1D5D4 && cp <= 0x1D607) || (cp >= 0x1D63C && cp <= 0x1D66F) ||
+         (cp >= 0x1D7CE && cp <= 0x1D7D7) || (cp >= 0x1D7EC && cp <= 0x1D7F5);
+}
+
+static TTF_Font *addonFonteComum(TxtFamilia family, TxtEstilo style, Uint32 cp, char comum) {
+  char letra[] = { comum, 0 };
+  if (addonNegrito(cp) && !familiaImportada(family) && pesoBase(ESTILOS[style].peso) != PESO_BOLD) {
+    TxtEstilo bold = txt_papel_vod(ESTILOS[style].corpo, 700);
+    if (pesoBase(ESTILOS[bold].peso) == PESO_BOLD && corpoAtual(bold) == corpoAtual(style)) {
+      TTF_Font *forte = fonteDe(family, bold, letra);
+      if (forte && TTF_GlyphIsProvided(forte, comum)) return forte;
+    }
+  }
+  return fonteDe(family, style, letra);
+}
+
 static int addonRun(TxtEstilo style, TxtFamilia family, const char *p,
                     char *run, int *emoji, TTF_Font **font) {
   int nb;
@@ -2524,9 +2585,18 @@ static int addonRun(TxtEstilo style, TxtFamilia family, const char *p,
     else if (!importada && k == 1 && c0 < 0x80) f = asciiPrincipal;
     else { char point[5]; memcpy(point, p + n, (size_t)k); point[k] = 0;
            f = fonteDe(family, style, point); }
+    // Só dobra no buffer de desenho, depois de tentar o glifo original.
+    // n continua contando bytes da fonte do addon, mesmo se used avançar só um.
+    char comum = 0;
+    if (cp >= 0x1D400 && cp <= 0x1D7FF && (!f || !glifoFornecido32(f, cp))) {
+      comum = nv_dobra_estilizada(cp);
+      if (comum) f = addonFonteComum(family, style, cp, comum);
+    }
     if (*font && f != *font) break;
     *font = f;
-    memcpy(run + used, p + n, (size_t)k); used += k; n += k;
+    if (comum) run[used++] = comum;
+    else { memcpy(run + used, p + n, (size_t)k); used += k; }
+    n += k;
   }
   run[used] = 0;
   return n;
@@ -3333,9 +3403,13 @@ static TxtLinha linhaTinta(TxtLinha l, int tinta, int r, int g, int b) {
   return l;
 }
 
+static float txtBrilho = 1.0f;
+void txt_brilho(float k) { txtBrilho = k; }
 static void corDaLinha(const TxtLinha *l, float *cr, float *cg, float *cb) {
-  if (!l->tinta) return;
-  *cr *= l->corR / 255.0f; *cg *= l->corG / 255.0f; *cb *= l->corB / 255.0f;
+  if (l->tinta) { *cr *= l->corR / 255.0f; *cg *= l->corG / 255.0f; *cb *= l->corB / 255.0f; }
+  if (txtBrilho != 1.0f && fmaxf(*cr, fmaxf(*cg, *cb)) > 0.45f) {
+    *cr = fminf(*cr * txtBrilho, 1.0f); *cg = fminf(*cg * txtBrilho, 1.0f); *cb = fminf(*cb * txtBrilho, 1.0f);
+  }
 }
 
 // A largura de txt_tracking sem montar a linha: a que ele devolve quando a linha fica
@@ -4203,6 +4277,13 @@ void txt_desenhar_tom(TxtLinha l, float x, float y, float cr, float cg, float cb
   txt_desenhar_rect(l, r, cr, cg, cb, alpha);
 }
 
+// Texto sobre a luz do foco (gfx.h): a linha e branca e a cor entra no desenho, entao basta trocar a
+// tinta aqui, seja pelo bloco aberto (PLRUI_SOBRE_FOCO) ou pela area que gfx_foco_pintar marcou.
+static void tintaNaArea(GfxRect r, float *cr, float *cg, float *cb, float *alpha) {
+  int ant = gfx_sobre_claro, d = ant ? ant : gfx_foco_dentro(r);
+  if (!d) return;
+  gfx_sobre_claro = d; gfx_tinta_sobre_claro(0, cr, cg, cb, alpha); gfx_sobre_claro = ant;
+}
 // TITULO QUE NAO CABE ENCOLHE (pedido do dono, 17/12/2026): a linha inteira
 // e desenhada menor ate caber em `maxW`, no maximo ate `kMin` do corpo; so
 // abaixo disso corta com reticencias. A base da linha fica no lugar (o
@@ -4229,6 +4310,7 @@ float txt_cabe_bruta(TxtEstilo estilo, const char *s, int r, int g, int b, float
 void txt_desenhar_rect(TxtLinha l, GfxRect r, float cr, float cg, float cb, float alpha) {
   if (!l.tex || alpha <= 0.0f || r.w <= 0.0f || r.h <= 0.0f) return;
   corDaLinha(&l, &cr, &cg, &cb);
+  tintaNaArea(r, &cr, &cg, &cb, &alpha);
   if (texEhAtlas(l.tex)) {
     int slot = slotDeAtlasTex(l.tex);
     if (slot < 0 || atlasDesenhar(slot, r, cr, cg, cb, alpha)) return;

@@ -655,7 +655,7 @@ static void escolherCanais(int semLista) {
 //   - De Ajustes: espera a conta selecionada ter canal, ou a carga acabar.
 //   - Carga acabou sem canal, ou LTD_LISTA_MS sem nada: "Nenhum canal".
 static void esperarLista(Uint32 agora) {
-  int carregando = 0, n = guia_lista_canais(&carregando);
+  int carregando = 0, n = guia_canais_n(&carregando);
   int esgotou = agora - L.listaDesde >= LTD_LISTA_MS;
   if (L.cancelado) { L.estado = E_PRONTO; return; }
   int semFonte = !n && !guia_tem_fontes();
@@ -692,7 +692,7 @@ static void comecar(void) {
   guia_carregar();
   L.listaDesde = SDL_GetTicks();
   L.estado = E_CANAIS;
-  { int carregando = 0, n = guia_lista_canais(&carregando);
+  { int carregando = 0, n = guia_canais_n(&carregando);
     if (!(n > 0 && (!carregando || L.doGuia || guia_conta_selecionada_pronta()))) {
       printf("[livetv-diag] esperando a lista de canais do guia (%d publicados, carregando=%d)\n", n, carregando);
       fflush(stdout);

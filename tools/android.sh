@@ -15,7 +15,7 @@
 # Sem keystore o release fica de fora (e o debug NAO leva o nome final, para
 # ninguem publicar um APK de debug por engano).
 #
-# (O estagio da arte e relativo: o tizen-art.sh nao aguenta espaco no caminho.)
+# O estágio de arte é relativo à raiz e conserva os atlas WebP do Studio.
 # Preparo: fontes do SDL em ~/.cache/nuvio-android/src (mesmas URLs/versoes do
 # tools/tpk.sh), arte reduzida (tools/tizen-art.sh), fontes, o arquivo de chaves
 # do tools/env.sh (build/android/nuvio-env.cmake, FORA DO GIT) e as libs nativas
@@ -58,7 +58,7 @@ done
 
 echo "[2/5] arte e fontes -> $EST/assets"
 rm -rf "$EST/assets"; mkdir -p "$EST/assets"
-NUVIO_ARTE_ESTAGIO="build/android/assets/art" bash tools/tizen-art.sh >/dev/null
+NUVIO_AVATAR_WEBP=1 NUVIO_ARTE_ESTAGIO="build/android/assets/art" bash tools/tizen-art.sh >/dev/null
 python3 tools/android-art-check.py "$EST/assets/art"
 mkdir -p "$EST/assets/fonts"
 cp deploy/app/fonts/* "$EST/assets/fonts/"
@@ -92,6 +92,9 @@ for abi in arm64-v8a armeabi-v7a; do
       echo "ERRO: $abi/libcurl.so ausente em $CACHE/prefix (NUVIO_SEM_CURL=1 para seguir sem)" >&2; exit 1
     else echo "  aviso: $abi/$so ausente em $CACHE/prefix (o APK segue sem ela)"; fi
   done
+  # Tailscale (tools/tailnet/build.sh android). Sem ele, "Fora de casa" some dos Ajustes.
+  f="${NUVIO_TAILNET:-$HOME/.cache/nuvio-tailnet}/$abi/libnuviotail.so"
+  if [ -f "$f" ]; then mkdir -p "$EST/jnilibs/$abi"; cp "$f" "$EST/jnilibs/$abi/"; else echo "  aviso: $abi sem Tailscale"; fi
 done
 
 echo "[4/5] gradle"
@@ -129,6 +132,9 @@ if [ "${NUVIO_LIBASS:-0}" = 1 ]; then
   bash tools/android/libass.sh arm64-v8a armeabi-v7a >&2
   GR+=(-Pnuvio.libass="$CACHE/prefix")
 fi
+# Atraso do audio no player, ligado por padrao (decisao do dono);
+# NV_ANDROID_AUDIO_DELAY_EXPERIMENT=0 compila sem ele.
+GR+=(-Pnuvio.audioDelayExperiment="${NV_ANDROID_AUDIO_DELAY_EXPERIMENT:-1}")
 TAREFAS=()
 [ "$RELEASE_ONLY" = 1 ] || TAREFAS=(assembleDebug)
 # Chave de release FIXA (o Android so atualiza por cima com a mesma

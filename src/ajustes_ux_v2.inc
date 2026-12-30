@@ -1261,8 +1261,13 @@ static void aj2HubIr(int item, int b) {
   for (int j = item + 1; j < AJ_N_TELA && TELA[j].tipo == IT_OPC; j++)
     if (focavel(j)) { focar(j); focoIndice = 0; return; }
 }
-// ROTH (ajustes.c): rotulo de bloco dentro de uma sub-aba, nao uma aba.
-static int ajRotBloco(int i) { return TELA[i].tipo == IT_ROT && TELA[i].sub && !TELA[i].sub[0]; }
+// A submenu with groups (IT_SUB, LegacyTube and LegacyMusic) is one tab: its first visible group
+// carries the submenu name, the other groups are blocks of the list under the same tab.
+static int ajRotBloco(int i) {
+  if (TELA[i].tipo != IT_ROT || paiDoItem[i] < 0) return 0;
+  for (int j = paiDoItem[i] + 1; j < i; j++) if (TELA[j].tipo == IT_ROT && visivel(j)) return 1;
+  return 0;
+}
 static void aj2AbasHub(float x0, float x1, float yc, int alvos) {
   int s = AJS_LEGACY, atual = -1, i;
   float x = x0;
@@ -1276,7 +1281,7 @@ static void aj2AbasHub(float x0, float x1, float yc, int alvos) {
     float w;
     GfxRect r;
     if (item >= 0 && (TELA[i].tipo != IT_ROT || !visivel(i) || ajRotBloco(i))) continue;
-    rot = item < 0 ? "Visão geral" : TELA[i].titulo;
+    rot = item < 0 ? "Visão geral" : TELA[paiDoItem[i] >= 0 ? paiDoItem[i] : i].titulo;
     on = item == atual;
     l = on ? txt_linha(TXT_V2_24, rot, 7, 16, 26, 255) : ajTxt(TXT_V2_24, rot);
     w = (float)l.w + 36.0f;

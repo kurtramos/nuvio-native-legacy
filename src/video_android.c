@@ -47,6 +47,7 @@
 #include "audioinfo.h"
 #include "video_faixa_rotulo.h"
 #include "video_reconexao.h"
+#include "video_android_avoffset.h"
 #include "farolprodutor.h"
 #include "idioma.h"
 #include "linguas.h"
@@ -287,6 +288,8 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeIniciar(JNIE
   else printf("[video] android: ponte do NvPlayer pronta\n");
   fflush(stdout);
 }
+
+static NvAvOffset audioAvOffset = NV_AVOFFSET_INIT;
 
 // --- the sound of the music, for what moves with it (SomMedido.kt, lmnivel.h) ---
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeSom(JNIEnv *env, jclass cls, jobject pcm, jint de, jint bytes, jlong us, jint hz, jint canais, jint tipo) {
@@ -745,6 +748,7 @@ static unsigned sessao;
 // Protected by travaRetomada and scoped to the current open generation.
 static jlong livePosMs, liveBufferFimMs;
 static int liveProgressoValido, liveBufferValido;
+static _Atomic int sessaoAoVivo;   // a sessao atual e ao vivo (nativePos, fio principal) — lida sem a trava em video_pos (SDL)
 static int sampleBytes = -1, samplePeakBytes = -1;
 static unsigned liveSegmentoMs; // protected by travaRetomada; reset on each open
 static Uint32 liveRecuperandoAte; // protected by travaRetomada, with the open generation
@@ -758,7 +762,8 @@ static int bufferPreset, bufferEnviado;
 static int redeKbps, kbpsEnviado = -1;
 static int fonteKbpsSessao; // pinned at source open, retained across reconnects
 static volatile Uint32 acaoMs;
-static int cacheArmado = -1, cacheSessao, cacheEnviado, playerSessao;
+static int cacheArmado = -1, cacheSessao, cacheEnviado;
+static _Atomic int playerSessao;   // written by the SDL thread; the frame release thread reads it (audio delay)
 // Warm resume (#492): id of the title the player armed for the next open, the
 // one of this open (empty for trailers/channels) and the one Kotlin has.
 static char tituloArmado[96], tituloSessao[96], tituloEnviado[96];
@@ -1484,6 +1489,9 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeLegenda(JNIE
   SDL_UnlockMutex(travaLeg);
 }
 
+static int audioAtrasoExperimento(void);
+static int audioAtrasoTunneling(void);
+
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativePos(JNIEnv *env, jclass cls,
     jlong ms, jlong fimMs, jboolean live, jint memoria, jint geracao) {
   (void)env; (void)cls;
@@ -1491,6 +1499,7 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativePos(JNIEnv *
   if (ativo && (unsigned)geracao == sessao) {
     /* Media3 TIME_UNSET is not a playback position. */
     int conhecida = ms > (jlong)(INT64_MIN + 1);
+    sessaoAoVivo = live != JNI_FALSE;
     if (conhecida && !live && ms >= 0 && seekVelhoDescartar(ms / 1000.0)) {
       pthread_mutex_unlock(&travaRetomada);
       return;   // a tick queued before the seek ran: the old place
@@ -1679,7 +1688,7 @@ static unsigned novaRetomada(int estado, int novoAtivo, int *estavaAtivo) {
   liveRequestDesde = 0; liveRequestIniciado = 0;
   posMs = posNativoMs = 0;
   seekVelho.ativo = 0;
-  livePosMs = liveBufferFimMs = 0; liveProgressoValido = liveBufferValido = 0;
+  livePosMs = liveBufferFimMs = 0; liveProgressoValido = liveBufferValido = 0; sessaoAoVivo = 0;
   sampleBytes = samplePeakBytes = -1;
   pthread_mutex_lock(&travaErro);
   reconErroPend = 0; reconErroCod = 0; reconErroVideo = reconErroAudio = 0;
@@ -3650,8 +3659,14 @@ double video_pos(void) {
   if (tbqSegura >= 0) return tbqSegura;   // a burn-in switch still landing
   // Reopening clears native position until READY; never publish zero as the
   // resume point to the source-renewal worker during that interval.
-  return recon.tentativa && (!prontoLoad || reconBuscarMs >= 0 || recon.esgotou)
-         ? recon.alvo : prontoLoad ? posMs / 1000.0 : 0;
+  if (recon.tentativa && (!prontoLoad || reconBuscarMs >= 0 || recon.esgotou)) return recon.alvo;
+  if (!prontoLoad) return 0;
+  // O dreno tardio do experimento nao pode deixar o progresso passar de uma
+  // duracao conhecida; sem ajuste o valor e o de sempre.
+  int atraso = nv_avoffset_obter(&audioAvOffset, audioAtrasoExperimento(), audioAtrasoTunneling());
+  // Ao vivo a posicao corre na janela e durMs pode vir positivo — o clamp e
+  // so de video sob demanda; ao vivo passa duracao zero (sem efeito).
+  return nv_avoffset_progresso(posMs, sessaoAoVivo ? 0 : durMs, atraso) / 1000.0;
 }
 double video_pos_amostra(Uint64 *t) {
   double p;
@@ -4069,6 +4084,54 @@ void video_qualidade_max(int h) {
   if (mQualidadeMax && ativo && prontoLoad) { qualEnviada = qualMaxPedida; kInt(mQualidadeMax, qualEnviada); }
 }
 int  video_qualidade_max_atual(void) { return qualMaxPedida; }
+
+// Experimental player audio offset. Media3 has no player-level bitstream/PCM
+// delay API; the video renderer reads this value and shifts only its frame
+// release comparison. Playback position/progress and audio samples/bitstream
+// are not rewritten. Positive values present video earlier, which sounds like
+// delaying audio; zero is the exact original comparison. The Android build
+// turns it on by default (nuvio.audioDelayExperiment=0 compiles it inert) and
+// it is available only after a normal PCM AudioTrack is confirmed. Unknown
+// output, bitstream, offload and tunneling suspend the value because those
+// paths are outside the validated path; the request comes back with PCM and is
+// forgotten only for a new title (faixas.c).
+#ifndef NV_ANDROID_AUDIO_DELAY_EXPERIMENT
+#define NV_ANDROID_AUDIO_DELAY_EXPERIMENT 0
+#endif
+// playerSessao: a trailer opens in this same player after the title closes and
+// must not inherit the title's delay.
+static int audioAtrasoExperimento(void) { return NV_ANDROID_AUDIO_DELAY_EXPERIMENT && playerSessao; }
+static int audioAtrasoTunneling(void) { return audioAtrasoExperimento() ? ajustes_tunneling() : 0; }
+static int audioAtrasoDisponivel(void) {
+  return nv_avoffset_disponivel(&audioAvOffset, audioAtrasoExperimento(), audioAtrasoTunneling());
+}
+int  video_audio_atraso_suportado(void) { return audioAtrasoDisponivel(); }
+int  video_audio_atraso_obter(void) {
+  return nv_avoffset_obter(&audioAvOffset, audioAtrasoExperimento(), audioAtrasoTunneling());
+}
+void video_audio_atraso_definir(int ms) {
+  int antigo = nv_avoffset_obter(&audioAvOffset, audioAtrasoExperimento(), audioAtrasoTunneling());
+  nv_avoffset_definir(&audioAvOffset, NV_ANDROID_AUDIO_DELAY_EXPERIMENT, ms, VIDEO_AUDIO_ATRASO_MAX_MS);
+  ms = nv_avoffset_obter(&audioAvOffset, audioAtrasoExperimento(), audioAtrasoTunneling());
+  if (antigo != ms) {
+    printf("[video] android atraso audio=%d ms\n", ms);
+    fflush(stdout);
+  }
+}
+JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioAtrasoMs(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls;
+  return nv_avoffset_obter(&audioAvOffset, audioAtrasoExperimento(), audioAtrasoTunneling());
+}
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSaidaReset(JNIEnv *env, jclass cls, jint geracao) {
+  (void)env; (void)cls;
+  nv_avoffset_reset(&audioAvOffset, (int)geracao);
+}
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAudioSaidaModo(JNIEnv *env, jclass cls,
+    jint geracao, jboolean pcmSaida, jboolean offload, jboolean tunneling) {
+  (void)env; (void)cls;
+  nv_avoffset_saida(&audioAvOffset, (int)geracao, pcmSaida != JNI_FALSE, offload != JNI_FALSE, tunneling != JNI_FALSE);
+}
+
 void video_forcar_sdr(void) {}
 void video_encerrar(void) { video_parar(); }
 #endif

@@ -7,6 +7,8 @@
 #include "streams.h"
 #include "marco.h"
 #include "vistoep.h"
+// Weak: a few tests link this file with a stand-in for the map.
+extern __attribute__((weak)) int vistoep_contar_sem_simkl(const char *imdb);
 #include "perfisessao.h"
 #include "contalib.h"
 #include "trakt.h"
@@ -168,6 +170,9 @@ int extras_nota(int fonte) {
   // some ja no primeiro ajuste, sem esperar o titulo ser reaberto.
   if (fonte < 0 || fonte >= EX_NFONTES) return 0;
   if (!ajustes_mdblist_fonte(fonte)) return 0;
+  // As quatro ultimas so aparecem para quem as ligou — tambem na LEITURA, para
+  // a fonte ligada com o titulo ja carregado aparecer sem nova consulta.
+  if (fonte >= EX_METAUSER && !ajustes_nota_titulo(fonte)) return 0;
   return notas[fonte];
 }
 const char *extras_fonte_marca(int fonte) {
@@ -310,6 +315,16 @@ static int epsBase;
 // Revisao do mapa vistoep na leitura do Trakt: se mudou, o que o Trakt disse do
 // "proximo episodio" e da matriz `vistos` ficou velho e o mapa manda.
 static unsigned epsRev;
+// Episodes that only Simkl has are not in Trakt's count nor in its "next". They
+// have to weigh the same whether they reached the map before Trakt's answer or
+// after it: out of the base, and with a revision that is already behind, so
+// extras_proximo_episodio asks the map.
+static int contarBase(const char *id) {
+  return vistoep_contar_sem_simkl ? vistoep_contar_sem_simkl(id) : vistoep_contar(id);
+}
+static unsigned revisaoLida(const char *id) {
+  return vistoep_revisao() - (vistoep_contar(id) > contarBase(id));
+}
 static int  nRel;
 // nota = Trakt pura; notaTmdb = a do TMDB, que chega depois preenchendo a
 // temporada. Antes o TMDB era fundido DENTRO da nota quando o Trakt nao tinha:
@@ -401,6 +416,7 @@ static int heroTrailerSerie;
 static long heroTrailerTmdb;
 // Trailer audio the cached ranking was made for: a change refetches.
 static char heroTrailerAudio[16];
+static char heroTrailerDirecao[96];   // credits.crew do mesmo corpo
 static unsigned long heroTrailerGer, heroTrailerExecutada;
 static int heroTrailerVivo, heroTrailerFio;
 static int heroTrailerTentativas;
@@ -851,6 +867,9 @@ static int fonteDe(const char *fonte) {
   if (!fonte || !fonte[0]) return -1;
   for (k = 0; k < EX_NFONTES; k++)
     if (!strcmp(fonte, FONTE[k])) return k;
+  // Na lista `ratings` o Popcornmeter vem como "popcorn"; "audience" e so o nome
+  // do provedor no POST /rating. Sem isto a nota do publico era descartada.
+  if (!strcmp(fonte, "popcorn")) return EX_AUDIENCE;
   return -1;
 }
 
@@ -905,7 +924,7 @@ static int aplicarMdblist(const char *id, const char *corpo, long tmdbId,
       f = fonteDe(fonte);
       if (f < 0) continue;
       if (pedidas) (*pedidas)++;
-      if (f >= EX_METAUSER && !ajustes_nota_titulo(f)) continue;
+      // Ja veio na resposta: fica guardada, e extras_nota decide se mostra.
       v = js_num(p, fim, "score", -1.0);
       if (v < 0.0) v = js_num(p, fim, "value", -1.0);
       if (v < 0.0) v = js_num(p, fim, "rating", -1.0);
@@ -1101,8 +1120,8 @@ static void *buscar(void *arg) {
         memcpy(vistos, novo, sizeof vistos);
         proximoT = pt; proximoE = pe; progressoPronto = 1;
         epsExibidos = exib; epsVistos = vist;
-        epsBase = vistoep_contar(id);
-        epsRev = vistoep_revisao();
+        epsBase = contarBase(id);
+        epsRev = revisaoLida(id);
       }
       pthread_mutex_unlock(&trava);
     } else {
@@ -1165,7 +1184,7 @@ static void *buscar(void *arg) {
             epsVistos = vistoep_contar(id);
             epsBase = epsVistos;
           }
-          epsRev = vistoep_revisao();
+          epsRev = revisaoLida(id);
           progressoPronto = 1;
         }
         pthread_mutex_unlock(&trava);
@@ -2676,6 +2695,17 @@ void extras_teste_url_hero(char *dst, unsigned cap, int serie, long id, const ch
 }
 #endif
 
+// Quem dirigiu, dos creditos que a ficha do TMDB ja traz (urlFicha).
+static void direcaoDaFicha(const char *corpo, char *dst, size_t cap) {
+  const char *b = ajustes_tmdb_ficha() ? strstr(corpo, "\"credits\"") : NULL;
+  dst[0] = 0;
+  b = b ? strchr(b, '{') : NULL;
+  for (const char *c = b ? js_array(b, js_fim(b), "crew") : NULL; c; c = js_prox(js_fim(c))) {
+    char job[40] = "";
+    js_texto(c, js_fim(c), "job", job, sizeof job);
+    if (!strcmp(job, "Director")) { js_texto(c, js_fim(c), "name", dst, cap); return; }
+  }
+}
 static void *lacoHeroTrailer(void *ignorado) {
   (void)ignorado;
   for (;;) {
@@ -2685,6 +2715,7 @@ static void *lacoHeroTrailer(void *ignorado) {
     unsigned long ger;
     HeroTrailer encontrados[EX_TRAILER_MAX];
     int n = 0;
+    char direcao[sizeof heroTrailerDirecao] = "";
     pthread_mutex_lock(&heroTrailerTrava);
     while (heroTrailerExecutada == heroTrailerGer)
       pthread_cond_wait(&heroTrailerCv, &heroTrailerTrava);
@@ -2723,6 +2754,7 @@ static void *lacoHeroTrailer(void *ignorado) {
               if (comOriginal) { free(corpo); corpo = comOriginal; }
             }
             n = parsearHeroVideos(corpo, serie, desc_tmdb_idioma(), encontrados);
+            direcaoDaFicha(corpo, direcao, sizeof direcao);
             free(corpo);
           } }
       }
@@ -2736,6 +2768,7 @@ static void *lacoHeroTrailer(void *ignorado) {
       int i;
       nHeroTrailer = n;
       for (i = 0; i < n; i++) heroTrailer[i] = encontrados[i];
+      snprintf(heroTrailerDirecao, sizeof heroTrailerDirecao, "%s", direcao);
       heroTrailerVivo = 0;
     }
     pthread_mutex_unlock(&heroTrailerTrava);
@@ -2800,6 +2833,21 @@ int extras_hero_trailer_obter(const char *imdb, char *dst, unsigned cap) {
   return ok;
 }
 
+int extras_hero_trailer_ficha(const char *imdb, char *direcao, unsigned cap) {
+  char id[24];
+  int n = -1;
+  if (direcao && cap) direcao[0] = 0;
+  normalizarHeroId(imdb, id, sizeof id);
+  if (!id[0]) return -1;
+  pthread_mutex_lock(&heroTrailerTrava);
+  if (!strcmp(heroTrailerPedido, id) && !heroTrailerVivo && heroTrailerExecutada == heroTrailerGer) {
+    n = nHeroTrailer;
+    if (direcao && cap) snprintf(direcao, cap, "%s", heroTrailerDirecao);
+  }
+  pthread_mutex_unlock(&heroTrailerTrava);
+  return n;
+}
+
 int extras_hero_trailer_idioma_preferido(const char *imdb) {
   char id[24];
   int preferido;
@@ -2819,11 +2867,78 @@ int extras_hero_trailer_idioma_preferido(const char *imdb) {
 // ou o browser do desktop (open). Na Samsung .tpk, o app do YouTube por
 // AppControl (ponte do host; o .wgt continua sem abrir nada fora, #136).
 #ifdef NV_TPK
-// O host .NET (tizen-tpk/Apps.cs) registra o lancador de verdade por esta
-// exportacao; sem ele (host antigo, mesa) fica o log de antes.
-static void (*tpkYoutube)(const char *url);
+// v1 keeps the original one-argument host ABI; v2 adds request results.
+static void (*tpkYoutubeLegado)(const char *url);
+static void (*tpkYoutube)(const char *url, int requestId);
+static pthread_mutex_t tpkYoutubeTrava = PTHREAD_MUTEX_INITIALIZER;
+static int tpkYoutubeRequest;
+static int tpkYoutubeResultadoPronto;
+static int tpkYoutubeAceito;
 __attribute__((visibility("default")))
-void nv_tpk_youtube_registrar(void (*f)(const char *url)) { tpkYoutube = f; }
+void nv_tpk_youtube_registrar(void (*f)(const char *url)) {
+  tpkYoutubeLegado = f;
+}
+__attribute__((visibility("default")))
+void nv_tpk_youtube_registrar_v2(void (*f)(const char *url, int requestId)) {
+  tpkYoutube = f;
+  if (!f) {
+    pthread_mutex_lock(&tpkYoutubeTrava);
+    tpkYoutubeRequest = 0;
+    tpkYoutubeResultadoPronto = 0;
+    pthread_mutex_unlock(&tpkYoutubeTrava);
+  }
+}
+__attribute__((visibility("default")))
+void nv_tpk_youtube_result(int requestId, int accepted) {
+  if (requestId <= 0) return;
+  pthread_mutex_lock(&tpkYoutubeTrava);
+  if (requestId == tpkYoutubeRequest && !tpkYoutubeResultadoPronto) {
+    tpkYoutubeAceito = accepted != 0;
+    tpkYoutubeResultadoPronto = 1;
+  }
+  pthread_mutex_unlock(&tpkYoutubeTrava);
+}
+int extras_tpk_youtube_disponivel(void) { return tpkYoutube != NULL || tpkYoutubeLegado != NULL; }
+int extras_tpk_youtube_resultado_disponivel(void) { return tpkYoutube != NULL; }
+int extras_tpk_youtube_resultado(int requestId, int *accepted) {
+  int pronto = 0;
+  if (requestId <= 0 || !accepted) return 0;
+  pthread_mutex_lock(&tpkYoutubeTrava);
+  if (requestId == tpkYoutubeRequest && tpkYoutubeResultadoPronto) {
+    *accepted = tpkYoutubeAceito;
+    tpkYoutubeRequest = 0;
+    tpkYoutubeResultadoPronto = 0;
+    pronto = 1;
+  }
+  pthread_mutex_unlock(&tpkYoutubeTrava);
+  return pronto;
+}
+static int tpk_youtube_abrir_url(const char *url, int requestId) {
+  if (!url || !*url) return 0;
+  if (requestId > 0) {
+    if (!tpkYoutube) return 0;
+    pthread_mutex_lock(&tpkYoutubeTrava);
+    tpkYoutubeRequest = requestId;
+    tpkYoutubeResultadoPronto = 0;
+    tpkYoutubeAceito = 0;
+    pthread_mutex_unlock(&tpkYoutubeTrava);
+    tpkYoutube(url, requestId);
+  } else if (tpkYoutube) {
+    tpkYoutube(url, 0);
+  } else if (tpkYoutubeLegado) {
+    tpkYoutubeLegado(url);
+  } else {
+    return 0;
+  }
+  return 1;
+}
+int extras_tpk_youtube_abrir_trailer(int i, int requestId) {
+  const char *yt = extras_trailer_yt(i);
+  char url[128];
+  if (!yt[0] || requestId <= 0) return 0;
+  snprintf(url, sizeof url, "https://www.youtube.com/watch?v=%s", yt);
+  return tpk_youtube_abrir_url(url, requestId);
+}
 #endif
 int extras_youtube_abrir_url(const char *url) {
   if (!url || !*url) return 0;
@@ -2833,9 +2948,9 @@ int extras_youtube_abrir_url(const char *url) {
   return 0;
 #elif defined(NV_TPK)
   // SAMSUNG .tpk: o plano de video nao toca a pagina do YouTube. O host .NET
-  // entrega o watch ao app do YouTube da TV por AppControl VIEW; sem a ponte
-  // (host antigo) fica o registro e o chamador pode cair no erro de sempre.
-  if (tpkYoutube) { tpkYoutube(url); return 1; }
+  // entrega o watch ao app do YouTube da TV por AppControl VIEW; sem callback
+  // registrado, o chamador pode cair no erro de sempre.
+  if (tpk_youtube_abrir_url(url, 0)) return 1;
   printf("[extras] youtube externo sem lancador neste host (%s)\n", url);
   fflush(stdout);
   return 0;
@@ -3204,7 +3319,10 @@ void extras_shot_filme(const char *id, const ExShotFilme *f) {
 //      (ajustes_nota_titulo), um POST por fonte, como extras.c faz.
 // Cada passo publica ao terminar; quem desenha mostra o que ja chegou.
 #define EXR_CACHE 16
-typedef struct { char id[24]; int serie; ExResumo r; } ExrVaga;
+// `mdb`: tudo o que a resposta do MDBList trouxe, ligado ou nao. O ajuste vale na
+// leitura (extras_resumo_obter): filtrar aqui deixava a fonte recem-ligada sem
+// nota ate a vaga ser reciclada, porque um resumo `pronto` nao e pedido de novo.
+typedef struct { char id[24]; int serie; ExResumo r; int mdb[EX_NFONTES]; } ExrVaga;
 static ExrVaga exrCache[EXR_CACHE];
 static int exrProx;
 static char exrPedido[24];
@@ -3317,7 +3435,7 @@ static void *lacoResumo(void *ignorado) {
             fim = js_fim(p);
             if (!js_texto(p, fim, "source", fonte, sizeof fonte)) continue;
             f = fonteDe(fonte);
-            if (f < 0 || !ajustes_nota_titulo(f) || !ajustes_mdblist_fonte(f)) continue;
+            if (f < 0) continue;
             pthread_mutex_lock(&exrTrava);
             { ExrVaga *g = exrVaga(id, 0);
               if (exrGer != exrFeita || !nv_perfil_sessao_atual(sessao)) { cortado = 1; pthread_mutex_unlock(&exrTrava); break; }
@@ -3330,9 +3448,9 @@ static void *lacoResumo(void *ignorado) {
             if (v < 0.0) continue;
             cru = nf_cru(f, v);
             pthread_mutex_lock(&exrTrava);
-            if (nv_perfil_sessao_atual(sessao)) { ExrVaga *g = exrVaga(id, 1); g->r.cru[f] = cru; }
+            if (nv_perfil_sessao_atual(sessao)) { ExrVaga *g = exrVaga(id, 1); g->mdb[f] = cru; }
             pthread_mutex_unlock(&exrTrava);
-            if (f == EX_IMDB && nv_perfil_sessao_travar(sessao)) {
+            if (f == EX_IMDB && ajustes_nota_titulo(f) && nv_perfil_sessao_travar(sessao)) {
               imdbnota_publicar(id, cru);
               nv_perfil_sessao_destravar();
             }
@@ -3395,7 +3513,12 @@ int extras_resumo_obter(const char *imdb, ExResumo *saida) {
   if (!id[0] || !saida) return 0;
   pthread_mutex_lock(&exrTrava);
   { ExrVaga *v = exrVaga(id, 0);
-    if (v) { *saida = v->r; ok = 1; } }
+    if (v) {
+      *saida = v->r; ok = 1;
+      // O Trakt da propria API (passo 1) vale mais que o do MDBList.
+      for (k = 0; k < EX_NFONTES; k++)
+        if (v->mdb[k] && ajustes_nota_titulo(k) && !(k == EX_TRAKT && saida->cru[k])) saida->cru[k] = v->mdb[k];
+    } }
   pthread_mutex_unlock(&exrTrava);
   // O que a pessoa escondeu em Ajustes > MDBList some na LEITURA, como em
   // extras_nota.

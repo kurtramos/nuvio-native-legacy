@@ -11,6 +11,7 @@ int player_modo_canal_usado(void);
 #include "video.h"
 #include "catalogo.h"
 #include "farolerro.h"
+#include "player_recuperacao.h"
 #ifdef NV_ANDROID
 #include "streams.h"
 #endif
@@ -28,6 +29,8 @@ unsigned player_aberturas_diretas(void);
 // A3: o logo e o Play do detalhe neste quadro; a abertura que comeca logo
 // depois parte deles (o logo vai ao centro, o Play vira o anel).
 void player_morph_de(GfxRect logo, GfxRect play);
+// Logo depois dela: a linha de progresso da pagina (0..1), que vira o anel no lugar do Play.
+void player_morph_linha(GfxRect trilho, float pct, const float cor[3]);
 void player_definir_episodio(int temporada, int episodio);
 int player_reassistindo(void);
 void player_rewatch(int sim); // 0: retomada normal mesmo com reprise ativa
@@ -117,6 +120,8 @@ void player_precarregar_adotar(unsigned token);
 #endif
 void player_episodio_atual(int *temporada, int *episodio);
 unsigned player_reproducao_seq(void);
+// Muda também ao substituir a fonte do mesmo título. Identifica prévias obsoletas.
+unsigned player_fonte_geracao(void);
 void player_aprender_creditos(void);
 int player_indice(void);
 const char *player_linha_episodio(void);
@@ -127,6 +132,7 @@ int player_engasgos(int *minutos);
 // FAROL (#21): acao do botao primario do cartao de erro delegada ao app
 // (debrid, enviar registro, tentar de novo). Devolve FAROL_A_* ou 0 e zera.
 int player_pediu_farol_acao(void);
+int player_pediu_pessoa(long *tmdb, const char **nome, const char **foto);   // abrir o perfil de alguem do elenco; zera ao ler
 int player_pediu_marcar_cena(void);   // tecla de marcar cena (cenas.h); zera ao ler
 // Troca pelo caminho VOD existente: 1 = OK no aviso, 2 = salto automatico.
 int player_pediu_proxima_fonte(void);
@@ -135,6 +141,7 @@ int player_pediu_proxima_fonte(void);
 // Fontes e addons > Escolha da fonte; o app.c consome com este.
 void player_definir_motivo_inicio(const char *texto);
 int  player_pediu_ajustes_fonte(void);
+void player_pedir_ajustes_fonte(void);   // a folha de Fontes so com P2P: o botao Abrir Ajustes
 // Ha quantos ms o player abriu (o Play); 0 fechado. Para o log do inicio (#202).
 Uint32 player_aberto_ha_ms(void);
 int player_pediu_proximo(int *temporada, int *episodio);
@@ -215,9 +222,13 @@ void player_erro_fonte_motivo(const char *titulo, const char *dica);
 // Aviso curto no alto da tela do player (a mesma pilula do modo de aspecto),
 // por `ms`. Some sozinho; a sessao nova do player apaga o que estiver de pe.
 void player_toast(const char *texto, unsigned ms);
-// O mesmo aviso com o icone (art/icones) e, `ambar` = 1, a cor de aviso: a
-// pilula da ilha abre com ele (plrilha.h). player_toast e o informativo.
-void player_toast_ex(const char *texto, unsigned ms, const char *icone, int ambar);
+// A COR DO AVISO, a mesma regra da ilha do app (docs/ui-direto/ILHA-FOLHA-640.md):
+// branco informa, ambar deu certo com limite, acento e novidade ou convite,
+// vermelho falhou, verde foi feito. 0, 1 e 2 sao os valores de antes.
+enum { PLR_TOM_INFO = 0, PLR_TOM_LIMITE, PLR_TOM_NOVO, PLR_TOM_FALHA, PLR_TOM_FEITO };
+// O mesmo aviso com o icone do assunto (art/icones) e a cor (PLR_TOM_*): a
+// pilula da ilha abre com eles (plrilha.h). player_toast e o informativo.
+void player_toast_ex(const char *texto, unsigned ms, const char *icone, int tom);
 void player_toast_apagar_se(const char *texto);
 void player_limpar_erro_fonte(void);   // fonte "morta" que voltou a entregar
 // FAROL (6B): o erro nativo ja normalizado do ultimo player_erro_fonte
@@ -286,6 +297,10 @@ float player_posicao_seg(void);
 // partes gravam este, nao o segundo do arquivo que toca.
 double player_posicao_filme_seg(void);
 int   player_pausado(void);
+// Rever um trecho do canal, `atrasS` segundos atras, no que a TV guardou; 0 = ao vivo.
+// Devolve 0 quando nao ha gravacao que chegue la.
+int   player_canal_rever(int atrasS);
+int   player_canal_janela_s(void);   // quantos segundos a TV guardou para tras; 0 = nada
 int   player_pausa_pessoa(void);   // so a pausa pedida pela pessoa (#302)
 // Fator de cor do OSD do player (Ajustes > Brilho da interface no player + degrau
 // automatico com a barra parada). 1 = sem efeito. Ver esmaecer.h.
@@ -306,6 +321,12 @@ void player_definir_fonte(const char *url);
 // quando a sessao foi iniciada com "Assistir do comeco". Chamar antes de parar.
 // Zero e um ponto valido (a pessoa voltou ao inicio), nao retomada ausente.
 void player_definir_retomada_fonte(double segundos);
+// Alvo da troca antes de o player aplicar a retomada. -1 se nao ha alvo pendente.
+double player_retomada_fonte_pendente(void);
+// Antes de uma recuperacao automatica. Se o VOD da TV ja tocou, a espera
+// segue na ilha. O Sense pode levar o mesmo relogio pela reabertura do titulo.
+PlrRecuperacao player_recuperacao_automatica(void);
+void player_recuperacao_restaurar(PlrRecuperacao espera);
 // Recarga manual do VOD (o botao da ilha/transporte): repassa ao backend e,
 // se a carga foi aceita, rearma o ciclo FE_ABRIR/FE_PRONTO da fonte corrente.
 // Devolve 0 quando o backend recusa — o chamador avisa "Indisponível agora".
@@ -345,6 +366,13 @@ const char *player_id_canal(void);
 void player_marcar_link_jogo(void);   // o que abriu agora e link da Legacy Arena
 int  player_resolucao_da_tv(void);    // canal ou link da Arena: segue a Resolucao principal
 int  player_link_jogo(void);          // a sessao e de um link da Legacy Arena
+// Para a lista sobre o video (canallista.h): segundos atras do ao vivo; se o
+// canal nao abriu (1) ou o provedor pediu pausa, HTTP 429/458 (2); e se a tela
+// esta so com o video.
+int  player_canal_atraso_s(void);
+int  player_canal_recusa(void);
+int  player_canal_limpo(void);
+void player_canal_abriu(void);   // canal novo: a faixa do nome (canallista.h) no lugar dos controles
 // Original resource type, including live-event add-ons using sport/sports.
 const char *player_tipo_canal(void);
 // Marca a sessao como CANAL com o item inteiro de quem abriu — usada pelo
@@ -578,6 +606,7 @@ const VideoLegendaEstilo *player_leg_estilo_padrao(void);
 #define PLR_LEG_FUNDO 16
 #define PLR_LEG_POSICAO 32
 #define PLR_LEG_NEGRITO 64
+int  player_osd_novo(void);   // 1 = o OSD novo da TV esta no ar (Fluxo 11)
 void player_leg_estilo_tocou(int campos);  // PLR_LEG_NADA zera
 int  player_leg_estilo_tocado(int campo);
 // Diretorio de DADOS (nao de arte) onde art/player.txt e gravado. Chamada por
@@ -599,6 +628,7 @@ void player_shot_esconder(void);
 void player_shot_retomar(Uint32 agora, double pos, double dur, int foco);
 const char *player_shot_toast_texto(Uint32 agora);
 void player_shot_carregando(int sim);
+void player_shot_recuperacao(int ativo, Uint32 agora, Uint32 esperaMs);
 void player_shot_buscando(int sim);
 void player_shot_video(int sim);
 void player_shot_engasgos(Uint32 agora, int n);   // n engasgos nos ultimos 2 min

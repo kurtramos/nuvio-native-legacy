@@ -28,7 +28,7 @@ typedef void (*PlrIlhaCorpo)(GfxRect corpo, float a, void *u);
 
 typedef struct {
   const char *icone;        // art/icones (pl_*, aj_*); NULL = nenhum
-  int corIcone;             // 0 = branco, 1 = ambar (aviso), 2 = acento
+  int corIcone;             // PLR_TOM_* (player.h): 0 branco, 1 ambar, 2 acento, 3 vermelho, 4 verde
   const char *texto;        // frase antes da hora (ja traduzida); NULL = so a hora
   int semFim;               // 1 = sem "termina as"
   int pontos, ponto;        // > 0: N pontos (o ciclo da proporcao), `ponto` aceso
@@ -52,7 +52,17 @@ typedef struct {
   void (*ponteiroOk)(int a, int b);
   float insetEsq;           // recuo esquerdo do cabecalho do corpo (o titulo); 0 = 28
   int semSombra;            // 1 = material sem a sombra caida (Fontes)
+  int soHoraSala;           // na entrada do episodio, nao repetir os membros da contagem
+  // CONTEUDO PROPRIO NA PILULA (sem corpo): `linha` desenha em (x, y, linhaW, 64), antes da
+  // hora. A largura pode mudar a cada quadro: a pilula acompanha com a mola.
+  PlrIlhaCorpo linha;
+  float linhaW;
+  // CABECALHO IGUAL AO DA PILULA: a hora e o avatar ficam onde ja estavam, o
+  // texto vira o titulo a esquerda, sem fio. E a mola da folha do Assistir juntos.
+  int cabecalhoPilula;
+  PlrIlhaCorpo cab;         // desenha o cabecalho no lugar de `texto` (o campo de escrever)
   int tituloLeve;           // 1 = titulo delicado (PLR_TIT_*): Medium um degrau abaixo, cinza polido
+  int cabFontes;            // F11: title at left, clock and profile at right
   float topoPersonalizado;  // topo da folha em px, 0 usa o padrao
   int semDivisor;           // corpo com separadores proprios
   int tituloP5c;            // pergunta de saida com avaliacao

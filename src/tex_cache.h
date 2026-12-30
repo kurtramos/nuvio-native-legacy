@@ -42,6 +42,9 @@ GLuint tex_obter(const char *caminho);
 // home, backdrop do detalhe, arte do player). Com o teto comum de 960 essas
 // tres eram decodificadas com metade da resolucao e ampliadas na tela.
 GLuint tex_obter_hero(const char *caminho);
+// Copia o horizonte medido no decode (horizonte.h, HORIZ_N bytes). 0 = a arte
+// nao tem ceu com horizonte claro, ou ainda nao chegou.
+int tex_horizonte(const char *caminho, unsigned char *out);
 // Stage backgrounds: fixed 1280px ceiling, independent of quality/buffer scale.
 GLuint tex_obter_palco(const char *caminho);
 // Idem, sem furar a fila (vizinho do carrossel; ver tex_cache.c).
@@ -162,6 +165,9 @@ int  tex_marca_escura(const char *caminho);
 // forma do alfa (GFX_MARCA) sem virar um bloco chapado.
 #define NV_LOGO_TOM_UNICO_DESVIO 28
 int  tex_logo_tom_unico(const char *caminho);
+#include "logomedida.h"
+// Onde a marca esta dentro do arquivo (medida no decode); 0 enquanto nao carregou.
+int  tex_logo_medida(const char *caminho, LogoMedida *out);
 
 // Identificador estável derivado do caminho, usado apenas no trace de uma
 // sessão. Não imprime nem armazena a URL original.

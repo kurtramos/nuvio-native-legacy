@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "liveturbo.h"
 
 // Weak fallback so isolated mpv smoke tests link without juntos.c.
 __attribute__((weak)) int juntos_precarregando(void) { return 0; }
@@ -24,6 +25,8 @@ static int texW, texH, ready, active, failed, ended, played, paused, awaitingSta
 static int width, height, nAudio, nSub, audio = -1, sub = -1, speed = 100, volume = 100, audioDelayMs;
 static int dx, dy, dw = 1920, dh = 1080, sx, sy, sw, sh;
 static double position, duration, bufferEnd, pendingSeek = -1;
+static double relogio, reservaAnt;   // relogio: somado ao time-pos depois que o canal zera o dele
+static Uint64 zerouEm, reservaEm, buscouEm;
 static Uint64 sampleAt, bufferingAt;
 static char currentUrl[NV_MEDIA_URL_MAX], headers[8192], errorText[256];
 static VideoFaixa audios[NV_FAIXA_MAX], subs[NV_FAIXA_MAX];
@@ -58,6 +61,15 @@ static void saveAttributes(void) {
     getAttribute(i,GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,&a->buffer);
     getAttributePointer(i,GL_VERTEX_ATTRIB_ARRAY_POINTER,&a->pointer);
   }
+}
+// O mpv espera o OpenGL no estado inicial. Os ponteiros de vertice do app ligados
+// (e o alinhamento de pixel dele) faziam a imagem sair preta ou riscada.
+static void mpvEstadoLimpo(void) {
+  bindBuffer(GL_ARRAY_BUFFER, 0); bindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+  for (int i=0; i<16; ++i) disableAttribute(i);
+  useProgram(0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  glPixelStorei(GL_UNPACK_SKIP_ROWS, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
 }
 static void restoreAttributes(void) {
   for (int i=0; i<16; ++i) {
@@ -183,13 +195,22 @@ int video_iniciar(void) {
   if (!player) return check(MPV_ERROR_NOMEM);
   mpv_set_option_string(player, "config", "no");
   mpv_set_option_string(player, "vo", "libmpv");
-  mpv_set_option_string(player, "hwdec", "auto-safe");
+#ifdef NV_LINUX_DESKTOP
+  mpv_set_option_string(player, "hwdec", "no");   // janela local no WSL: o interop da GPU as vezes entrega quadro preto
+#else
+  mpv_set_option_string(player, "hwdec", getenv("NUVIO_HWDEC") ? getenv("NUVIO_HWDEC") : "auto-safe");
+#endif
+  if (getenv("NUVIO_SEM_SOM")) mpv_set_option_string(player, "ao", "null");   // o PulseAudio do WSL pode segurar a abertura por 15 s
+  if (getenv("NUVIO_MPV_LOG")) mpv_set_option_string(player, "log-file", getenv("NUVIO_MPV_LOG"));
+  mpv_set_option_string(player, "gpu-dumb-mode", getenv("NUVIO_DUMB") ? getenv("NUVIO_DUMB") : "yes");
   mpv_set_option_string(player, "idle", "yes");
   mpv_set_option_string(player, "terminal", "no");
   mpv_set_option_string(player, "input-default-bindings", "no");
   mpv_set_option_string(player, "sub-auto", "no");
   mpv_set_option_string(player, "keepaspect", "no");
   mpv_set_option_string(player, "cache", "yes");
+  mpv_set_option_string(player, "cache-pause-initial", "yes");   // nao comeca para travar logo em seguida
+  mpv_set_option_string(player, "cache-pause-wait", "3");
   mpv_set_option_string(player, "demuxer-max-bytes", "64MiB");
   // Test-only audio sink; production always uses mpv's native device selection.
 #ifdef NV_MPV_TEST
@@ -224,7 +245,7 @@ void video_parar(void) {
   memset(cached,0,sizeof cached);
   ready = active = failed = ended = played = paused = awaitingStart = 0;
   width = height = nAudio = nSub = 0; audio = sub = -1;
-  position = duration = bufferEnd = 0; sampleAt = bufferingAt = 0;
+  position = duration = bufferEnd = relogio = 0; zerouEm = 0; sampleAt = bufferingAt = 0;
   pendingSeek = -1; currentUrl[0] = errorText[0] = 0;
 }
 int video_tocar(const char *url) {
@@ -282,15 +303,27 @@ void video_bombear(void) {
     }
   }
   if (!active) return;
-  double p = number("time-pos", -1);
-  if (p >= 0 && (p != position || !sampleAt)) { position = p; sampleAt = nv_ticks64(); }
+  liveturbo_vivo();
+  // Canal que zera o relogio no meio (intervalo, virada da contagem): o mpv prende o
+  // time-pos em 0 com a imagem andando, e o vigia reabria um canal bom. Ali a posicao
+  // anda pelo tempo real enquanto a reserva muda; quando o time-pos volta, segue dali.
+  double p = number("time-pos", NAN), reserva = number("demuxer-cache-duration", 0);
+  Uint64 t = nv_ticks64();
+  if (isfinite(p) && p <= 0 && position > 1 && t - buscouEm > 3000) {
+    if (reserva != reservaAnt) { reservaAnt = reserva; reservaEm = t; }
+    if (zerouEm && t - reservaEm < 1500 && !flag("pause") && !flag("paused-for-cache")) { position += (t - zerouEm) / 1000.0; sampleAt = t; }
+    zerouEm = t; relogio = position;
+  } else if (isfinite(p)) {
+    zerouEm = 0; p += relogio;
+    if (p != position || !sampleAt) { position = p; sampleAt = t; }
+  }
   duration = number("duration", 0);
   bufferEnd = position + number("demuxer-cache-duration", 0);
   width = (int)number("video-params/w", 0); height = (int)number("video-params/h", 0);
   paused = flag("pause");
   if (flag("paused-for-cache")) { if (!bufferingAt) bufferingAt = nv_ticks64(); }
   else bufferingAt = 0;
-  if (ready && !paused && !bufferingAt && p >= 0) played = 1;
+  if (ready && !paused && !bufferingAt && isfinite(p)) played = 1;
   static int lastRate;
   int rate=video_taxa_efetiva();
   if (rate!=lastRate) { setNumber("speed",rate/100.0); lastRate=rate; }
@@ -298,8 +331,18 @@ void video_bombear(void) {
 
 // Composite behind the completed, premultiplied UI using destination alpha.
 // Requires desktop GL 2.1 compatibility and an RGBA drawable, on the SDL thread.
+// O ULTIMO QUADRO FICA na troca de canal (O-19): a textura dele continua viva e e
+// recomposta enquanto o canal novo abre. So vale se foi desenhada ha pouco: a
+// imagem de um filme fechado ha uma hora nao volta.
+static int congelar;
+static Uint32 quadroEm;
+static struct { int x, y, w, h; float u0, v0, u1, v1; } quadroCaixa;
+int video_quadro_guardado(void) { return renderer && texture && quadroEm && SDL_GetTicks() - quadroEm < 1500u; }
+void video_quadro_congelar(void) { congelar = 1; }
 int video_desktop_render(int drawableW, int drawableH) {
-  if (!renderer || !active || !ready || dw <= 0 || dh <= 0 || drawableW <= 0 || drawableH <= 0) return 0;
+  int parado = congelar && !(active && ready) && video_quadro_guardado();
+  congelar = 0;
+  if (drawableW <= 0 || drawableH <= 0 || (!parado && (!renderer || !active || !ready || dw <= 0 || dh <= 0))) return 0;
   GLint oldFbo, oldProgram, oldActive;
   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &oldFbo);
   glGetIntegerv(GL_CURRENT_PROGRAM, &oldProgram);
@@ -318,14 +361,16 @@ int video_desktop_render(int drawableW, int drawableH) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  if (w != texW || h != texH) {
+  if (!parado && (w != texW || h != texH)) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     texW = w; texH = h;
   }
+  int ok = parado;
+  if (!parado) {
   if (!framebuffer) genFramebuffer(1, &framebuffer);
   bindFramebuffer(GL_FRAMEBUFFER, framebuffer);
   attachTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-  int ok = checkFramebuffer(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  ok = checkFramebuffer(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
   if (ok) {
     mpv_opengl_fbo fbo = {(int)framebuffer, w, h, GL_RGBA8};
     int flip = 1, block = 0;
@@ -334,8 +379,10 @@ int video_desktop_render(int drawableW, int drawableH) {
       {MPV_RENDER_PARAM_INVALID, NULL}};
     glDisable(GL_SCISSOR_TEST);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    mpvEstadoLimpo();
     mpv_render_context_update(renderer);
     ok = check(mpv_render_context_render(renderer, params));
+  }
   }
   bindFramebuffer(GL_FRAMEBUFFER, (GLuint)oldFbo);
   useProgram(0); activeTexture(GL_TEXTURE0);
@@ -353,12 +400,18 @@ int video_desktop_render(int drawableW, int drawableH) {
   float y0 = sh > 0 && height > 0 ? (float)sy / height : 0;
   float x1 = sw > 0 && width > 0 ? (float)(sx + sw) / width : 1;
   float y1 = sh > 0 && height > 0 ? (float)(sy + sh) / height : 1;
+  int qx = dx, qy = dy, qw = dw, qh = dh;
+  if (parado) { qx = quadroCaixa.x; qy = quadroCaixa.y; qw = quadroCaixa.w; qh = quadroCaixa.h;
+    x0 = quadroCaixa.u0; y0 = quadroCaixa.v0; x1 = quadroCaixa.u1; y1 = quadroCaixa.v1; }
+  else if (ok) { quadroCaixa.x = dx; quadroCaixa.y = dy; quadroCaixa.w = dw; quadroCaixa.h = dh;
+    quadroCaixa.u0 = x0; quadroCaixa.v0 = y0; quadroCaixa.u1 = x1; quadroCaixa.v1 = y1; }
   if (ok) {
+    quadroEm = SDL_GetTicks() | 1u;
     glBegin(GL_QUADS);
-    glTexCoord2f(x0, 1-y0); glVertex2i(dx, dy);
-    glTexCoord2f(x1, 1-y0); glVertex2i(dx+dw, dy);
-    glTexCoord2f(x1, 1-y1); glVertex2i(dx+dw, dy+dh);
-    glTexCoord2f(x0, 1-y1); glVertex2i(dx, dy+dh);
+    glTexCoord2f(x0, 1-y0); glVertex2i(qx, qy);
+    glTexCoord2f(x1, 1-y0); glVertex2i(qx+qw, qy);
+    glTexCoord2f(x1, 1-y1); glVertex2i(qx+qw, qy+qh);
+    glTexCoord2f(x0, 1-y1); glVertex2i(qx, qy+qh);
     glEnd();
   }
   glMatrixMode(GL_TEXTURE); glPopMatrix();
@@ -367,6 +420,16 @@ int video_desktop_render(int drawableW, int drawableH) {
   glPopClientAttrib(); glPopAttrib(); restoreAttributes();
   useProgram((GLuint)oldProgram); activeTexture((GLenum)oldActive);
   return ok;
+}
+// A janela sai opaca. O alfa que sobra da interface (e do recorte do video) e lido
+// pelo compositor do Windows, que mistura o fundo e deixa pontos e riscos na imagem.
+void video_desktop_opaca(void) {
+  GLfloat cor[4]; GLboolean m[4], tes = glIsEnabled(GL_SCISSOR_TEST);
+  glGetFloatv(GL_COLOR_CLEAR_VALUE, cor); glGetBooleanv(GL_COLOR_WRITEMASK, m);
+  if (tes) glDisable(GL_SCISSOR_TEST);
+  glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+  glColorMask(m[0], m[1], m[2], m[3]); glClearColor(cor[0], cor[1], cor[2], cor[3]);
+  if (tes) glEnable(GL_SCISSOR_TEST);
 }
 void video_desktop_swap(void) { if (renderer) mpv_render_context_report_swap(renderer); }
 void video_encerrar(void) {
@@ -381,6 +444,17 @@ void video_encerrar(void) {
   for (int i=0; i<7; ++i) mpv_free_node_contents(&cached[i]);
   memset(cached,0,sizeof cached);
 }
+// O mpv desenha a legenda no proprio quadro: ela sai enquanto o painel de pausa cobre a tela.
+// Com os controles na tela a legenda sobe, somada a posicao que a pessoa escolheu.
+static int legSobe;
+static void legPosicao(void) { setNumber("sub-pos", 100 - (haveSubtitleStyle ? subtitleStyle.posicao * 3 : 0) - (legSobe ? 32 : 0)); }
+void video_desktop_legenda_sobe(int sobe) {
+  if (legSobe != sobe) { legSobe = sobe; legPosicao(); }
+}
+void video_desktop_legenda(int visivel) {
+  static int era = -1;
+  if (era != visivel) { era = visivel; set("sub-visibility", visivel ? "yes" : "no"); }
+}
 void video_pausar(int p) { set("pause", p ? "yes" : "no"); }
 void video_so_som(int liga) { (void)liga; }
 void video_volume(int pct) { volume = pct < 0 ? 0 : pct > 100 ? 100 : pct; setNumber("volume", volume); }
@@ -388,6 +462,8 @@ void video_buscar(double seconds) {
   if (!isfinite(seconds)) return;
   if (seconds < 0) seconds = 0;
   if (!ready) { pendingSeek = seconds; return; }
+  buscouEm = nv_ticks64();
+  if (seconds >= relogio) seconds -= relogio; else relogio = 0;
   char value[48]; snprintf(value, sizeof value, "%.6f", seconds);
   const char *cmd[] = {"seek", value, "absolute+exact", NULL};
   check(mpv_command_async(player, 0, cmd));
@@ -413,6 +489,7 @@ int video_pausa_confirmada(void) { return active && ready && paused; }
 int video_pronto(void) { return ready; }
 int video_ativo(void) { return active; }
 int video_falhou(void) { return failed; }
+__attribute__((weak)) int video_tv_dts(void) { return 0; }
 const char *video_erro_texto(void) { return errorText; }
 int video_decoder_anunciou(void) { return width > 0 && height > 0; }
 int video_iniciando(void) { return active && !ready; }
@@ -445,8 +522,7 @@ void video_legenda_estilo(const VideoLegendaEstilo *e) {
   subtitleStyle=*e; haveSubtitleStyle=1;
   setNumber("sub-font-size", 32.0 * (e->tamanho >= 50 && e->tamanho <= 200 ? e->tamanho : 120) / 120.0);
   setNumber("sub-delay", e->atrasoMs / 1000.0);
-  set("sub-color", VIDEO_LEG_CORES[e->cor >= 0 && e->cor < VIDEO_LEG_NCORES ? e->cor : 0]);
-  setNumber("sub-pos", 100 - e->posicao * 3);
+  legPosicao();
   setNumber("sub-border-size", e->borda == 1 ? 2 : 0);
   setNumber("sub-shadow-offset", e->borda == 2 ? 2 : 0);
   set("sub-bold", e->negrito ? "yes" : "no");
@@ -455,10 +531,11 @@ void video_legenda_estilo(const VideoLegendaEstilo *e) {
   snprintf(color,sizeof color,"#%06X",rgb); set("sub-border-color",color);
   int opacity=leg_opacidade_byte(e->opacidade);
   static const unsigned colors[]={0xffffff,0xffff00,0x00ff00,0x0000ff,0xff0000,0};
-  rgb=colors[e->cor>=0 && e->cor<6 ? e->cor : 0];
-  snprintf(color,sizeof color,"#%06X%02X",rgb,opacity); set("sub-color",color);
+  rgb=e->cor>=VIDEO_LEG_COR_LIVRE ? video_leg_cor_rgb(e->cor) : colors[e->cor>=0 && e->cor<6 ? e->cor : 0];
+  snprintf(color,sizeof color,"#%02X%06X",opacity,rgb);   // o mpv le #AARRGGBB
+  set("sub-color",color);
   int background=e->fundo>=1 && e->fundo<=4 ? 255*e->fundo/4 : 0;
-  snprintf(color,sizeof color,"#000000%02X",background); set("sub-back-color",color);
+  snprintf(color,sizeof color,"#%02X000000",background); set("sub-back-color",color);
 }
 void video_definir_cabecalhos(const char *value) { snprintf(headers, sizeof headers, "%s", value ? value : ""); }
 const char *video_cabecalhos(void) { return headers; }
@@ -521,5 +598,4 @@ int video_luna(const char *u,const char *p,void (*cb)(const char *,void *),void 
 int video_luna_app(const char *uri, const char *carga, void (*cb)(const char *, void *), void *ctx) {
   (void)uri; (void)carga; (void)cb; (void)ctx; return 0;
 }
-int video_tv_dts(void) { return 0; }   /* so o webOS pergunta a TV sobre DTS */
 #endif

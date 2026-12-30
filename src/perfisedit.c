@@ -31,6 +31,8 @@
 #include "modal21.h"
 #include "avatar_store.h"
 #include "avatar_studio.h"
+#include "perfilvaga.h"
+#include "relogiocap.h"
 
 #if defined(__APPLE__) && (defined(__GNUC__) || defined(__clang__))
 #define PEX_WEAK __attribute__((weak_import))
@@ -53,6 +55,8 @@ extern void   avatar_studio_desenhar(Uint32 agora) PEX_WEAK;
 extern GLuint avatar_store_textura(int indice) PEX_WEAK;
 extern void   avatar_store_apagar_perfil(int indice) PEX_WEAK;
 extern int    tex_opaca(const char *caminho) PEX_WEAK;
+extern void   perfil_vaga_removida(int indice) PEX_WEAK;
+extern void   perfil_vaga_ocupada(int indice) PEX_WEAK;
 #endif
 
 // A paleta e os valores gravados na conta sao os mesmos do app oficial.
@@ -482,10 +486,14 @@ static void concluirEdicao(int repetir) {
       }
       return;
     }
+    // So depois da conta confirmar a criacao: com a lista desta TV velha, a
+    // vaga "livre" podia ser de um perfil vivo criado em outro aparelho.
+    if (PEX_TEM(perfil_vaga_ocupada)) perfil_vaga_ocupada(novo);
   }
   pexIdentidade = 0;
   if (pexApagarIndice > 0) {
     if (PEX_TEM(avatar_store_apagar_perfil)) avatar_store_apagar_perfil(pexApagarIndice);
+    if (PEX_TEM(perfil_vaga_removida)) perfil_vaga_removida(pexApagarIndice);
     pexApagarIndice = 0;
   }
   pexNovoIndice = pexCriacaoPendente = 0;
@@ -1406,7 +1414,7 @@ static void desenharConfirma(GfxRect painel, float a) {
   GfxRect b1 = { b0.x + b0.w + MODAL21_BOTAO_GAP, by, modal21_botao_largura(rotulo, "aj_trash-2"), MODAL21_BOTAO_H };
   if (b1.x + b1.w > x + w) b1.w = x + w - b1.x;
   modal21_botao(b0, r0, NULL, foco == 0, MODAL21_BTN_NORMAL, a);
-  if (foco != 1) perfis_ui_cor(b1, b1.h * 0.5f, NV_C_STATUS_RED_TINT, a);
+  modal21_botao_repouso(NV_C_STATUS_RED_TINT, 0);
   modal21_botao(b1, rotulo, "aj_trash-2", foco == 1, MODAL21_BTN_PERIGO, a);
   if (!desenhaAntigo && !gfx_transformado()) {
     ponteiro_alvo(b0.x, b0.y, b0.w, b0.h, focarConfirma, ativarConfirma, 0, 0);
@@ -1467,8 +1475,7 @@ static void desenharNovo(GfxRect painel, float a) {
 
   const char *rot = i18n("Adicionar");
   GfxRect b = { x, painel.y + PEX_NOVO_BOTAO_Y, modal21_botao_largura(rot, "aj_plus"), MODAL21_BOTAO_H };
-  if (foco != PEX_NV_ADD)
-    perfis_ui_cor(b, b.h * 0.5f, ajustes_vidro() ? NV_C_GLASS_CHIP : NV_C_SOLID_CHIP, a);
+  modal21_botao_repouso(ajustes_vidro() ? NV_C_GLASS_CHIP : NV_C_SOLID_CHIP, 0);
   modal21_botao(b, rot, "aj_plus", foco == PEX_NV_ADD, MODAL21_BTN_NORMAL, a);
   if (alvos) ponteiro_alvo(b.x, b.y, b.w, b.h, focarNovo, ativarNovo, PEX_NV_ADD, 0);
 }
@@ -1648,7 +1655,7 @@ static void desenharNivel(Uint32 agora, float a) {
 
 static void desenharRelogio(void) {
   if (!fluxo00 && est != PEX_LISTA && layout_tv_ativo() && ajustes_relogio_ligado())
-    juntosui_desenhar_relogio(1850.0f, 43.0f, anim);
+    juntosui_desenhar_relogio(1872.0f - REL_PAD, REL_YC - 20.0f, anim);
 }
 
 // Sem teclado físico (iOS esconde o Voltar nativo no seletor) cada camada do

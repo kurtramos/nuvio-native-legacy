@@ -153,6 +153,11 @@ int agenda_pode_lembrar(const char *imdb);
 int agenda_lembrete(const char *imdb);            // 1 = ligado
 // Liga/desliga e GRAVA. Devolve o estado novo. Ignora quem nao pode lembrar.
 int agenda_alternar_lembrete(const char *imdb);
+// O mesmo para a serie que continua e ainda nao tem data: o aviso espera, e
+// agenda_registrar poe a data nele no dia em que ela sair.
+int agenda_avisar_quando_sair(const char *imdb);
+// 1 = o aviso deste filme esta ligado.
+int agenda_filme_avisado(const char *imdb);
 
 // Movie alerts share profile-scoped reminder storage. Unknown stream count = -1.
 int agenda_filme_elegivel(const char *lancamento, const char *digital, int fontes);
@@ -298,6 +303,10 @@ const char *agenda_lembrete_desde(const char *imdb);
 // = os ultimos seis. `visto` sai -1 (quem preenche e agenda_historico).
 int  agenda_historico_ler(const char *corpoCinemeta, const char *desde,
                           const char *hoje, AgEp *saida, int max);
+
+// A grade inteira de uma serie (com as datas futuras), num pedido. BLOQUEIA: so em fio
+// proprio (sensefatos.c). `visto` sai -1. Devolve quantos, 0 sem resposta.
+int  agenda_episodios_baixar(const char *imdb, AgEp *saida, int max);
 
 // Apaga cache e lembretes de todos os perfis. Para o logout.
 void agenda_esquecer(void);

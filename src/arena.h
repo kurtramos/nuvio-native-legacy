@@ -77,7 +77,7 @@ void arena_pedir_prox_seguidos(void);
 int  arena_prox_seguidos(ArJogo *out, int max);
 int  arena_time_jogos(int ligaIdx, const char *teamId, ArJogo *out, int max, int *carregando);
 
-// Casamento com a IPTV da pessoa (fio da tela, usa guia_lista_canais + EPG).
+// Casamento com a IPTV da pessoa (fio da tela, usa guia_canais_n + EPG).
 int  arena_casar_canal(const ArJogo *j, ArCanal *out);
 
 // Liga um jogo da ESPN ao jogo correspondente nos addons (jogos.h), ou -1.

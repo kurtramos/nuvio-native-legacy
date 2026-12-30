@@ -27,6 +27,17 @@ int spainel_pediu_simkl(void);
 void spainel_recolher_sense(void);
 float spainel_revelar_sense(void);
 void spainel_retomar_sense(void);
+// O PEDIDO DA DOCK NA PILULA DO RELOGIO: enquanto o Sense pensa, a Dock encolhe para
+// ela; a resposta cresce de la. `estado`: 0 nada, 1 pensando, 2 pronta, 3 erro (o texto
+// da pilula em `txt`). `abrir`: 1 quando havia um pedido. `passo`: por quadro; `pode` =
+// a tela de baixo esta livre. `evento`: 1 quando a pilula ficou com a tecla. `largar`:
+// outro dono pediu ao motor.
+int  spainel_ilha_estado(char *txt, size_t tam);
+float spainel_ilha_revelar(void);   // 0..1: quanto da pilula ja aparece sobre a Dock que encolhe
+int  spainel_ilha_abrir(void);
+void spainel_ilha_passo(int pode);
+int  spainel_ilha_evento(const SDL_Event *e);
+void spainel_ilha_largar(void);
 // Restore the same tab, row and scroll after closing a title opened here.
 void spainel_voltar_titulo(void);
 // NASCER DA ILHA (ilha.h, com o relogio na tela): o painel abre crescendo do
@@ -58,6 +69,8 @@ void spainel_desenhar(Uint32 agora);
 // FBO com o veu por cima e os quadros seguintes so copiam; `rev` diferente da
 // ultima refaz a copia. Fora disso, `fundo` e desenhado direto. Ver a nota
 // em salvospainel.c.
+// Tecla, ponteiro ou toque com o painel ja fechando: a Home volta a ser desenhada viva.
+void spainel_entrada_fora(void);
 void spainel_fundo(int podeParar, unsigned rev, void (*fundo)(void *), void *ctx);
 // Quantas vezes a lista foi montada desde o arranque (tests/salvospainel.sh).
 int  spainel_n_reconstrucoes(void);
@@ -67,6 +80,9 @@ int  spainel_n_reconstrucoes(void);
 const char *spainel_foco_social(void);
 // Quantas vezes o fundo parado foi pintado no FBO.
 int  spainel_n_fundos(void);
+int  spainel_n_pisos(void);           // copias do fundo assentado (testes)
+int  spainel_no_piso(void);           // 1 = o ultimo quadro saiu da copia (testes)
+void spainel_piso_teste(int ligado);  // 0 = pinta as camadas a cada quadro (testes)
 // Quantas linhas da aba Salvos estao em "Continuar" (com progresso). Testes.
 int  spainel_n_continuar(void);
 
@@ -78,12 +94,18 @@ int spainel_pediu_retomar(int *t, int *e);
 // OK na linha de um amigo (aba Amigos): o id da pessoa, uma vez, para app.c
 // abrir o perfil (amigoperfil.h). O painel ja fechou.
 int spainel_pediu_perfil(char *id, size_t tam);
+// 1 (uma vez) quando a pessoa pediu "Assistir junto" na linha de um amigo que assiste
+// agora: o id dele. app.c abre a folha do Assistir juntos com o titulo que ele esta vendo.
+int spainel_pediu_juntos(char *id, size_t tam);
 // Reencontra o contato por id após uma mudança de ordem na lista de amigos.
 void spainel_voltar_amigo(const char *id);
 // 1 uma vez quando a pessoa pediu a tela Agenda completa pela aba Agenda.
 int spainel_pediu_agenda(void);
 // 1 (uma vez) quando o vazio de Salvos pediu "Abrir o Explorar" (D4-05).
 int spainel_pediu_explorar(void);
+// 1 (uma vez) quando "Salvar" foi pedido na sugestao do Sense: o indice no catalogo. A Dock
+// continua aberta.
+int spainel_pediu_salvar(int *idx);
 // 1 uma vez quando a pessoa pediu "Escolher em grupo" pela aba Amigos.
 int spainel_pediu_grupo(void);
 // Juntos consulta as duas permissões antes de montar Grupo. Retorna 1 se
@@ -116,6 +138,8 @@ enum {
 };
 void spainel_abrir_sense(void);
 int  spainel_pediu_sense(int *arg);
+// A peca do Sense pediu algo que so o app faz (PecaAcao de sensepeca.h). `r` vale ate a proxima pergunta.
+int  spainel_pediu_peca(PecaItem *item, const PecaResposta **r);
 // D8-07/08: a frase digitada no campo da aba Sense (fica ao voltar do painel).
 const char *spainel_sense_frase(void);
 // O1-02 a O1-07: a resposta do pedido feito por voz volta para dentro da Dock.

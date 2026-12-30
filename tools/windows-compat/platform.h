@@ -1,6 +1,7 @@
 /* Forced include for the Windows target only. Keep TV translation units intact. */
 #ifndef NV_WINDOWS_PLATFORM_H
 #define NV_WINDOWS_PLATFORM_H
+#define _CRT_RAND_S
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0601
 #include <winsock2.h>
@@ -47,6 +48,14 @@ static inline int nv_mkdir(const char *p, int mode) { (void)mode; return _mkdir(
 #define timegm _mkgmtime
 static inline char *realpath(const char *p, char *out) { return _fullpath(out, p, PATH_MAX); }
 static inline int rand_r(unsigned *seed) { *seed = *seed * 1103515245u + 12345u; return (int)((*seed >> 1) & RAND_MAX); }
+static inline char *strsep(char **s, const char *sep) {
+  char *ini = *s, *p;
+  if (!ini) return NULL;
+  p = ini + strcspn(ini, sep);
+  *s = *p ? p + 1 : NULL;
+  *p = 0;
+  return ini;
+}
 static inline char *strcasestr(const char *s, const char *part) {
   size_t n = strlen(part); for (; *s; s++) if (!strncasecmp(s, part, n)) return (char *)s;
   return n ? NULL : (char *)s;
@@ -56,6 +65,7 @@ static inline int fchmod(int fd, int mode) {
   if (!GetFinalPathNameByHandleA(h, path, sizeof path, FILE_NAME_NORMALIZED)) return -1;
   return _chmod(path, mode);
 }
+#define strndup nv_strndup  /* mingw-w64 recente ja declara strndup */
 static inline char *strndup(const char *s, size_t n) {
   size_t len = strnlen(s, n); char *p = malloc(len + 1);
   if (p) { memcpy(p, s, len); p[len] = 0; } return p;
@@ -81,4 +91,12 @@ static inline int nv_open(const char *p, int flags, ...) {
   return _open(p, flags | O_BINARY, _S_IREAD | _S_IWRITE);
 }
 #define open nv_open
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+typedef int uid_t;
+static inline uid_t geteuid(void) { return 0; }
+static inline int nv_link(const char *a, const char *b) { return CreateHardLinkA(b, a, NULL) ? 0 : -1; }
+#include <sys/utime.h>
+static inline int utimes(const char *p, const void *t) { (void)t; return _utime(p, NULL); }
 #endif

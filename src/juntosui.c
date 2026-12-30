@@ -3,6 +3,9 @@
 // Detalhe D-01), Trilha B (juntosui_player.inc: Player P-01..P-23), folhas
 // pre-sala (FOLHA/CODIGO) e pedido de entrada F09 (CAMADA_PEDIDO, prazo 30 s).
 #include "juntosui.h"
+#ifdef _WIN32
+void app_cena_congelar(void);
+#endif
 #include "juntos_mov.h"
 #include "juntos_regras.h"
 #include "juntosui_priv.h"
@@ -46,6 +49,8 @@ extern __attribute__((weak)) int travaui_abrir_espera(int idxCat, int t, int e);
 extern __attribute__((weak)) int player_opcoes_aberta(void);
 #else
 #include "travaui.h"
+void app_cena_congelar(void);
+int  player_opcoes_aberta(void);
 #endif
 #include <math.h>
 #include <stdio.h>
@@ -59,6 +64,12 @@ extern __attribute__((weak)) int player_opcoes_aberta(void);
 // Contexto principal unificado do Fluxo 10 (Trilha A + Trilha B).
 static F10UiCtx f10;
 static int f10Iniciado;
+static void plEvento(const JsEvento *e);
+static void plEncerrar(void);
+static void plAtualizar(float dt, int emCinema);
+static int plEntrada(const SDL_Event *e);
+static int plPedir(void);
+static int plUsaIlha(void);
 
 // Relogio monotonico para curvas M1..M15 e prazo F09.
 static uint64_t f10RelogioMs = 1000u;
@@ -84,7 +95,7 @@ static float corpoAlfaAtual;
 
 #ifdef NV_SHOT_HOOKS
 static int shotOsd, shotPlayer;
-static char shotArte[512], shotLogo[512], shotMeta[256], shotCinemaArte[512];
+static char shotArte[512], shotLogo[512], shotMeta[256], shotCinemaArte[512], shotTmdb[16];
 static char shotHora[16], shotInicial[8], shotCelNome[64];
 static char shotMembroDisp[5][48];
 static int shotT28, shotT38, shotQrModo = -1, shotT39Ativo, shotAmigosLock;
@@ -268,6 +279,7 @@ static void f10GarantirInit(void) {
   f10.host.encaminhar_ok_curto = hostEncaminharOkCurto;
   f10_sala_init(&f10);
   f10_player_init(&f10);
+  f10.plateia = layout_tv_ativo();
   f10Iniciado = 1;
 }
 
@@ -298,7 +310,7 @@ void juntosui_desenhar_relogio(float rightEdge, float y, float a) {
   rel_so_hora(fim, yc, hora, a);
   rel_fio(fim + REL_GAP, yc, a);
   av = (GfxRect){ rightEdge - REL_AV, yc - REL_AV * 0.5f, REL_AV, REL_AV };
-  if (avUrl && avUrl[0] && tex_obter_larg(avUrl, 36.0f)) {
+  if (avUrl && avUrl[0] && tex_obter_larg(avUrl, REL_AV)) {
     rec_avatar(av, avUrl, avNome, avNome, a);
   } else {
     float sr, sg, sb, sa;
@@ -393,6 +405,7 @@ double juntosui_anel_carga_player(uint64_t agoraMs, double *alphaOut) {
 int juntosui_suprime_plrilha_player(void) {
   if (!f10Iniciado) return 0;
   if (f10.escolhendoFilme) return 0;
+  if (plUsaIlha()) return 0;
   if (f10_player_suprime_plrilha(&f10)) return 1;
   if (f10.lobbyAberto || f10.countdown.active || f10.cinemaAtivo || f10.conviteSobrePlayer ||
       f10.surfSala.active || f10.surfAjustes.active || f10.surfConvite.active) {
@@ -402,21 +415,22 @@ int juntosui_suprime_plrilha_player(void) {
 }
 
 // --- avisos fora do player ---------------------------------------------------------------------
-static void avisoForaPlayer(const char *chave, const char *textoTxt, const char *icone,
+static void avisoForaPlayer(const char *chave, int tipo, const char *textoTxt, const char *icone,
                             const char *quem, unsigned ms) {
   const JsMotor *m = juntos_motor();
   const JsMembro *p = m && quem ? jsm_membro(m, quem) : NULL;
   if (!textoTxt || !*textoTxt || (juntos_ativo() && !juntos_no_player())) return;
   if (!noPlayer() && juntos_id()[0] && !juntos_banner()) return;
   if (noPlayer()) {
-    player_toast_ex(textoTxt, ms, icone ? icone : "aj_users", 0);
+    player_toast_ex(textoTxt, ms, icone ? icone : "aj_users",
+                    tipo == ILHA_ERRO ? PLR_TOM_FALHA : tipo == ILHA_LIMITE ? PLR_TOM_LIMITE : PLR_TOM_INFO);
     return;
   }
   {
     IlhaAvisoEx e;
     memset(&e, 0, sizeof e);
     e.chave = chave;
-    e.tipo = ILHA_ACENTO;
+    e.tipo = tipo;
     e.icone = icone ? icone : "aj_users";
     e.texto = textoTxt;
     e.ms = ms;
@@ -471,7 +485,14 @@ void juntosui_convite(const JuntosConvite *c) {
              i18n("Cada pessoa assiste na própria conta. Se sua fonte for outra versão, o Nuvio avisa."));
     snprintf(m.botao[0], sizeof m.botao[0], "%s", i18n("Agora não"));
     snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Entrar"));
+    m.nBotoes = 2;
     memset(m.botaoIcone, 0, sizeof m.botaoIcone);
+    snprintf(m.botaoIcone[0], sizeof m.botaoIcone[0], "aj_clock");
+    snprintf(m.botaoIcone[1], sizeof m.botaoIcone[1], "aj_check");
+    snprintf(m.cabIcone, sizeof m.cabIcone, "aj_users");
+    snprintf(m.linha, sizeof m.linha, i18n("De %s"), c->deNome);
+    if (c->imp.rotulo[0]) snprintf(m.estado, sizeof m.estado, i18n("Fonte de %s: %s"), c->deNome, c->imp.rotulo);
+    m.midia = ILHA_MIDIA_CARTAZ;
   }
   snprintf(txt, sizeof txt, i18n("%s te chamou para assistir %s"), ilha_forte(f1, sizeof f1, c->deNome),
            ilha_forte(f2, sizeof f2, c->titulo));
@@ -486,7 +507,7 @@ void juntosui_convite(const JuntosConvite *c) {
   e.rostoNome = c->deNome;
   e.capa = c->poster;
   ilha_avisar_ex(&e);
-  if (playerVisivel()) player_toast_ex(txt, 5000, "aj_users", 0);
+  if (playerVisivel()) player_toast_ex(txt, 5000, "aj_users", PLR_TOM_NOVO);
 }
 
 void juntosui_acao(const char *chave, int botao) {
@@ -543,17 +564,17 @@ void juntosui_evento(const JsEvento *e) {
       break;
     case JSV_RECUSADO:
       if (!strcmp(e->k, "anfitriao"))
-        avisoForaPlayer("juntos:erro", i18n("O anfitrião não aceitou a entrada"), "aj_x", NULL, 5000u);
+        avisoForaPlayer("juntos:erro", ILHA_ERRO, i18n("O anfitrião não aceitou a entrada"), "aj_user-x", NULL, 5000u);
       break;
     case JSV_AGUARDANDO:
-      avisoForaPlayer("juntos:aguarda", i18n("Esperando o anfitrião aceitar…"), "aj_users", NULL, 8000u);
+      avisoForaPlayer("juntos:aguarda", ILHA_INFO, i18n("Esperando o anfitrião aceitar…"), "aj_users", NULL, 8000u);
       break;
     case JSV_FIM: {
       char dur[48] = "";
       if (e->n >= 3600) snprintf(dur, sizeof dur, "%d h %d min", e->n / 3600, (e->n % 3600) / 60);
       else snprintf(dur, sizeof dur, "%d min", e->n / 60 > 0 ? e->n / 60 : 1);
       snprintf(t, sizeof t, i18n("Sala encerrada · %s"), dur);
-      avisoForaPlayer("juntos:fim", t, "aj_users", NULL, 6000u);
+      avisoForaPlayer("juntos:fim", ILHA_INFO, t, "aj_users", NULL, 6000u);
       break;
     }
     case JSV_ACAO:
@@ -566,6 +587,10 @@ void juntosui_evento(const JsEvento *e) {
     case JSV_REACAO:
     case JSV_FRASE:
     case JSV_CHAT:
+    case JSV_DIGITANDO:
+      if (f10.plateia) { plEvento(e); break; }
+      f10_player_on_evento(&f10, m, e, f10AgoraMs());
+      break;
     case JSV_PEDIR_PAUSA:
     case JSV_AVISO:
     case JSV_SINCRONIZANDO:
@@ -597,7 +622,7 @@ void juntosui_erro(const char *k) {
   }
   else if (!strcmp(k, "rede")) t = i18n("Não foi possível falar com a sala agora");
   if (t) {
-    if (noPlayer()) player_toast_ex(t, 4500, "aj_users", 1);
+    if (noPlayer()) player_toast_ex(t, 4500, "aj_users", PLR_TOM_FALHA);
     else ilha_avisar("juntos:erro", ILHA_ERRO, "aj_users", t, 4500u, 0);
   }
 }
@@ -608,6 +633,7 @@ void juntosui_sala_abriu(void) {
   /* A confirmação HTTP assíncrona não fecha a folha que o anfitrião já abriu. */
   if (f10.lobbyAberto && f10.mostrarConvite) return;
   f10.escolhendoFilme = 0;
+  f10.plateia = layout_tv_ativo();
   f10_sala_abrir(&f10, f10AgoraMs());
   stream_folha_sala_h = f10_streams_sala_bloco_h;
   stream_folha_sala_desenhar = f10_streams_sala_bloco_desenhar;
@@ -623,6 +649,7 @@ void juntosui_sala_fechou(void) {
   f10.escolhendoFilme = 0;
   qrPendente = 0;
   foco = focoSala = 0;
+  if (f10.plateia) plEncerrar();
   stream_folha_sala_h = NULL;
   stream_folha_sala_desenhar = NULL;
 }
@@ -654,8 +681,8 @@ void juntosui_fonte_diferente(int v, int pal) {
       f10.focoSala.action_id = F10_ACT_ESCOLHER_FONTE;
     }
     if (pal) {
-      ilha_avisar("juntos:fonte", ILHA_INFO, "aj_layers", t, 5000u, 0);
-      if (noPlayer()) player_toast_ex(t, 5000, "aj_layers", 0);
+      ilha_avisar("juntos:fonte", ILHA_LIMITE, "aj_layers", t, 5000u, 0);
+      if (noPlayer()) player_toast_ex(t, 5000, "aj_layers", PLR_TOM_LIMITE);
       return;
     }
   } else if (v == JSF_DIFERENTE) {
@@ -667,7 +694,7 @@ void juntosui_fonte_diferente(int v, int pal) {
     f10.t38SemFonteLocal = 0;
     f10.t38NenhumaFonte = 0;
   }
-  if (t && !f10.t38NenhumaFonte) avisoForaPlayer("juntos:fonte", t, "aj_triangle-alert", NULL, 7000u);
+  if (t && !f10.t38NenhumaFonte) avisoForaPlayer("juntos:fonte", ILHA_LIMITE, t, "aj_triangle-alert", NULL, 7000u);
 }
 
 void juntosui_perguntar_sair(void) {
@@ -932,6 +959,7 @@ int juntosui_evento_sdl(const SDL_Event *e) {
   m = juntos_motor();
   agoraMs = f10AgoraMs();
 
+  if (f10.plateia && plEntrada(e)) return 1;
   // 1. Camadas pre-sala e pedido F09 (FOLHA, CODIGO, PEDIDO)
   if (f10.camada == F10_CAM_FOLHA || f10.camada == F10_CAM_CODIGO || f10.camada == F10_CAM_PEDIDO) {
     SDL_Keycode k;
@@ -1048,7 +1076,7 @@ void juntosui_atualizar(Uint32 agora) {
   float dt;
   uint64_t agoraMs;
   const JsMotor *sala;
-  int salaAtiva, playerAtivo;
+  int salaAtiva, playerAtivo, emCinema = f10.cinemaAtivo;
 
   f10GarantirInit();
   delta = relogioIniciado ? (Uint32)(agora - ultimoQuadro) : 0u;
@@ -1088,6 +1116,7 @@ void juntosui_atualizar(Uint32 agora) {
   }
 
   if (!noPlayer() && (f10.camada == F10_CAM_REACOES || f10.camada == F10_CAM_PAINEL ||
+                      f10.camada == F10_CAM_ESCREVER || f10.camada == F10_CAM_VOLTAR ||
                       f10.camada == F10_CAM_PAUSA_PEDIDA)) {
     f10.camada = F10_CAM_NADA;
     f10.camadaVisual = F10_CAM_NADA;
@@ -1137,7 +1166,8 @@ void juntosui_atualizar(Uint32 agora) {
     folhaScroll = folhaVel = 0.0f;
   }
 
-  pedirCorpo();
+  if (f10.plateia) plAtualizar(dt, emCinema);
+  if (!f10.plateia || !plPedir()) pedirCorpo();
 
   if (!juntos_no_player() && juntos_ativo() && sala) {
     IlhaCartao c = { 0 };
@@ -1399,6 +1429,8 @@ static void desenharPedido(void) {
   botao_pilula(rb1, b1, NULL, foco_vivo(&focoPedido, 1, foco == 1), 0, 0, 1.0f);
 }
 
+#include "juntosplateia.inc"
+
 static void desenharCorpo(GfxRect c, float a, void *u) {
   F10Camada visual;
   float opacidade;
@@ -1414,6 +1446,7 @@ static void desenharCorpo(GfxRect c, float a, void *u) {
   if (visual == F10_CAM_FOLHA) desenharFolha();
   else if (visual == F10_CAM_CODIGO) desenharCodigo();
   else if (visual == F10_CAM_PEDIDO) desenharPedido();
+  else if (f10.plateia) plCorpo(visual, 1.0f);
   gfx_opacidade_grupo = opacidade;
   gfx_sem_transformar();
 }
@@ -1447,7 +1480,7 @@ static void desenharJuntos(Uint32 agora) {
                f10.surfPergunta.active || f10.surfIlha.active ||
                ((f10.surfTrava.active || f10.camada == F10_CAM_TRAVA) && !travaAbertaSegura()));
 
-  if (!salaVis && !playerVis && !pedidoVis && !f10.t39Ativo && !f10.surfT39.active) return;
+  if (!salaVis && !playerVis && !pedidoVis && !f10.t39Ativo && !f10.surfT39.active && f10.camada != F10_CAM_RESUMO) return;
 
   esc = gfx_escala_entrar();
   origemX = (NV_VTELA_W - 1920.0f) * 0.5f;
@@ -1456,12 +1489,17 @@ static void desenharJuntos(Uint32 agora) {
   f10.origemY = origemY;
   gfx_transformar(960.0f, 540.0f, 1.0f, origemX, origemY);
 
+  if (f10.camada == F10_CAM_RESUMO) plDesenharResumo();
   if (playerVis) {
-    if (f10.camada == F10_CAM_REACOES || f10.camada == F10_CAM_PAINEL ||
+    if (!plUsaIlha() && (f10.camada == F10_CAM_REACOES || f10.camada == F10_CAM_PAINEL ||
         f10.camada == F10_CAM_SAIR || f10.camada == F10_CAM_PAUSA_PEDIDA ||
-        f10.camada == F10_CAM_TRAVA) {
+        f10.camada == F10_CAM_TRAVA)) {
       ponteiro_camada();
       ponteiro_alvo(0.0f, 0.0f, NV_VTELA_W, NV_VTELA_H, NULL, pontSemAcao, 0, 0);
+    }
+    if (f10.plateia && !f10.conviteSobrePlayer && f10.camada != F10_CAM_TRAVA) {
+      plDesenharCue();
+      if (f10.camada != F10_CAM_PAINEL && f10.camada != F10_CAM_VOLTAR) plDesenharFalas();
     }
     f10_player_desenhar(&f10, m, agoraMs);
   }
@@ -1495,6 +1533,7 @@ static void desenharJuntos(Uint32 agora) {
 
   gfx_sem_transformar();
   gfx_escala_sair(esc);
+  if (plTecladoMeu) teclado_desenhar(agora);
 }
 
 // --- NV_SHOT_HOOKS para suites de contratos e capturas headless 1920x1080 ----------------------
@@ -1524,6 +1563,13 @@ void juntosui_shot_folha(int idx, const char *const *nomes, int n) {
   foco = 1;
 }
 
+void juntosui_shot_amigos(const char *const *nomes, int n) {
+  F10Camada c = f10.camada;
+  int f = foco;
+  juntosui_shot_folha(folhaIdx, nomes, n);
+  f10.camada = f10.camadaVisual = c;
+  foco = f;
+}
 void juntosui_shot_amigo(int i, const char *id, const char *avatar) {
   if (i < 0 || i >= f10.nAmigos) return;
   snprintf(f10.amigos[i].id, sizeof f10.amigos[0].id, "%s", id ? id : "");
@@ -1606,7 +1652,7 @@ void juntosui_shot_reset(void) {
   agoraUlt = 0u;
   relogioIniciado = 0;
   shotOsd = shotPlayer = 0;
-  shotArte[0] = shotLogo[0] = shotMeta[0] = shotCinemaArte[0] = '\0';
+  shotArte[0] = shotLogo[0] = shotMeta[0] = shotCinemaArte[0] = shotTmdb[0] = '\0';
   shotHora[0] = shotInicial[0] = shotCelNome[0] = '\0';
   memset(shotMembroDisp, 0, sizeof shotMembroDisp);
   shotT28 = shotT38 = 0;
@@ -1629,6 +1675,7 @@ void juntosui_shot_perfil(const char *inicial) {
   snprintf(shotInicial, sizeof shotInicial, "%s", inicial ? inicial : "");
   snprintf(f10.shotInicial, sizeof f10.shotInicial, "%s", shotInicial);
 }
+void juntosui_shot_tmdb(const char *nota) { snprintf(shotTmdb, sizeof shotTmdb, "%s", nota ? nota : ""); }
 void juntosui_shot_meta(const char *logoCaminho, const char *metaLinha) {
   snprintf(shotLogo, sizeof shotLogo, "%s", logoCaminho ? logoCaminho : "");
   snprintf(shotMeta, sizeof shotMeta, "%s", metaLinha ? metaLinha : "");
@@ -1732,6 +1779,7 @@ int juntosui_shot_conv_modo_atual(void) {
   return f10s_conv_modo(&f10, f10AgoraMs());
 }
 int juntosui_shot_foco_conv_atual(void) {
+  if (f10.plateia) return focoConv;
   F10FocusItem items[F10S_MAX_ITEMS];
   int32_t pref = F10_ACT_NONE;
   int n;
@@ -1879,4 +1927,13 @@ void juntosui_desenhar(Uint32 agora) {
     gfx_opacidade_grupo = grupo;
     gfx_escala_sair(esc);
   }
+}
+
+// Quem esta segurando a sala agora (Opcoes do player: "Comecar sem ..."). NULL = ninguem.
+const char *juntosui_segurando(void) {
+  static char nome[64];
+  uint64_t falta = 0;
+  char id[JSP_ID];
+  if (!juntos_no_player() || !juntos_n05_estado(nv_ticks64(), &falta, id, sizeof id, nome, sizeof nome)) return NULL;
+  return nome[0] ? nome : "?";
 }

@@ -50,12 +50,12 @@ static int      pedAssistir;
 static int    (*canalDoJogo)(const Lembrete *, char *, size_t, char *, size_t, char *, size_t);
 
 // Geometria T10-PAAPc (refs/VMxv6.png -> refs/b1omps.png):
-// capsula de repouso (1682,35,182,58) <-> ilha E-04 (1232,31,640,258).
-#define GLEM_PAAPC_X   1682.0f
-#define GLEM_PAAPC_Y     35.0f
-#define GLEM_PAAPC_W    182.0f
-#define GLEM_PAAPC_H     58.0f
-#define GLEM_PAAPC_R     29.0f
+// capsula de repouso (relogiocap.h) <-> ilha E-04 (1232,31,640,258).
+#define GLEM_PAAPC_X   (1872.0f - REL_W)
+#define GLEM_PAAPC_Y   REL_TOPO
+#define GLEM_PAAPC_W   REL_W
+#define GLEM_PAAPC_H   REL_H
+#define GLEM_PAAPC_R   (REL_H * 0.5f)
 #define GLEM_E04_X     1232.0f
 #define GLEM_E04_Y       31.0f
 #define GLEM_E04_W      640.0f
@@ -295,7 +295,7 @@ void glem_passo(float dt, Uint32 agora) {
     i = lembrete_vencido(t);
     if (i >= 0) {
       const Lembrete *l = lembrete_item(i);
-      int eraEsporte, sport, autoTune;
+      int eraEsporte, sport, autoTune, dia = !strncmp(l->canal, LEMBRETE_DIA, strlen(LEMBRETE_DIA));
       aLemb = *l;
       aTemLemb = 1;
       aPerfil = perfis_ativo();
@@ -311,7 +311,10 @@ void glem_passo(float dt, Uint32 agora) {
           canalDoJogo(l, aCanal, sizeof aCanal, aNome, sizeof aNome, aBase, sizeof aBase))
         sport = 0;
       autoTune = eraEsporte && !sport && aCanal[0] && glem_autosintonia_ativa() && !vendoCanal(aCanal);
-      if (sport) {
+      if (dia) {   // "Lembrar todo dia" do Sense: so o aviso, sem canal para abrir
+        snprintf(aTexto, sizeof aTexto, i18n("Hora de ver %s"), aTitulo);
+        aCanal[0] = aBase[0] = 0;
+      } else if (sport) {
         snprintf(aTexto, sizeof aTexto, "%s \xc2\xb7 %s", aTitulo, i18n(aNome));
         aCanal[0] = aBase[0] = 0;
       } else if (autoTune) {
@@ -320,7 +323,7 @@ void glem_passo(float dt, Uint32 agora) {
         snprintf(aTexto, sizeof aTexto, i18n("%s começa agora no %s"), aTitulo, aNome);
       }
       lembrete_marcar_avisado(i);
-      abrir(sport || vendoCanal(aCanal) ? 2 : (autoTune ? 3 : 1), agora, reduzido, 0);
+      abrir(dia || sport || vendoCanal(aCanal) ? 2 : (autoTune ? 3 : 1), agora, reduzido, 0);
       printf("[lembrete] aviso: %s (%s)\n", aTitulo,
              autoTune ? "autosintonia" : (vendoCanal(aCanal) ? "ja no canal" : "cartao"));
       fflush(stdout);

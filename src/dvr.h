@@ -31,6 +31,9 @@ typedef struct {
   int slotId;       // slot ativo em proxyts_dvr_* (>0 quando gravando)
   char arquivo[512];
   char erroMsg[160];
+  int nPartes;      // partes com dados em `arquivo`, para as achar sem o pendrive
+  int doArquivo;    // 1 = baixa do arquivo do canal, depois que o programa terminar
+  unsigned long long bytes; int durS, feitoS;   // so na consulta: o que ja chegou (feitoS 0 = nao se sabe)
 } DvrAgendamento;
 
 typedef struct {
@@ -64,6 +67,13 @@ int dvr_suportado(char *motivo, size_t n);
 int dvr_agendar(const char *canalId, const char *canalNome, const char *titulo,
                 time_t ini, time_t fim, int manterN);
 int dvr_cancelar(const char *canalId, time_t ini);
+// GUARDAR O QUE JA PASSOU (D-20, D-21): do arquivo do canal. Para um programa que ainda
+// vai passar (D-19), espera ele terminar.
+int dvr_guardar_arquivo(const char *canalId, const char *canalNome, const char *titulo, time_t ini, time_t fim);
+// O endereco do trecho no arquivo do canal, posto por app.c (guia_canal_arquivo_url).
+void dvr_definir_arquivo(int (*fn)(const char *canalId, time_t ini, time_t fim, int ts, char *url, size_t nu, char *cabs, size_t nc));
+// 1 = a conta esta em uso agora: nao comeca a baixar do arquivo (uma conexao so).
+void dvr_definir_ocupado(int (*fn)(const char *canalId));
 int dvr_agendado(const char *canalId, time_t ini);
 int dvr_smb_configurar(const char *host, const char *share, const char *user, const char *pass);
 int dvr_smb_definir_campo(int campo, const char *val);
@@ -78,11 +88,16 @@ int dvr_smb_info(char *host, size_t nhost, char *share, size_t nshare,
                  char *user, size_t nuser, int *temPass);
 int dvr_smb_limpar(void);
 
+// 1 = as proximas gravacoes ficam nesta TV mesmo com um pendrive conectado.
+void dvr_definir_so_tv(int so);
 void dvr_definir_pasta(const char *pasta);
 const char *dvr_pasta(void);
 void dvr_definir_resolvedor(int (*resolver)(const char *canalId, char *url, size_t nurl));
 void dvr_definir_agora(time_t (*agoraFn)(void));
 void dvr_smb_definir_ops(const DvrSmbOps *ops);
+// As pastas que o servidor WebDAV configurado mostra na raiz. BLOQUEIA: fio proprio.
+typedef struct { char nome[96]; } DvrPasta;
+int dvr_rede_pastas(DvrPasta *out, int max, char *err, size_t nerr);
 void dvr_reiniciar_estado(void);
 
 #endif

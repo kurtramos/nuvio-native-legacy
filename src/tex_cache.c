@@ -2,6 +2,7 @@
 #include "android.h"
 #endif
 #include "tex_cache.h"
+#include "horizonte.h"
 #include "tick32.h"
 #include "marco.h"
 #include "gif.h"
@@ -197,6 +198,10 @@ typedef struct {
   // fundo proprio), -2 quando a borda e transparente (logo recortado), -1
   // enquanto nao se sabe. Ver tex_cor_fundo.
   int corR, corG, corB;
+  // Horizonte da arte larga (horizonte.h), para a previa de Perfis.
+  int temHoriz;
+  unsigned char horiz[HORIZ_N];
+  LogoMedida logo;   // tipo LOGO_NADA enquanto nao se sabe
   // FURA A FILA. Arte que OCUPA A TELA — o hero da home, o fundo do detalhe —
   // é uma só, é a que a pessoa está olhando, e ela entrava na mesma fila FIFO
   // dos pôsteres da fileira. MEDIDO no aparelho do @rawldon (#55): `pend=17`
@@ -1069,7 +1074,7 @@ static int slotLivre(int icone) {
     if (itens[i].estado == FALHOU && itens[i].falhas >= 3) {
       soltarBruto(&itens[i]);
       memset(&itens[i], 0, sizeof(Item));
-      itens[i].lum = -1; itens[i].corR = -1;
+      itens[i].lum = -1; itens[i].corR = -1; itens[i].logo.tipo = LOGO_NADA;
       return i;
     }
   // The picker keeps GLuints from update until draw. A new request must
@@ -1092,7 +1097,7 @@ static int slotLivre(int icone) {
         cadeiaGuardar(itens[i].hash, &itens[i]);
       soltarBruto(&itens[i]);
       memset(&itens[i], 0, sizeof(Item));
-      itens[i].lum = -1; itens[i].corR = -1;
+      itens[i].lum = -1; itens[i].corR = -1; itens[i].logo.tipo = LOGO_NADA;
       return i;
     }
   return -1;
@@ -1197,6 +1202,7 @@ sai:
   memset(&itens[melhor], 0, sizeof(Item));
   itens[melhor].lum = -1;   // 0 seria "preto"; o desconhecido e -1
   itens[melhor].corR = -1;
+  itens[melhor].logo.tipo = LOGO_NADA;
   return melhor;
 }
 
@@ -3616,12 +3622,15 @@ static int threadDecode(void *arg) {
     // num logo de 700x271 seria trabalho sem retorno.
     int lumMedia = -1, cromaMedia = 0, desvio1 = 0, opaco1 = 0;
     int corR = -1, corG = 0, corB = 0, opaca = 0;
+    LogoMedida logoM = {0};
     // OPACA DE PONTA A PONTA? JPEG e WebP lossy simples respondem pelo formato,
     // sem custo; os formatos/casos com alfa possivel continuam na varredura exata (para no primeiro
     // alfa < 255): e o que deixa o desenho dispensar a camada de tela cheia que
     // ficaria inteira atras desta arte (gfx_arte_opaca_atual). Uma amostra nao
     // basta — um pixel transparente perdido mostraria o fundo errado.
     opaca = arteOpaca(conv, fmtDec, nFmtDec);
+    if (conv && conv->format->BytesPerPixel == 4 && conv->w <= 1024 && conv->h <= 1024)
+      logoM = logo_medir((const unsigned char *)conv->pixels, conv->w, conv->h, conv->pitch);
     if (conv && conv->format->BytesPerPixel == 4) {
       const unsigned char *px = (const unsigned char *)conv->pixels;
       long soma = 0, somaC = 0, n = 0, nTudo = 0;
@@ -3673,6 +3682,10 @@ static int threadDecode(void *arg) {
         if (bt > 0 && bn * 10 >= bt * 8) { corR = (int)(br / bn); corG = (int)(bg / bn); corB = (int)(bb / bn); }
         else corR = -2; }
     }
+
+    unsigned char horiz[HORIZ_N];
+    int temHoriz = conv && conv->format->BytesPerPixel == 4 && conv->w >= 900 && opaca &&
+      horizonte_medir((const unsigned char *)conv->pixels, conv->w, conv->h, conv->pitch, horiz);
 
     // COR VIVA: a paleta sai DAQUI, dos pixels que este fio ja tem — nenhuma
     // leitura de volta da GPU, nenhum decode a mais. corviva_extrair amostra
@@ -3763,6 +3776,9 @@ static int threadDecode(void *arg) {
       itens[idx].croma = cromaMedia;
       itens[idx].desvio1 = desvio1;
       itens[idx].opaco1 = opaco1;
+      itens[idx].temHoriz = temHoriz;
+      if (temHoriz) memcpy(itens[idx].horiz, horiz, sizeof horiz);
+      itens[idx].logo = logoM;
       itens[idx].corR = corR; itens[idx].corG = corG; itens[idx].corB = corB;
       itens[idx].sup = conv;
       if (conv) {
@@ -4130,6 +4146,7 @@ int tex_esquecer(const char *caminho) {
     memset(&itens[i], 0, sizeof(Item));
     itens[i].lum = -1;
     itens[i].corR = -1;
+    itens[i].logo.tipo = LOGO_NADA;
     ok = 1;
   }
   SDL_UnlockMutex(mtx);
@@ -4995,6 +5012,26 @@ int tex_magica(const char *caminho, unsigned char magica[4]) {
   return tem;
 }
 
+// UMA FALHA DE REDE NAO E PARA SEMPRE. Quem desenha pergunta aqui e, com "falhou",
+// deixa de pedir a url — e a nova tentativa (2 s/10 s/60 s) so sai num pedido: um
+// soluco da internet apagava os logos e as artes largas ate o slot ser reciclado.
+// Vencido o prazo a resposta volta a ser "ainda nao", e o pedido tenta de novo.
+// Sem arte de verdade (404) e arquivo que nao decodifica continuam falhos.
+#define NV_TEX_REVIVE_MS 120000u
+static int falhaVencida(Item *it) {
+  char certo[NV_TEX_URL_MAX];
+  Uint32 agora = SDL_GetTicks();
+  int fixa = 0;
+  if (!it->cadeiaPasso || it->localDireto || !nv_tick32_venceu(agora, it->tentarEm)) return 0;
+  if (it->falhas >= 4 && (strncmp(it->caminho, "http", 4) ||
+                          !nv_tick32_venceu(agora, it->tentarEm + NV_TEX_REVIVE_MS))) return 0;
+  if (!negConsultar(it->caminho, &fixa, NULL) || !fixa)
+    if (arte_tamanho_url(it->caminho, limiteDaVariante(it), certo, sizeof certo))
+      (void)negConsultar(certo, &fixa, NULL);
+  if (fixa) { it->tentarEm = agora + 60000u; return 0; }
+  if (it->falhas >= 4) { it->falhas = 3; it->tentarEm = agora; }
+  return 1;
+}
 int tex_falhou(const char *caminho) {
   int falhou = 0;
   unsigned long h;
@@ -5002,7 +5039,7 @@ int tex_falhou(const char *caminho) {
   if (!caminho || !*caminho) return 0;
   h = hashCaminho(caminho);
   BUSCA_MEDIDA(i, caminho, h);
-  if (i >= 0) falhou = (itens[i].estado == FALHOU);
+  if (i >= 0) falhou = itens[i].estado == FALHOU && !falhaVencida(&itens[i]);
   SDL_UnlockMutex(mtx);
   return falhou;
 }
@@ -5097,6 +5134,17 @@ int tex_vazada(const char *caminho) {
   return r;
 }
 
+int tex_logo_medida(const char *caminho, LogoMedida *out) {
+  int i, r = 0;
+  unsigned long h;
+  if (!caminho || !*caminho) return 0;
+  h = hashCaminho(caminho);
+  BUSCA_MEDIDA(i, caminho, h);
+  if (i >= 0 && itens[i].tex && itens[i].logo.tipo) { *out = itens[i].logo; r = 1; }
+  SDL_UnlockMutex(mtx);
+  return r;
+}
+
 int tex_logo_tom_unico(const char *caminho) {
   int r = -1;
   unsigned long h;
@@ -5106,6 +5154,17 @@ int tex_logo_tom_unico(const char *caminho) {
   BUSCA_MEDIDA(i, caminho, h);
   if (i >= 0 && itens[i].tex && itens[i].desvio1 > 0)
     r = (itens[i].desvio1 - 1) <= NV_LOGO_TOM_UNICO_DESVIO;
+  SDL_UnlockMutex(mtx);
+  return r;
+}
+
+int tex_horizonte(const char *caminho, unsigned char *out) {
+  int r = 0, i;
+  unsigned long h;
+  if (!caminho || !*caminho) return 0;
+  h = hashCaminho(caminho);
+  BUSCA_MEDIDA(i, caminho, h);
+  if (i >= 0 && itens[i].tex && itens[i].temHoriz) { memcpy(out, itens[i].horiz, HORIZ_N); r = 1; }
   SDL_UnlockMutex(mtx);
   return r;
 }

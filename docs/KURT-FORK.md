@@ -790,7 +790,7 @@ Then:
   Watch later multiply their scale and their smallest touch area by it. TVs and phones do not change.
 - Settings shows the preview of each setting on touch screens too (`src/ajustes_tri_celular.inc`): a card
   on top of the list upright, a column at its right sideways, with the drawings of the TV. The test
-  `tests/ajustes_celular.sh` draws the page for real; the build keeps the pictures (SettingsOnTouch).
+  `tests/ajustes_previa_celular.sh` draws the page for real; the build keeps the pictures (SettingsOnTouch).
 - Legacy Arena on touch screens is `src/arena_celular.inc`: the header of every tab and the whole My Arena
   page (approved mockup "My Arena on phones"). Upright in one column; at 640 units wide or more the live
   scores go beside the featured game. The TV keeps `arDesenharCabecalho` and `arDesenharMinhaArena`. The

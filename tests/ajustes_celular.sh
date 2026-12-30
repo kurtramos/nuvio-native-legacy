@@ -1,17 +1,27 @@
 #!/bin/bash
-# The preview card of Settings on touch screens, drawn for real (pictures in ./shots).
+export TMPDIR="${TMPDIR:-/tmp}"
+TMPDIR="${TMPDIR%/}"
+# Celulares nos Ajustes: conectar, permitir, gerenciar e desconectar, com celulares de mentira.
+#   bash tests/ajustes_celular.sh
 set -eu
 cd "$(dirname "$0")/.."
-NUVIO_DADOS="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-ajustes-celular.XXXXXX")"
-export NUVIO_DADOS TMPDIR="${TMPDIR:-/tmp}"
-trap 'rm -rf "$NUVIO_DADOS"' EXIT
-mkdir -p shots "$NUVIO_DADOS/o"
-flags="$(pkg-config --cflags sdl2 SDL2_image SDL2_ttf glesv2 egl zlib) -DNV_TOUCH_UI -DAJUSTES_TESTE -D_GNU_SOURCE -Isrc -Itests -O1 -g -w"
-export flags
-ls src/*.c src/dts/*.c | grep -v '^src/main.c$\|^src/ajustes.c$' |
-  xargs -P "$(nproc)" -I{} sh -c 'cc $flags -c "{}" -o "$NUVIO_DADOS/o/$(echo "{}" | tr / _).o"'
-cc $flags "$NUVIO_DADOS"/o/*.o tests/ajustes_celular.c -o "$NUVIO_DADOS/teste" \
-  $(pkg-config --libs sdl2 SDL2_image SDL2_ttf glesv2 egl zlib) -lm -lpthread -ldl
-x=()
-if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then x=(xvfb-run -a -s "-screen 0 1920x1920x24"); fi
-timeout 600 "${x[@]}" "$NUVIO_DADOS/teste" shots
+sources=()
+for source in src/*.c src/dts/*.c; do
+  case "$source" in src/main.c|src/ajustes.c) continue;; esac
+  sources+=("$source")
+done
+binary="$(mktemp ${TMPDIR:-/tmp}/nuvio-aj-cel.XXXXXX)"
+trap 'rm -f "$binary"' EXIT
+if [ "$(uname -s)" = Darwin ]; then
+  cc "${sources[@]}" tests/ajustes_celular.c -Isrc -Itests -o "$binary" \
+    -O1 -g -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
+    -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
+    -Wno-deprecated-declarations -Wno-macro-redefined
+else
+  cflags=$(pkg-config --cflags sdl2 SDL2_image SDL2_ttf glesv2 egl zlib)
+  libs=$(pkg-config --libs sdl2 SDL2_image SDL2_ttf glesv2 egl zlib)
+  objs=("${sources[@]}")
+  if [ -n "${NUVIO_TEST_OBJS:-}" ]; then objs=("$NUVIO_TEST_OBJS"/*.o); fi
+  ${CC:-gcc} "${objs[@]}" tests/ajustes_celular.c -Isrc -Itests -o "$binary" -Itests -O1 -g -D_GNU_SOURCE $cflags $libs -lm -lpthread -ldl
+fi
+"$binary"

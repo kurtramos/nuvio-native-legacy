@@ -63,18 +63,19 @@ static const struct { int op; const char *bloco; } AVANCADAS[] = {
   { AJ_P2P_LIGADO, "P2P" },
   { AJ_P2P_URL, "P2P" },
   { AJ_P2P_TESTAR, "P2P" },
-  { AJ_P2P_LIMITE, "P2P" },
-  { AJ_P2P_DESTINO, "P2P" },
+  { AJ_P2P_LIMITE, "Armazenamento" },
+  { AJ_P2P_DESTINO, "Armazenamento" },
   { AJ_P2P_PRAZO_META, "P2P" },
-  { AJ_DIRECT_CACHE_USB, "P2P" },
+  { AJ_DIRECT_CACHE_USB, "Armazenamento" },
   { AJ_CASA_USAR, "P2P" },
   { AJ_CASA_AJUDAR, "P2P" },
-  { AJ_TMDB_IDIOMA, "Idiomas" },
-  { AJ_AJUSTES_DO_PRINCIPAL, "Addons" },
+  { AJ_TMDB_IDIOMA, "Idioma e áudio" },
+  { AJ_AJUSTES_DO_PRINCIPAL, "Add-ons" },
   { AJ_LIVETV_FORMATO, "Se o canal não abre" },
   { AJ_LIVETV_MODO, "Se o canal não abre" },
   { AJ_LIVETV_PROXY, "Se o canal não abre" },
   { AJ_TIMESHIFT_LOCAL, "Se o canal não abre" },
+  { AJ_LIVETV_TURBO, "Se o canal não abre" },
   { AJ_HERO_TRANSICAO, "Estilo" },
   { AJ_HERO_LISTA, "Estilo" },
   { AJ_ROTULOS, "Fileiras" },
@@ -125,7 +126,7 @@ static const struct { int op; const char *bloco; } AVANCADAS[] = {
   { AJ_HERO_TRAILER_ESPERA, "Trailers" },
   { AJ_TRAILER_QUAL, "Trailers" },
   { AJ_TRAILER_ASPECTO, "Trailers" },
-  { AJ_TEX_MB, "Memória" }
+  { AJ_TEX_MB, "Diagnóstico e memória" }
 };
 #define N_AV (int)(sizeof AVANCADAS / sizeof *AVANCADAS)
 
@@ -145,10 +146,10 @@ int main(void) {
   assert(mkdtemp(dir)); assert(setenv("NUVIO_DADOS", dir, 1) == 0);
   dados_iniciar(dir); snprintf(dirAjustes, sizeof dirAjustes, "%s", dir);
   SDL_Init(SDL_INIT_TIMER); ajustes_iniciar(); assert(gravar());
-  // 1. No category repeats a block name; only Playback has a local shortcut.
+  // 1. No menu repeats a block name (two submenus may each have "Fundo e posição").
   for (s = 0; s < nSecoes; s++)
     for (i = secIni[s] + 1; i < secFim(s); i++) if (TELA[i].tipo == IT_ROT)
-      for (j = i + 1; j < secFim(s); j++)
+      for (j = i + 1; j < secFim(s) && TELA[j].tipo != IT_SUB; j++)
         if (TELA[j].tipo == IT_ROT && !strcmp(TELA[i].titulo, TELA[j].titulo)) {
           fprintf(stderr, "duplicate block: %s / %s\n", TELA[secIni[s]].titulo, TELA[i].titulo);
           n++;
@@ -164,11 +165,12 @@ int main(void) {
     int op = AVANCADAS[i].op;
     if (naTela(op) < 0) continue;   // not in this build
     assert(uxAvancada(op));
-    assert(!strcmp(uxBloco(op), AVANCADAS[i].bloco));
+    int pai = paiDoItem[naTela(op)];   // the menu, or the submenu that holds its group
+    assert(!strcmp(uxBloco(op), AVANCADAS[i].bloco) || (pai >= 0 && !strcmp(TELA[pai].titulo, AVANCADAS[i].bloco)));
   }
   // 3. Playback's local shortcut is reachable and doesn't enable the global chip.
   int noite = naTela(AJ_MODO_NOITE), memoria = naTela(AJ_TEX_MB);
-  assert(noite > mais && secDoItem[noite] == secDoItem[mais]);
+  assert(noite >= 0 && secDoItem[noite] == secDoItem[mais]);
   assert(memoria >= 0 && secDoItem[memoria] != secDoItem[mais]);
   valor[AJ_AVANCADAS] = 1;   // 1 = Off
   triIniciar();
@@ -177,8 +179,10 @@ int main(void) {
   assert(focoItem == mais && focavel(mais) && !visivel(noite) && !visivel(memoria));
   key(SDLK_RETURN);
   assert(visivel(noite) && !lig(AJ_AVANCADAS) && !visivel(memoria));
-  key(SDLK_RETURN);
-  assert(!visivel(noite) && !visivel(memoria));
+  // The marker leaves once opened: its rows are now in the menus, for the session.
+  assert(!visivel(mais) && maisAberto[secDoItem[mais]]);
+  maisAberto[secDoItem[mais]] = 0;
+  assert(visivel(mais) && !visivel(noite) && !visivel(memoria));
 
   // 4. The global chip toggles advanced rows across categories.
   for (i = 0; i < N_AV; i++) {
@@ -193,6 +197,7 @@ int main(void) {
   assert(focoOp == AJ_TEX_MB && focoItem == memoria);
   triIlha = TRI_CHIPS; triChip = TRI_C_AV; key(SDLK_RETURN);
   assert(!lig(AJ_AVANCADAS));
+  triIrSecoes(); triEntrar(secDoItem[mais]);   // the marker counts what the open menu hides
   assert(visivel(mais) && !visivel(noite) && !visivel(memoria));
   puts("ajustes_unificar: OK");
   return 0;

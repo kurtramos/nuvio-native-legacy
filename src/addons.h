@@ -314,6 +314,9 @@ void addons_legendas_reiniciar(void);
 // legenda de addon (video do LegacyTube, canal, servidor pessoal). Sem isto a
 // folha de legendas mostrava as do titulo anterior.
 void addons_legendas_esquecer(void);
+// Consulta ou repete a busca atual sem retirar resultados ja selecionados.
+// 0 = sem alvo, 1 = disponivel, 2 = em andamento.
+int addons_legendas_busca_manual(int pedir);
 
 int  addons_n_legendas(void);
 // 1 quando a busca do titulo pedido TERMINOU (a lista nao cresce mais). 0

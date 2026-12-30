@@ -434,10 +434,11 @@ static void rOrdemFontes(void) {
     if (addon) ajcSelo(res[i], 460, y + 22, 12, 0, 0.8f);
   }
 }
-static void rTexto(void) {   // Do Nuvio / Do addon / Logo do titulo / Addon + selos
-  // "Addon + selos" (3) acende o cartao do addon, com os selos embaixo do texto.
-  int v = rInt(AJ_FONTE_TEXTO, 3), selos = v == 3, i;
-  if (selos) v = 1;
+static void rTexto(void) {   // Do Nuvio / Do add-on / Logo do titulo / Add-on + selos / Do add-on completo
+  // "Add-on + selos" (3) acende o cartao do add-on, com os selos embaixo do texto;
+  // "Do add-on completo" (4) e o mesmo desenho do add-on.
+  int v = rInt(AJ_FONTE_TEXTO, 4), selos = v == 3, i;
+  if (v >= 3) v = 1;
   for (i = 0; i < 3; i++) {
     float y = 30 + i * 100, al = i == v ? 1.0f : 0.3f;
     ajc_neutro(40, y, 560, 84, 14, al);

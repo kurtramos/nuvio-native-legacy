@@ -22,6 +22,7 @@
 // Fontes da vitrine (indices de V_DESCANSO_FONTE).
 #define DESC_FONTE_CATALOGO 0
 #define DESC_FONTE_LISTA    1    // na lista + em andamento ("Continuar")
+#define DESC_FONTE_SENSE    2    // so titulos com motivo (sensedesc.h); sem nenhum, o catalogo
 
 // Uma vez por quadro, depois de esmaecer_quadro. `ativo` = esmaecer_descanso().
 void descanso_quadro(unsigned agora, float dt, int ativo, int estilo, int fonte);
@@ -39,6 +40,12 @@ int  descanso_pediu_musica(void);
 // on the screen and there is still a song (paused there with the media key: it stays). Without
 // music, `normal`. escolha: 0 the song, 1 + ESM_ESTILO_* one of the usual ones. PURE.
 int  descanso_estilo_musica(int toca, int ja, int escolha, int normal);
+
+// Esquerda/Direita passam a cena do Sense sem acordar a tela. 1 = a tecla era dele (a descida e a
+// subida sao engolidas).
+int  descanso_tecla(int dir, int desceu);
+// 1 = a cena do Sense cobre a tela inteira: a interface por baixo nem precisa ser desenhada.
+int  descanso_cobre(void);
 
 // PURAS (teste): o item entra no filtro da fonte?
 int  descanso_item_serve(int temFundo, int temTitulo, int naLista, int progresso,
