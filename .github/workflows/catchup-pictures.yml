@@ -1,0 +1,105 @@
+name: Catch-up pictures
+
+# Draws every page of the app (the capture programs in tests/) in the joined version and in the
+# two versions it came from, without a screen, and collects what matches neither of the two.
+# Lives on its own branch, so that it never restarts the tests of catchup/2.1.
+
+on:
+  push:
+    branches: ["catchup/2.1-pictures"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catchup-pictures
+  cancel-in-progress: true
+
+env:
+  LEGACY: f3ed81b0d
+  IQUI: f816c92aa
+  PARTS: 9
+  PACKAGES: pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev xvfb xauth libgl1-mesa-dri clang python3-pil
+
+jobs:
+  lib:
+    name: build ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [join, legacy, iqui]
+    steps:
+      - id: old
+        if: matrix.tree != 'join'
+        uses: actions/cache@v4
+        with:
+          path: lib
+          key: catchup-lib-1-${{ matrix.tree }}-${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, path: app }
+      - name: Build
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          cp app/tools/catchup/pics.py .
+          [ "${{ matrix.tree }}" = join ] || git -C app checkout -q ${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}
+          sudo apt-get update -qq; sudo apt-get install -y -qq $PACKAGES >/dev/null
+          python3 pics.py lib app lib
+      - uses: actions/upload-artifact@v4
+        with: { name: "lib-${{ matrix.tree }}", path: lib, retention-days: 3 }
+
+  draw:
+    name: ${{ matrix.tree }} ${{ matrix.part }}
+    needs: lib
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 8   # leaves runners free for the app builds
+      matrix:
+        tree: [join, legacy, iqui]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, path: app }
+      - run: |
+          cp app/tools/catchup/pics.py .
+          [ "${{ matrix.tree }}" = join ] || git -C app checkout -q ${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}
+          sha256sum pics.py | cut -c1-12 > ver
+      - id: ver
+        run: echo "v=$(cat ver)" >> "$GITHUB_OUTPUT"
+      - id: old
+        if: matrix.tree != 'join'
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: catchup-pics-${{ steps.ver.outputs.v }}-${{ matrix.tree }}-${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}-${{ matrix.part }}of${{ env.PARTS }}
+      - uses: actions/download-artifact@v4
+        if: steps.old.outputs.cache-hit != 'true'
+        with: { name: "lib-${{ matrix.tree }}", path: lib }
+      - name: Draw
+        if: steps.old.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq $PACKAGES >/dev/null
+          python3 pics.py draw app lib out ${{ matrix.part }} $PARTS
+      - uses: actions/upload-artifact@v4
+        with: { name: "pics-${{ matrix.tree }}-${{ matrix.part }}", path: out, retention-days: 5 }
+
+  compare:
+    needs: draw
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "pics-*", path: all }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq python3-pil >/dev/null
+          python3 app/tools/catchup/pics.py compare all res
+          { echo '```'; head -c 60000 res/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: catchup-pictures-result, path: res, retention-days: 14 }
