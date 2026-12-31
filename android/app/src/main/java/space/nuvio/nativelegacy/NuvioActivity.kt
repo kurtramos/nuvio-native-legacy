@@ -896,6 +896,21 @@ class NuvioActivity : SDLActivity() {
         } catch (e: Exception) { false }
     }
 
+    // A YouTube video in the official app: the TV one, then the phone one. Without them, the store.
+    fun abrirVideoYouTube(id: String): Boolean {
+        val limpo = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        if (limpo.isEmpty()) return false
+        for (pacote in listOf("com.google.android.youtube.tv", "com.google.android.youtube")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$limpo"))
+                    .setPackage(pacote).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) { }   // not installed, or it does not take links
+        }
+        val tv = packageManager.hasSystemFeature("android.software.leanback")
+        return abrirLoja(if (tv) "com.google.android.youtube.tv" else "com.google.android.youtube", "YouTube")
+    }
+
     // Players de video instalados que abrem um stream http(s): "pacote\tnome" por linha.
     fun listarPlayers(): String? = try {
         val pm = packageManager

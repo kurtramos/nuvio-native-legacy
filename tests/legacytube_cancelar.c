@@ -13,6 +13,7 @@
 typedef unsigned Uint32;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static char erroTocar[200];
+static LtItem recusado;
 static LtpInfo pendInfo;
 
 // Cada pedido espera a vez dele: soltar('A') deixa a resposta do video A chegar.
@@ -30,6 +31,7 @@ static char *chamarKotlin(const char *acao, const char *arg) {
   solto[c]--;
   pthread_mutex_unlock(&mResp);
   if (c == 'X') snprintf(r, sizeof r, "{\"erro\":\"privado\"}");
+  else if (c == 'R') snprintf(r, sizeof r, "{\"erro\":\"SignInConfirmNotBotException: YouTube probably temporarily blocked anonymous watch access\"}");
   else snprintf(r, sizeof r, "{\"url\":\"http://v/%c\",\"titulo\":\"video %c\",\"modo\":\"dash\"}", c, c);
   return strdup(r);
 }
@@ -87,6 +89,20 @@ int main(void) {
   OK(pend.falhou && !pend.renovacao && !strcmp(erroTocar, "privado"), "a falha do video escolhido vira aviso");
   pedir('X', 1, 0, 1); responder('X');
   OK(pend.falhou && pend.renovacao, "a da outra fonte de um video que parou, nao");
+
+  // YouTube takes the app for a robot: the screen is told once which video it was, and only when a person opened it.
+  { LtItem r;
+    OK(!legacytube_recusado(&r), "um video privado nao e um bloqueio");
+    pedir('R', 0, 0, 0); responder('R');
+    OK(legacytube_recusado(&r) && r.id[0] == 'R' && !legacytube_recusado(&r), "o bloqueio diz o video, uma vez");
+    pedir('R', 0, 0, 0); responder('R'); pedir('C', 0, 0, 0); responder('C');
+    OK(!legacytube_recusado(&r) && pend.pronto, "outro video escolhido: o recusado e esquecido");
+    pend.pronto = 0;
+    pedir('R', 0, 0, 0); legacytube_abertura_cancelar(); responder('R');
+    OK(!legacytube_recusado(&r), "desistiu dele: nada");
+    pedir('R', 1, 0, 1); responder('R'); pedir('R', 0, 1, 0); responder('R');
+    OK(!legacytube_recusado(&r), "nem a outra fonte, nem o enviado do celular");
+    OK(legacytube_bloqueio("ReCaptchaException: reCaptcha") && !legacytube_bloqueio("sem resposta") && !legacytube_bloqueio(NULL), "o que e um bloqueio"); }
 
   // A outra fonte do video que ja toca nao e um video abrindo.
   pedir('T', 1, 0, 0); responder('T');
