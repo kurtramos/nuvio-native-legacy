@@ -13,17 +13,18 @@
 enum { AJ_FONTE_PRAZO, AJ_SAIR_LT, AJ_OUTRO, AJ_COLECAO_EXIBICAO, AJ_FOCO_TRAILER, AJ_FONTE_UI,
        // Os que a 2.1 converte ao ler uma copia antiga.
        AJ_AMIGOS_ESTILO, AJ_ESCALA_TEXTO, AJ_GUIA_PREVIA_SOM, AJ_IDIOMA, AJ_LEG2_OPACIDADE, AJ_PAGINA_ESTILO,
-       AJ_TEMA, AJ_VIDRO, AJ_VIDRO_CONTORNO, AJ_N };
-enum { AJ_TEMA_SEGURO = 99, ESCALA_TEXTO_VERSAO = 1, IDIOMA_CA = 31, IDIOMA_N = 34 };
+       AJ_TEMA, AJ_VIDRO, AJ_VIDRO_CONTORNO, AJ_TMDB_POSTER, AJ_TAMANHO_UI, AJ_N };
+enum { AJ_TEMA_SEGURO = 99, ESCALA_TEXTO_VERSAO = 1, TAMANHO_UI_VERSAO = 2, IDIOMA_CA = 31, IDIOMA_N = 34 };
 static const char *const CHAVE[AJ_N] = { "fonteEsperaLocal", "sairLegacyTubeLocal", "outroLocal",
                                          "colecaoLocal", "focoTrailer", "fonteUi",
                                          "friendsRowStyle", "escalaTextoLocal", "guiaPreviaSomLocal", "idioma",
-                                         "legenda2OpacidadeV2Local", "paginaEstiloV2Local", "tema", "vidroLocal", "vidroContornoLocal" };
+                                         "legenda2OpacidadeV2Local", "paginaEstiloV2Local", "tema", "vidroLocal", "vidroContornoLocal", "tmdbPosterLocal", "tamanhoUiLocal" };
 enum { VT_LAY_AUTO, VT_LAY_N = 4, AJLOG_CENTRAL = 1 };
 #define AJ_COM_ORIGEM(o, x) do { x; } while (0)
 static int valor[AJ_N], edPerfil, bibliotecaFonteEscolhida, gravou;
 static const int valorPadrao[AJ_N];
 static int herdPerfil = -1, herdadoBase[AJ_N]; static char herdado[AJ_N];
+static int tamanhoUiModoDe(int versao, int v) { (void)versao; return v; }
 static int layout_tv_ativo(void) { return 0; }
 static int amigosEstiloMigrar(int v) { return v; }
 static int dePerfil(int op) { return op != AJ_FONTE_PRAZO && op != AJ_FONTE_UI; }

@@ -27,7 +27,7 @@ i = a.index('static _Atomic AddEstado estado = ADD_PARADO;'); f = a.index('stati
 partes = [a[i:f], 'static void dispararBusca(void);\nstatic void progDrenar(void);']
 i = a.index('#define ADD_EXTRA_MAX 400'); f = a.index('\n// O nome do manifesto', i)
 partes.append(a[i:f])
-for s in ('static void progLimpar(void) {', 'static int escopoAindaAtual(', 'static int alvoVod(void) {', 'static int idOpaco(',
+for s in ('static void progLimpar(void) {', 'static int mesmaIdentidadeBusca(', 'static int escopoAindaAtual(', 'static int alvoVod(void) {', 'static int idOpaco(',
           'AddEstado addons_estado(void) {', 'static void progDrenar(void) {', 'static void progRepublicar(void) {',
           'int addons_busca_parcial(void) {'):
     partes.append(bloco(a, s))

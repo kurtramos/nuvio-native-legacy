@@ -114,6 +114,7 @@ int st_teclado_modo(void) { return 1; }
 int st_teclado_so_sistema(void) { return 0; }
 int st_ime_senha_ok(void) { return 1; }
 void st_ime_tipo(int t) { (void)t; }
+void st_ime_rotulo(const char *r) { (void)r; }
 int st_ime_abrir(int d, const char *ini, int max) { (void)d; (void)ini; (void)max; return 1; }
 int st_voz_iniciar(int d) { (void)d; return 0; }
 void st_fechar(int d) { (void)d; }

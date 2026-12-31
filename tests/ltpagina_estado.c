@@ -125,6 +125,7 @@ static const char *miniatura_provedor(void) { return ""; }
 static int miniatura_direto(void) { return 0; }
 static int seekr_provedor_e(const char *p) { (void)p; return 0; }
 static double seekpreview_confirmar(void *a, double c, double d, unsigned g, Uint32 t) { (void)a; (void)d; (void)g; (void)t; return c; }
+static void novoSaltoPrevia(void) {}   // the "no thumbnails" notice of a jump
 #include "partes.h"
 
 static int falhas;

@@ -34,7 +34,7 @@ Path(sys.argv[1]).write_text('static void terminarSalto(void);\n' + '\n'.join(fu
     'static PlrRect telaCheia', 'static void janelaMandar', 'static void janelaAnimar',
     'static void janelaAnimarPagina', 'static void janelaPasso', 'int player_janela_animando',
     'int   player_pausado', 'int  player_tocando_agora', 'static void alternarTocando',
-    'void player_mini_alternar_pausa', 'static void iniciarSalto', 'static void terminarSalto',
+    'void player_mini_alternar_pausa', 'static void iniciarSalto', 'static void terminarSaltoEm', 'static void terminarSalto',
     'static void avancoAntesDeSair', 'int player_minimizar_video',
     'void player_pagina_caixa', 'int player_para_pagina', 'int player_pagina_para_canto',
     'void player_restaurar')) + '\n' + fora, encoding='utf-8')

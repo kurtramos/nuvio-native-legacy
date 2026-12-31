@@ -73,6 +73,11 @@ static void ondever_pedir(const char *i, int s, int f) { (void)i; (void)s; (void
 static void debrid_nova_busca(void) {}
 static void debrid_definir_episodio(int t, int e) { (void)t; (void)e; }
 static void fontecache_ceder(void) {}
+#define nv_perfil_fonte_atual(s) ((void)(s), 1)
+#define nv_perfil_fonte_mesma(a, b) ((a) == (b))
+#define fontecache_canal_pegar(...) FC_NADA
+static void fontecache_sair_guia(void) {}
+static void invalidarResumo(void) {}
 static void fontecache_avancar(void) {}
 static int fontecache_pegar(const char *i, const char *t, Stream **l, int *n) { (void)i; (void)t; (void)l; (void)n; return FC_NADA; }
 static int fontecache_vod_pegar(const char *i, const char *t, const char *b, FontecacheEscopo *e, Stream **l, int *n, Uint32 *q) {
