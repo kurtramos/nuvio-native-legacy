@@ -185,6 +185,7 @@ static int radioFim;
 int ajustes_lm_radio_fim(void) { return radioFim; }
 static int avisosErro, avisosInfo;
 void ilha_avisar(const char *c, int tipo, const char *i, const char *t, unsigned ms, int p) { (void)c; (void)i; (void)t; (void)ms; (void)p; avisosErro += tipo == ILHA_ERRO; avisosInfo += tipo == ILHA_INFO; }
+void ilha_retirar(const char *c) { (void)c; }
 void som_musica_url(const char *u) { (void)u; }
 void som_musica_id(const char *id) { (void)id; }
 int player_aberto(void) { return 0; }
@@ -244,6 +245,15 @@ void video_definir_cabecalhos(const char *c) { (void)c; }
 void video_definir_dv(int d) { (void)d; }
 void video_definir_mp4(int m) { (void)m; }
 void video_definir_recorte_tempo(const char *u, double i, double f) { (void)u; (void)i; (void)f; }
+// Seamless song<->video switch: off by default here, so the version-switch tests above
+// take the old path. A test can set preLiga=1 to exercise the warm-up+swap.
+static int preLiga, preChamado, preAdotou; static unsigned preTok; static Uint32 preProntoEm;
+int ajustes_fonte_precarregar(void) { return preLiga; }
+int ptv_gpu_fraca_atual(void) { return 0; }
+int video_precarregar(const char *u, const char *c, double s, double p, int b, int m, unsigned t, const char *a2, int k) { (void)u; (void)c; (void)s; (void)p; (void)b; (void)m; (void)a2; (void)k; preTok = t; preChamado++; preProntoEm = SDL_GetTicks() + 30; return 1; }
+int video_precarregar_estado(unsigned t) { return t && t == preTok && SDL_GetTicks() >= preProntoEm ? 2 : 1; }
+void video_precarregar_adotar(unsigned t) { (void)t; preAdotou++; }
+void video_precarregar_cancelar(unsigned t) { if (t == preTok) preTok = 0; }
 static void quadro(void) {
   assentar(); SDL_Delay(50);
   if (T.ativo && ++T.quadros == 3) { if (strstr(T.url, "ruim")) T.falhou = 1; else { T.pronto = 1; T.dur = strstr(T.url, ".mp4") ? 230.0 : durFaixa; } }
@@ -533,6 +543,18 @@ static void versoes(void) {
   // Repeating one song that was switched: the video again.
   trechos = NULL; lmus_tocar_lista(&s, 1, 0); ATE(de(A)); while (lmus_repeticao() != LM_REP_UMA) lmus_repetir_ciclar();
   lmus_versao_trocar(LMK_CLIPE); ATE(NO_CLIPE()); quadros(5); T.fim = 1; quadros(5); ATE(NO_CLIPE() && !T.fim); while (lmus_repeticao() != LM_REP_NAO) lmus_repetir_ciclar();
+  // Seamless switch (preload on): the song keeps playing while the video warms up, then swaps in at the same place.
+  preLiga = 0; trechos = NULL; lmus_tocar_lista(&s, 1, 0); ATE(lmus_estado() == LM_TOCANDO); ATE(lmus_versoes());
+  if (lmus_versao() != LMK_MUSICA) lmus_versao_trocar(LMK_MUSICA);
+  ATE(de(A)); assentada(); lmus_buscar(90); quadros(5);
+  preLiga = 1;
+  { int pc = preChamado, pa = preAdotou;
+    lmus_versao_trocar(LMK_CLIPE);
+    CHECA(lmus_versao() == LMK_MUSICA && de(A));                       // the sound has not been cut
+    ATE(preChamado == pc + 1);                                         // resolved, now warming up the video
+    ATE(NO_CLIPE());                                                   // adopted, seamlessly
+    CHECA(preAdotou == pa + 1 && PERTO(lmus_pos(), 90)); }
+  preLiga = 0;
 }
 
 int main(int c, char **v) {

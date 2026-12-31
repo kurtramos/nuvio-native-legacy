@@ -658,6 +658,12 @@ int android_botoes_definir(const char *lista) {
 int android_abrir_app(const char *pacote) {
   return chamarBool("abrirApp", "(Ljava/lang/String;)Z", pacote, NULL);
 }
+int android_abrir_smarttube(const char *id) {
+  return chamarBool("abrirVideoSmartTube", "(Ljava/lang/String;)Z", id, NULL);
+}
+int android_abrir_youtube(const char *id) {
+  return chamarBool("abrirVideoYouTube", "(Ljava/lang/String;)Z", id, NULL);
+}
 int android_abrir_externo(const char *url, const char *titulo, const char *pacote) {
   JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
   jobject act = (jobject)SDL_AndroidGetActivity();

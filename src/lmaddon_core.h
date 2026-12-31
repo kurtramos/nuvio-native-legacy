@@ -82,6 +82,8 @@ typedef struct {
 } LmaStream;
 enum { LMA_ST_OK = 0, LMA_ST_SEM, LMA_ST_CIFRADO, LMA_ST_INSEGURO };
 int  lma_stream_ler(const char *json, LmaStream *s);
+// A refusal (401/403) that asks for a token, and not for another app.
+int  lma_pede_token(const char *corpo);
 
 // --- a mesma musica -------------------------------------------------------------
 // 0 = outra musica (ou falta artista ou duracao para saber); 1..100 = quao certo.

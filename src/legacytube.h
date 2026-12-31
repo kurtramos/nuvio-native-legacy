@@ -15,6 +15,7 @@
 // conta Nuvio, Trakt ou Discord (jfid.h, id_privado): o id "yt:" nao e titulo.
 #ifndef NV_LEGACYTUBE_H
 #define NV_LEGACYTUBE_H
+#include <string.h>
 #include <stddef.h>
 #include "ltplayer.h"
 
@@ -92,6 +93,18 @@ void legacytube_relacionados_garantir(const char *id);
 int  legacytube_estado_slot(int slot);
 int  legacytube_itens_slot(int slot, LtItem *out, int max);
 const char *legacytube_erro_slot(int slot);
+// YouTube refused to answer because it takes the app for a robot. It is not this video: every one
+// fails until YouTube lets go. `e` is the "erro" of an answer.
+#define LT_MSG_BLOQUEIO "O YouTube está bloqueando a reprodução agora"
+static inline int legacytube_bloqueio(const char *e) {
+  return e && (strstr(e, "NotBot") || strstr(e, "not a bot") || strstr(e, "temporarily blocked") || strstr(e, "ReCaptcha"));
+}
+// Once: 1 = the video somebody opened was refused like that, and which one it was.
+int  legacytube_recusado(LtItem *it);
+// The video in the YouTube app of this device (its page in the store when there is none). 0 = nothing opened.
+int  legacytube_abrir_fora(const LtItem *it);
+// The same in SmartTube. NULL only asks: 1 = it is installed.
+int  legacytube_abrir_smarttube(const LtItem *it);
 // A fileira de parada (kiosk de musica/filmes) veio de OUTRO pais, porque o
 // YouTube Charts nao tem parada do pais pedido (PH, SG, MY, TH, VN...): 1 e o
 // codigo dele em `dst` ("US"); a tela mostra "Em alta · US". 0 = pais pedido.

@@ -292,6 +292,14 @@ static void canPausar(void) {
   if (noAr(&can.it) && player_mini_pagina_ativo()) player_mini_alternar_pausa();
   else if (can.it.id[0] && !legacytube_abrindo()) { can.quer = 1; can.espera = can.falhas = 0; can.querEm = SDL_GetTicks(); }
 }
+// YouTube refused the video: the next one of the channel would be refused too, so it waits for the person.
+static void canRecusou(void) { can.pediuEm = 0; can.quer = 0; can.espera = 1; canMostrar(); }
+static int canDeNovo(const LtItem *it) {
+  if (!canNaTela() || strcmp(it->id, can.it.id)) return 0;
+  can.quer = 1; can.espera = can.falhas = 0; can.querEm = SDL_GetTicks();
+  canMostrar();
+  return 1;
+}
 static void canTocar(Uint32 agora) {
   long long pos = can.doInicio ? 0 : (long long)time(NULL) - can.ini;
   if (noAr(&can.it) && player_mini_ativo()) {   // ja e ele (o do canto, ou o mesmo de novo)
@@ -501,14 +509,15 @@ static int canProgEm(int ch, const CanLista *l, long long t, LtcnProg *o) {
 
 // --- o menu do OK ---------------------------------------------------------------------------
 static void canMenu(void) {
-  static const int ordem[] = { AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA };
-  menuDaPagina = 0; menuN = 0; menuFoco = 0; menuAberto = 1;
+  static const int ordem[] = { AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_YOUTUBE, AC_SMARTTUBE, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA };
+  menuDaPagina = menuRecusado = 0; menuN = 0; menuFoco = 0; menuAberto = 1;
   memset(&menuItem, 0, sizeof menuItem);
   if (can.it.id[0]) menuItem = can.it;
   else snprintf(menuItem.titulo, sizeof menuItem.titulo, "%s", canNome(can.sel));
   for (size_t i = 0; i < sizeof ordem / sizeof ordem[0]; i++) {
     int a = ordem[i];
-    if (!can.it.id[0] && (a == AC_C_PAUSA || a == AC_C_PAGINA || a == AC_C_VIDEO)) continue;
+    if (!can.it.id[0] && (a == AC_C_PAUSA || a == AC_C_PAGINA || a == AC_C_VIDEO || a == AC_YOUTUBE || a == AC_SMARTTUBE)) continue;
+    if (a == AC_SMARTTUBE && !legacytube_abrir_smarttube(NULL)) continue;
     if (a == AC_C_PLAYER && (faixaSegura() || !(noAr(&can.it) && player_mini_pagina_ativo()))) continue;
     menuAcoes[menuN++] = a;
   }

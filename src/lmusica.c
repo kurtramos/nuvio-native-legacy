@@ -11,6 +11,7 @@
 #include "ilha.h"
 #include "js.h"
 #include "ltbib.h"
+#include "perfiltv.h"
 #include "perfis.h"
 #include "player.h"
 #include "rede.h"
@@ -254,8 +255,10 @@ typedef struct {
   int versao;           // LMK_MUSICA or LMK_CLIPE
   LmkPar par;
 } Resolvido;
-static Resolvido res, pre;
-static int gerRes, gerPre;
+static Resolvido res, pre, tsRes;
+static int gerRes, gerPre, gerTroca;
+enum { D_RES = 0, D_PRE, D_TROCA };   // which resolve slot a request fills
+static int gerDest(int d) { return d == D_PRE ? gerPre : d == D_TROCA ? gerTroca : gerRes; }
 static LmusResolvedorExt resolvedorExt;
 static LmusHistExt histExt;
 
@@ -264,11 +267,11 @@ void lmus_definir_hist_externo(LmusHistExt fn) { histExt = fn; }
 
 int lmus_id_local(const char *id) { return id && (!strncmp(id, "loc:", 4) || !strncmp(id, "sub:", 4)); }
 
-typedef struct { int ger, qualidade, proxima, quer; char id[64], yt[24]; LmaQuero q; LtItem it; } PedidoR;   // yt: the song that plays in the place of `id`
+typedef struct { int ger, qualidade, destino, quer; char id[64], yt[24]; LmaQuero q; LtItem it; } PedidoR;   // yt: the song that plays in the place of `id`
 static int resolverParou(void *u) {
   const PedidoR *p = u;
   int r;
-  pthread_mutex_lock(&trava); r = p->ger != (p->proxima ? gerPre : gerRes); pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&trava); r = p->ger != gerDest(p->destino); pthread_mutex_unlock(&trava);
   return r;
 }
 
@@ -276,7 +279,7 @@ static int resolverParou(void *u) {
 // addon nenhum isto volta na hora.
 static int porAddon(PedidoR *p, Resolvido *r) {
   LmaToca *t = calloc(1, sizeof *t);
-  int ok = t && lmaddon_resolver(&p->q, !p->proxima, t, resolverParou, p);
+  int ok = t && lmaddon_resolver(&p->q, p->destino == D_RES, t, resolverParou, p);
   if (ok) {
     memset(r, 0, sizeof *r);
     snprintf(r->url, sizeof r->url, "%s", t->url); snprintf(r->codec, sizeof r->codec, "%s", t->codec);
@@ -352,7 +355,7 @@ static void juntarTentada(LmaQuero *q, const char *ch) {
 }
 static void *fioResolver(void *a) {
   PedidoR *p = a;
-  Resolvido *r = calloc(1, sizeof *r), *alvo = p->proxima ? &pre : &res;
+  Resolvido *r = calloc(1, sizeof *r), *alvo = p->destino == D_PRE ? &pre : p->destino == D_TROCA ? &tsRes : &res;
   int ok = 0, ytJa = 0;
   LmkPar par;
   memset(&par, 0, sizeof par);
@@ -391,14 +394,14 @@ pronto:
   ok = ok && r->url[0] && !r->erro[0];
   if (!r->versao) r->versao = LMK_MUSICA;
   r->par = par;
-  printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->proxima ? "(proxima) " : "", p->id,
+  printf("[legacymusic] resolver %s%s: %s%s, %d trecho(s)%s%s\n", p->destino == D_PRE ? "(proxima) " : p->destino == D_TROCA ? "(troca) " : "", p->id,
          ok ? (r->versao == LMK_CLIPE ? "video" : "audio") : "falhou: ", ok ? "" : (r->erro[0] ? r->erro : "sem resposta"), r->nTr,
          r->codec[0] ? " " : "", r->codec);
   fflush(stdout);
   if (!ok && !r->erro[0]) snprintf(r->erro, sizeof r->erro, "sem resposta");
 fim:
   pthread_mutex_lock(&trava);
-  if (p->ger == (p->proxima ? gerPre : gerRes)) {
+  if (p->ger == gerDest(p->destino)) {
     if (ok) {
       *alvo = *r;
       alvo->pronto = 1;
@@ -446,22 +449,23 @@ static int redeCelular(void) {
   free(r);
   return s;
 }
-static int pedirResolver(const LtItem *it, int proxima) {
+static int pedirResolver(const LtItem *it, int destino, int forcarQuer) {
   PedidoR *p = calloc(1, sizeof *p);
   pthread_t t;
   if (!p) return 0;
   pthread_mutex_lock(&trava);
-  if (proxima) { gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; p->ger = gerPre; }
+  if (destino == D_PRE) { gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; p->ger = gerPre; }
+  else if (destino == D_TROCA) { gerTroca++; tsRes.pronto = tsRes.falhou = 0; tsRes.id[0] = 0; p->ger = gerTroca; }
   else p->ger = gerRes;
   pthread_mutex_unlock(&trava);
-  p->proxima = proxima;
+  p->destino = destino;
   p->qualidade = ajustes_lm_qualidade();
   snprintf(p->id, sizeof p->id, "%s", it->id);
-  p->it = *it; p->quer = querDe(it->id);
+  p->it = *it; p->quer = forcarQuer ? forcarQuer : querDe(it->id);
   // On a phone away from Wi-Fi the setting gives the song; the switch still obeys the person.
-  if (p->quer != LMK_MUSICA && !(querDela && !strcmp(querId, it->id)) && ajustes_lm_clipe_so_wifi() && redeCelular()) p->quer = LMK_MUSICA;
+  if (!forcarQuer && p->quer != LMK_MUSICA && !(querDela && !strcmp(querId, it->id)) && ajustes_lm_clipe_so_wifi() && redeCelular()) p->quer = LMK_MUSICA;
   montarQuero(it, &p->q);
-  if (!proxima) { memcpy(p->q.tent, tentadas, sizeof tentadas); p->q.nTent = nTentadas; }
+  if (destino == D_RES) { memcpy(p->q.tent, tentadas, sizeof tentadas); p->q.nTent = nTentadas; }
   if (pthread_create(&t, NULL, fioResolver, p) != 0) { free(p); return 0; }
   pthread_detach(t);
   return 1;
@@ -487,7 +491,13 @@ static int timerModo;          // 0 desligado, 1..4 minutos, 5 fim da musica
 static Uint32 timerFim;        // SDL_GetTicks do fim (minutos)
 static int timerParando;       // o volume ja esta descendo para parar
 
+#ifdef NV_ANDROID
+static void trocaSuaveCancelar(void);
+#endif
 static void pararSom(void) {
+#ifdef NV_ANDROID
+  trocaSuaveCancelar();
+#endif
   if (urlAtual[0]) {
     const char *u = video_url_atual();
     if (u && !strcmp(u, urlAtual)) video_parar();
@@ -535,7 +545,7 @@ static void resolverAtual(void) {
   pthread_mutex_unlock(&trava);
   estado = LM_RESOLVENDO;
   if (res.pronto) return;
-  if (!pedirResolver(&fila[ci], 0)) estado = LM_PARADO;
+  if (!pedirResolver(&fila[ci], D_RES, 0)) estado = LM_PARADO;
 }
 // A mesma musica, de novo, por outro lugar. `falhouAtual` = o de agora nao serviu.
 // (voltarSeg is always a place in the SONG; the video that opens turns it into its own.)
@@ -566,7 +576,7 @@ static int outraFonte(int falhouAtual) {
   pthread_mutex_lock(&trava); gerRes++; res.pronto = res.falhou = 0; pthread_mutex_unlock(&trava);
   voltarSeg = onde;
   estado = LM_RESOLVENDO;
-  if (pedirResolver(&fila[ci], 0)) return 1;
+  if (pedirResolver(&fila[ci], D_RES, 0)) return 1;
   estado = LM_PARADO;
   return 0;
 }
@@ -590,14 +600,89 @@ int lmus_versoes(void) {
   return tocaPar.clipe.id[0] && (tocaPar.musica.id[0] || tocaPar.tipo == LMK_MUSICA);
 }
 const char *lmus_clipe_id(void) { return tocaPar.clipe.id; }
-void lmus_versao_trocar(int v) {
+#ifdef NV_ANDROID
+// --- SEAMLESS SONG <-> VIDEO SWITCH ------------------------------------------------
+// Instead of stopping the sound and opening the other version from cold (a gap of a
+// second or two), the other version is resolved and warmed up in a second pipeline
+// while the current one keeps playing; the swap happens only when it is ready
+// (video_precarregar_adotar, adopted by the ordinary apply block). Anything not ready
+// in time, or that fails, falls back to trocarImediato (the old, brief cut). Off on
+// weak boxes (one video decoder at a time) and when source preloading is turned off.
+static int      tsVer;         // target version (0 = no switch in flight)
+static char     tsId[64];      // the song being switched
+static unsigned tsTok;         // the preload token (0 = not preloading yet)
+static Uint32   tsDesde;       // when it started, for the timeout
+static int      tsFase;        // 0 resolving, 1 preloading
+static double   tsPos;         // where to continue, in the song's timeline
+static void trocarImediato(int v);
+static void trocaSuaveCancelar(void) {
+  if (!tsVer) return;
+  if (tsTok) video_precarregar_cancelar(tsTok);
+  pthread_mutex_lock(&trava); gerTroca++; tsRes.pronto = tsRes.falhou = 0; tsRes.id[0] = 0; pthread_mutex_unlock(&trava);
+  tsVer = 0; tsTok = 0; tsFase = 0;
+}
+static int trocaSuaveIniciar(int v, int ci) {
+  if (ptv_gpu_fraca_atual() || !ajustes_fonte_precarregar()) return 0;
+  tsVer = v; tsFase = 0; tsTok = 0; tsPos = lugarNaMusica(); tsDesde = SDL_GetTicks() | 1u;
+  snprintf(tsId, sizeof tsId, "%s", fila[ci].id);
+  if (!pedirResolver(&fila[ci], D_TROCA, v)) { tsVer = 0; return 0; }
+  return 1;
+}
+static void trocaSuaveFalhou(void) { int v = tsVer; trocaSuaveCancelar(); trocarImediato(v); }
+static void trocaSuavePasso(int naTela) {
   int ci = atualIdx();
-  if (ci < 0 || (v != LMK_MUSICA && v != LMK_CLIPE) || v == tocaVersao) return;
+  if (!tsVer) return;
+  // The ground moved under it: give up quietly (a later tap still works).
+  if (!naTela || ci < 0 || strcmp(fila[ci].id, tsId) || estado != LM_TOCANDO || !urlAtual[0] || player_aberto() || trailer_aberto()) { trocaSuaveCancelar(); return; }
+  if (SDL_GetTicks() - tsDesde > 9000u) { trocaSuaveFalhou(); return; }
+  if (tsFase == 0) {
+    int pronto = 0, falhou = 0;
+    pthread_mutex_lock(&trava);
+    if (tsRes.ger == gerTroca) { if (tsRes.pronto) pronto = 1; else if (tsRes.falhou) falhou = 1; }
+    pthread_mutex_unlock(&trava);
+    if (falhou) { trocaSuaveFalhou(); return; }
+    if (pronto) {
+      double pos = tsPos;
+      char cab[440];
+      unsigned tok = (SDL_GetTicks() | 1u) & 0x7fffffffu;
+      if (tsRes.versao == LMK_CLIPE) { pos = lmk_para_clipe(tsRes.tr, tsRes.nTr, tsPos); if (tsRes.dur > 8 && pos > (double)tsRes.dur - 4.0) pos = (double)tsRes.dur - 4.0; }
+      else { double fim = tsRes.dur > 0 ? (double)tsRes.dur : (double)tocaPar.musica.dur; if (fim > 8.0 && pos > fim - 4.0) pos = pos > fim + 10.0 ? 0.0 : fim - 4.0; }
+      snprintf(cab, sizeof cab, "User-Agent: %s", tsRes.ua);
+      if (!tok || !video_precarregar(tsRes.url, tsRes.ua[0] ? cab : "", pos, 0.0, 0, 0, tok, "", tsRes.kbps)) { trocaSuaveFalhou(); return; }
+      tsTok = tok; tsFase = 1;
+    }
+  } else {
+    int st = video_precarregar_estado(tsTok);
+    if (st == 2) {   // warmed up: prime the apply block to adopt it this frame, without cutting the sound first
+      voltarSeg = tsPos; querId[0] = 0; querDela = 0; preId[0] = 0;
+      pthread_mutex_lock(&trava); tsRes.ger = ++gerRes; res = tsRes; res.pronto = 1; res.falhou = 0; pthread_mutex_unlock(&trava);
+      estado = LM_RESOLVENDO;
+      video_precarregar_adotar(tsTok);
+      tsVer = 0; tsTok = 0; tsFase = 0;
+    } else if (st != 1) {   // 0 gone or -1 failed
+      trocaSuaveFalhou();
+    }
+  }
+}
+#endif
+static void trocarImediato(int v) {
+  int ci = atualIdx();
+  if (ci < 0) return;
   snprintf(querId, sizeof querId, "%s", fila[ci].id); querDela = v;
-  if (!strcmp(preId, fila[ci].id)) lmus_versao_mudou();   // it repeats, and was ready as the other one
+  if (!strcmp(preId, fila[ci].id)) lmus_versao_mudou();
   if (estado == LM_PARADO) { tocaVersao = v; return; }
   outraFonte(0);
   tocaVersao = v;
+}
+void lmus_versao_trocar(int v) {
+  int ci = atualIdx();
+  if (ci < 0 || (v != LMK_MUSICA && v != LMK_CLIPE) || v == tocaVersao) return;
+#ifdef NV_ANDROID
+  if (tsVer == v) return;                                 // already on its way
+  trocaSuaveCancelar();
+  if (estado == LM_TOCANDO && urlAtual[0] && trocaSuaveIniciar(v, ci)) return;   // keep the sound, warm up the other one, then swap
+#endif
+  trocarImediato(v);
 }
 void lmus_versao_mudou(void) {   // the setting changed: the next one was made ready by the old rule
   pthread_mutex_lock(&trava); gerPre++; pre.pronto = pre.falhou = 0; pre.id[0] = 0; pthread_mutex_unlock(&trava);
@@ -751,6 +836,52 @@ int lmus_salvar_alternar(const LtItem *it) {
     salvar[nSalvar].it = *it; snprintf(salvar[nSalvar].de, sizeof salvar[0].de, "%s", quem); nSalvar++;
   } else ilha_avisar("legacymusic", ILHA_INFO, "aj_heart", i18n("Muitas tentativas. Espere um minuto e tente de novo."), 3500u, 0);
   return lmus_salvar_passo() | mudou;
+}
+// --- upgrade the current song to a lossless source ------------------------------------
+static char melhorarId[64];        // the song being upgraded ("" = none)
+static Uint32 melhorarDesde;       // when the ask started
+static int seloSemPerdas(const char *s) {
+  if (strstr(s, "Hi-Res") || strstr(s, "Lossless")) return 1;
+  { char c[16]; size_t i; for (i = 0; i + 1 < sizeof c && s[i] && s[i] != ' '; i++) c[i] = s[i]; c[i] = 0; return lms_codec_sem_perdas(c); }
+}
+int lmus_pode_melhorar(void) {
+  int ci = atualIdx();
+  if (ci < 0 || (estado != LM_TOCANDO && estado != LM_PAUSADO)) return 0;
+  if (tocaVersao != LMK_MUSICA || lmus_id_local(fila[ci].id)) return 0;
+  if (!codecAtual[0] || (lms_codec_sem_perdas(codecAtual) && bitsAtual >= 16)) return 0;   // nothing known, or already lossless
+  return lmaddon_n() > 0;   // some music source to try
+}
+void lmus_melhorar(void) {
+  int ci = atualIdx();
+  if (!lmus_pode_melhorar() || ci < 0) return;
+  snprintf(melhorarId, sizeof melhorarId, "%s", fila[ci].id);
+  melhorarDesde = SDL_GetTicks() | 1u;
+  lmaddon_fontes_pedir(&fila[ci]);
+  ilha_avisar("lmupgrade", ILHA_INFO, "aj_gem", i18n("Procurando uma fonte sem perdas…"), 20000u, 0);
+}
+static void passoMelhorar(void) {
+  LmaFonte f[LMA_TODAS];
+  int n, ci = atualIdx(), melhor = -1, pend = 0;
+  const char *atual;
+  if (!melhorarDesde) return;
+  if (ci < 0 || strcmp(fila[ci].id, melhorarId)) { melhorarDesde = 0; ilha_retirar("lmupgrade"); return; }
+  n = lmaddon_fontes(f, LMA_TODAS);
+  atual = lmus_fonte();
+  for (int i = 0; i < n; i++) {
+    if (f[i].estado == LMF_PERGUNTANDO) pend = 1;
+    else if (melhor < 0 && f[i].estado == LMF_TEM && seloSemPerdas(f[i].selo) && strcmp(f[i].chave, atual)) melhor = i;
+  }
+  if (melhor >= 0) {
+    char msg[90];
+    snprintf(msg, sizeof msg, i18n("Melhorando para %s"), f[melhor].selo[0] ? f[melhor].selo : i18n("sem perdas"));
+    lmaddon_escolher(melhorarId, f[melhor].chave);
+    melhorarDesde = 0;
+    ilha_avisar("lmupgrade", ILHA_OK, "aj_gem", msg, 3000u, 0);
+    lmus_fonte_mudou();
+  } else if (!pend || SDL_GetTicks() - melhorarDesde > 15000u) {
+    melhorarDesde = 0;
+    ilha_avisar("lmupgrade", ILHA_INFO, "aj_info", i18n("Nenhuma fonte com melhor qualidade"), 3000u, 0);
+  }
 }
 void lmus_fonte_mudou(void) {
   agoraFonte[0] = 0;
@@ -1078,7 +1209,8 @@ static void falhou(const char *porque) {
   int pausada = voltarPausado || estado == LM_PAUSADO;
   int ci = atualIdx(), semRede = ci >= 0 && !lmus_id_local(fila[ci].id) && !temRede();
   pararSom();
-  snprintf(m, sizeof m, "%s", semRede ? i18n("Sem internet. Toque em Tocar quando ela voltar.") : i18n("Não deu para tocar esta música"));
+  snprintf(m, sizeof m, "%s", semRede ? i18n("Sem internet. Toque em Tocar quando ela voltar.")
+           : legacytube_bloqueio(porque) ? i18n(LT_MSG_BLOQUEIO) : i18n("Não deu para tocar esta música"));
   printf("[legacymusic] falha: %s\n", porque ? porque : "?");
   fflush(stdout);
   ilha_avisar("legacymusic", ILHA_ERRO, "aj_music", m, 4000u, 0);
@@ -1230,6 +1362,9 @@ void lmus_passo(int naTela) {
   char erro[200] = "";
   timerVigiar();
   duracaoDoTocador();
+#ifdef NV_ANDROID
+  trocaSuavePasso(naTela);
+#endif
   // YouTube did not answer about the video: its song plays, instead of a wheel that turns for ever.
   { static int g; static Uint32 desde;
     if (g != gerRes) { g = gerRes; desde = SDL_GetTicks(); }
@@ -1408,7 +1543,7 @@ void lmus_passo(int naTela) {
     const LtItem *px = proximaDaFila();
     if (px && px->id[0] && d > 0 && d - ps < 30.0 && d - ps > 1.0 && strcmp(preId, px->id)) {
       snprintf(preId, sizeof preId, "%s", px->id);   // uma vez por musica (falhou: resolve na hora)
-      pedirResolver(px, 1);
+      pedirResolver(px, D_PRE, 0);
     }
   }
   // A ultima da fila tocando: a continuacao e pedida ja, para nao haver pausa.
@@ -1425,6 +1560,7 @@ void lmus_passo(int naTela) {
                   q >= 0 ? nomeTrecho(trechos[q].categoria) : i18n("Trecho pulado"), 2500u, 0);
     }
   }
+  passoMelhorar();
 }
 
 int lmus_audio_detalhe(char *codec, size_t nc, int *bits, int *hz, int *kbps,

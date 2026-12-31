@@ -474,6 +474,7 @@ static void acharCodec(const char *s, char *dst, size_t n) {
 static int ehHiRes(const char *s) {
   return contem(s, "hi-res") || contem(s, "hires") || contem(s, "hi_res") || numeroDoTexto(s, "bit") >= 24;
 }
+int lma_pede_token(const char *c) { return c && contem(c, "token") && !contem(c, "bitchord_auth"); }
 int lma_busca_ler(const char *json, LmaFaixa *out, int max) {
   const char *f, *a, *e;
   int n = 0;

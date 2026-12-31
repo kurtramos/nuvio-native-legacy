@@ -127,6 +127,9 @@ int  lmus_salvar_alternar(const LtItem *it);
 int  lmus_salvar_passo(void);
 int  lmus_salva(const char *id);        // esta nas salvas (tambem a de um addon)
 void lmus_fonte_mudou(void);             // "Tocar de" mudou: a atual segue pela nova fonte
+// Upgrade the song now playing to a lossless source, if one is worth trying.
+int  lmus_pode_melhorar(void);           // a lossy song, not local, with music sources to try
+void lmus_melhorar(void);                // ask who has it and switch to the best lossless one
 
 
 // --- the song or its official video (lmclipe.h) ---------------------------------

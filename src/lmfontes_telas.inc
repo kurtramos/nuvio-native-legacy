@@ -351,11 +351,11 @@ static float corpoVarios(float x, float y, float w) {
   snprintf(s, sizeof s, i18n("%d links"), varN);
   T(et, s, x, y, w - wd - 14.0f * U, C1, 1.0f); y += altE(et) + 8.0f * U;
   for (int i = 0; i < varN; i++, y += h) {
-    int e = varR[i].est, ok = e == LMC_OK, ja = e == LMC_JATEM || e == LMC_JATEM_IGUAL, meio = e == LMC_FILMES || e == LMC_CHEIO || e == LMC_PRESO;
+    int e = varR[i].est, ok = e == LMC_OK, ja = e == LMC_JATEM || e == LMC_JATEM_IGUAL, meio = e == LMC_FILMES || e == LMC_CHEIO || e == LMC_PRESO || e == LMC_TOKEN;
     float d = 34.0f * U, tx = x + d + 14.0f * U, yc = y + h * 0.5f, yy = yc - (altE(e1) + altE(e2) + 1.0f * U) * 0.5f;
     Cor c = ok || ja ? CBOM : e < 0 || e == LMC_RODANDO ? C3 : meio ? CAMB : (Cor){ 255, 156, 148 };
     const char *m = e < 0 ? i18n("Esperando a vez") : e == LMC_RODANDO ? i18n("Verificando…") : ok ? i18n("Adicionado") : ja ? i18n("Você já tem este")
-                  : e == LMC_FILMES ? i18n("Filmes e séries, não música. Não adicionado") : e == LMC_CHEIO ? i18n("A sua lista está cheia. Não adicionado") : e == LMC_PRESO ? i18n("Só funciona no app dele. Não adicionado")
+                  : e == LMC_FILMES ? i18n("Filmes e séries, não música. Não adicionado") : e == LMC_CHEIO ? i18n("A sua lista está cheia. Não adicionado") : e == LMC_PRESO ? i18n("Só funciona no app dele. Não adicionado") : e == LMC_TOKEN ? i18n("Precisa de um código de acesso. Não adicionado")
                   : e == LMC_INSEGURO ? i18n("O link não é seguro. Não adicionado") : e == LMC_SEM ? i18n("Sem resposta deste link. Não adicionado") : i18n("Isso não é um link de addon. Não adicionado");
     if (medindo) continue;
     if (e == LMC_RODANDO) giro(x + 5.0f * U, yc - 12.0f * U, 24.0f * U, cAc, 1.0f);

@@ -364,6 +364,9 @@ static void testar_casar(void) {
   assert(!lma_casar("Song - (Part 1)", "A", 200, "Song - (Part 2)", "A", 200) && lma_casar("Song - (Official Video)", "A", 200, "Song", "A", 200) == 100);
   assert(!lma_casar("Hello - With You", "A", 190, "Hello", "A", 190) && !lma_casar("Hello (With You)", "A", 190, "Hello", "A", 190) && lma_casar("Hello (with Ray Sol)", "A", 190, "Hello", "A", 190) == 75);
   // Um numero e do nome; um ano perto de um enfeite, nao.
+  // The next copy asked for in an addon: the single is the same song, the version with another singer is not.
+  assert(lma_casar("Blue Hour", "Mara Lin, Ray Sol", 233, "Blue Hour (Single Version)", "Mara Lin", 233) >= 60);
+  assert(!lma_casar("Blue Hour", "Mara Lin, Ray Sol", 233, "Blue Hour (ANA Version)", "Mara Lin", 233) && !lma_casar("Blue Hour", "Mara Lin, Ray Sol", 233, "Blue Hour (Ray Sol Version)", "Mara Lin", 233));
   assert(!lma_casar("Interlude 2 Official Audio", "A", 60, "Interlude", "A", 61) && !lma_casar("Interlude 2 (Official Audio)", "A", 60, "Interlude", "A", 61));
   assert(lma_casar("Big Town - 1999 (2019 Remaster)", "Big Town", 379, "1999", "Big Town", 379) == 100 && lma_casar("Big Town - Audio (Official Video)", "Big Town", 200, "Audio", "Big Town", 200) == 100);
   assert(lma_casar("Big Town - 2009 Remastered Version", "Big Town", 380, "Big Town", "Big Town", 380) == 100 && lma_casar("Big Town - 1998 Digital Remaster", "Big Town", 380, "Big Town", "Big Town", 380) == 100);

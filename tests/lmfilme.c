@@ -43,12 +43,15 @@ int main(void) {
 #define VAR(t, r, c, u) "#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=" t ",_AVG-BANDWIDTH=9,BANDWIDTH=99999999,CODECS=\"" c "\",RESOLUTION=" r ",STABLE-VARIANT-ID=\"x\"\r\n" u "\r\n"
     const char *M = "#EXTM3U\r\n#EXT-X-I-FRAME-STREAM-INF:AVERAGE-BANDWIDTH=700000,CODECS=\"avc1.64001f\",RESOLUTION=486x486,URI=\"https://h/i.m3u8\"\r\n"
       VAR("2158840", "768x768", "avc1.64001f", "https://h/768.m3u8") VAR("257366", "360x360", "avc1.64001f", "https://h/360.m3u8") VAR("777775", "486x486", "avc1.64001f", "https://h/486a.m3u8")
-      VAR("1113206", "486x486", "avc1.64001f", "https://h/486b.m3u8") VAR("1540718", "486x486", "avc1.64001f", "https://h/486c.m3u8") VAR("900000", "486x486", "hvc1.2", "https://h/h.m3u8") VAR("2956628", "960x960", "avc1.64001f", "https://h/960.m3u8");
+      VAR("1113206", "486x486", "avc1.64001f", "https://h/486b.m3u8") VAR("1540718", "486x486", "avc1.64001f", "https://h/486c.m3u8") VAR("900000", "486x486", "hvc1.2", "https://h/h.m3u8") VAR("2956628", "960x960", "avc1.64001f", "https://h/960.m3u8")
+      VAR("3882586", "1080x1080", "avc1.640020", "https://h/1080.m3u8") VAR("8306743", "2160x2160", "hvc1.2", "https://h/2160.m3u8");
     const char *F = "#EXTM3U\n#EXT-X-MAP:URI=\"c_-.mp4\",BYTERANGE=\"817@0\"\n#EXTINF:3.0,\t\n#EXT-X-BYTERANGE:44@817\nc_-.mp4\n#EXTINF:3.0,\t\nc_-.mp4\n#EXT-X-ENDLIST\n";
     CHECA(lmf_anim_links(P, l, 3) == 2 && !strcmp(l[0], "https://mvod.itunes.apple.com/a/v4/T_default.m3u8") && !strcmp(l[1], "https://mvod.itunes.apple.com/a/v4/S_default.m3u8"));
     CHECA(lmf_anim_links(P, l, 1) == 1 && lmf_anim_links("", l, 3) == 0 && lmf_anim_links(NULL, l, 3) == 0);
     CHECA(lmf_anim_variante(M, 500, 1300000, v, sizeof v) == 486 && !strcmp(v, "https://h/486b.m3u8"));
     CHECA(lmf_anim_variante(M, 800, 2600000, v, sizeof v) == 768 && !strcmp(v, "https://h/768.m3u8"));
+    CHECA(lmf_anim_variante(M, 1080, 5000000, v, sizeof v) == 1080 && !strcmp(v, "https://h/1080.m3u8"));
+    CHECA(lmf_anim_variante(M, 1080, 3000000, v, sizeof v) == 960);   // too heavy at 1080: the next one
     CHECA(lmf_anim_variante(VAR("900000", "486x648", "avc1.64001f", "https://h/t.m3u8"), 800, 2600000, v, sizeof v) == 0);   // the tall film
     CHECA(lmf_anim_variante(VAR("900000", "486x486", "avc1.64001f", "http://h/t.m3u8"), 800, 2600000, v, sizeof v) == 0 && lmf_anim_variante("#EXT-X-STREAM-INF:", 800, 1, v, sizeof v) == 0);
     CHECA(lmf_anim_arquivo(F, "https://h/a/v.m3u8", u, sizeof u) && !strcmp(u, "https://h/a/c_-.mp4"));

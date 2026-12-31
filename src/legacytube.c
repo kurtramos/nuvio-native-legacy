@@ -31,6 +31,7 @@
 #include <time.h>
 #include <SDL2/SDL.h>
 #ifdef NV_ANDROID
+#include "android.h"
 #include <jni.h>
 #endif
 
@@ -43,6 +44,7 @@ static struct {
   char paisReserva[4];     // parada de outro pais (LegacyTube.kt "reserva": 1): "US"
 } slots[LT_SLOTS];
 static char erroTocar[200];
+static LtItem recusado;          // the refused video, until the screen asks (com trava)
 // O video que acabou no fim (reproducao automatica do "A seguir").
 static char terminouId[24];
 static int terminouPend;
@@ -363,7 +365,34 @@ int legacytube_pais_reserva_slot(int slot, char *dst, size_t n) {
   pthread_mutex_unlock(&trava);
   return tem;
 }
-const char *legacytube_erro_slot(int slot) { return slot >= 0 && slot < LT_SLOTS ? slots[slot].erro : ""; }
+const char *legacytube_erro_slot(int slot) {
+  const char *e = slot >= 0 && slot < LT_SLOTS ? slots[slot].erro : "";
+  return legacytube_bloqueio(e) ? i18n(LT_MSG_BLOQUEIO) : e;
+}
+int legacytube_recusado(LtItem *it) {
+  int r;
+  pthread_mutex_lock(&trava);
+  r = recusado.id[0] != 0;
+  if (r) { *it = recusado; recusado.id[0] = 0; }
+  pthread_mutex_unlock(&trava);
+  return r;
+}
+int legacytube_abrir_smarttube(const LtItem *it) {
+#ifdef NV_ANDROID
+  return (!it || it->id[0]) && android_abrir_smarttube(it ? it->id : "");
+#else
+  (void)it;
+  return 0;
+#endif
+}
+int legacytube_abrir_fora(const LtItem *it) {
+#ifdef NV_ANDROID
+  return it && it->id[0] && android_abrir_youtube(it->id);
+#else
+  (void)it;
+  return 0;
+#endif
+}
 int legacytube_estado(void) { return legacytube_estado_slot(LT_SLOT_INICIO); }
 int legacytube_itens(LtItem *out, int max) { return legacytube_itens_slot(LT_SLOT_INICIO, out, max); }
 const char *legacytube_erro(void) { return legacytube_erro_slot(LT_SLOT_INICIO); }
@@ -443,6 +472,7 @@ static void *fioTocar(void *a) {
   } else if (vale) {
     pend.falhou = 1;
     snprintf(erroTocar, sizeof erroTocar, "%s", e[0] ? e : "sem resposta");
+    if (!t->troca && !t->forcado && t->modo == LT_VIDEOS && t->retry403 <= 0 && legacytube_bloqueio(e)) recusado = t->it;
   }
   pthread_mutex_unlock(&trava);
   printf("[legacytube] %s %s: %s%s, %d trecho(s) do SponsorBlock%s\n", t->troca ? "troca" : "resolver", t->it.id,
@@ -470,7 +500,7 @@ static int disparar(Tocar *t) {
   pthread_t f;
   pthread_mutex_lock(&trava);
   if (pend.resolvendo) { pthread_mutex_unlock(&trava); free(t); return 0; }
-  pend.resolvendo = 1; pend.pronto = pend.falhou = 0;
+  pend.resolvendo = 1; pend.pronto = pend.falhou = 0; recusado.id[0] = 0;
   t->ger = pend.ger; pend.doCelular = t->forcado == 1;
   pthread_mutex_unlock(&trava);
   if (pthread_create(&f, NULL, fioTocar, t) != 0) {
@@ -852,7 +882,8 @@ void legacytube_passo(int naTela) {
   pthread_mutex_unlock(&trava);
   if (falhou && !pend.renovacao) {   // a renovacao que falha tem a vez seguinte, abaixo
     char m[300];
-    snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
+    if (legacytube_bloqueio(erroTocar)) snprintf(m, sizeof m, "%s", i18n(LT_MSG_BLOQUEIO));
+    else snprintf(m, sizeof m, i18n("Não deu para abrir este vídeo: %s"), erroTocar);
     ilha_avisar("legacytube", ILHA_ERRO, "aj_video", m, 5000u, 0);
   }
   // Saiu da tela do LegacyTube antes de o video resolver (voltou, abriu um

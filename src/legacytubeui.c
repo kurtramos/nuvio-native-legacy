@@ -161,6 +161,7 @@ enum { AC_TOCAR, AC_INICIO, AC_DEPOIS, AC_INSCREVER, AC_CANAL, AC_QUALIDADE, AC_
        AC_VELOCIDADE, AC_TIRAR_HIST, AC_BLOQUEAR,
        AC_PROXIMO, AC_LUZES, AC_COMENT, AC_DETALHES, AC_SEGUIR,   // the video page of the Theatre look
        // o menu do OK no visual Canais
+       AC_YOUTUBE, AC_SMARTTUBE, AC_DENOVO,
        AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA, AC_N };
 enum { Z_TOPO, Z_CONTEUDO };
 enum { SEC_CARTOES, SEC_HEROI, SEC_CANAIS, SEC_LISTAS };   // SEC_LISTAS: playlists da conta (OK abre)
@@ -242,7 +243,7 @@ static void toqueLimpar(void) {
 #endif
 
 // Menu do item.
-static int menuAberto, menuDaPagina, menuFoco, menuN, menuAcoes[AC_N];
+static int menuAberto, menuDaPagina, menuRecusado, menuFoco, menuN, menuAcoes[AC_N];
 static LtItem menuItem;
 
 // Pagina do video.
@@ -281,6 +282,8 @@ static void canZerar(void);
 static void canEntrar(void);
 static void canSair(void);
 static void canMostrar(void);
+static void canRecusou(void);
+static int canDeNovo(const LtItem *it);
 static void canOk(void);
 static void canEvento(SDL_Keycode k);
 static void canAcao(int ac);
@@ -727,7 +730,7 @@ static int abrirMenu(const LtItem *it) {
   menuDaPagina = pag.aberta && it == &pag.it;
   toca = menuDaPagina && tocandoNaPagina();
   menuItem = *it;
-  menuN = 0;
+  menuN = 0; menuRecusado = 0;
   if (!toca) menuAcoes[menuN++] = AC_TOCAR;
   if (toca ? !it->vivo : retomadaDe(it) > 0) menuAcoes[menuN++] = AC_INICIO;
   menuAcoes[menuN++] = AC_DEPOIS;
@@ -741,12 +744,23 @@ static int abrirMenu(const LtItem *it) {
     if (!acaoNaLinha(AP_VELOCIDADE)) menuAcoes[menuN++] = AC_VELOCIDADE;
     if (teaLigado()) teaAoMenu();
   }
+  if (modo == LT_VIDEOS && legacytube_disponivel()) { menuAcoes[menuN++] = AC_YOUTUBE; if (legacytube_abrir_smarttube(NULL)) menuAcoes[menuN++] = AC_SMARTTUBE; }
   if (ltbib_hist_achar(legacytube_bib(), it->id)) menuAcoes[menuN++] = AC_TIRAR_HIST;
   if (modo == LT_VIDEOS && (it->canalUrl[0] || it->canal[0])) menuAcoes[menuN++] = AC_BLOQUEAR;
   menuFoco = 0;
   menuAberto = 1;
   pag.contaFim = 0;
   return 1;
+}
+
+// YouTube refused the video: the way out is its own app, or once more.
+static void abrirMenuRecusado(const LtItem *it) {
+  menuItem = *it;
+  menuDaPagina = 0; menuRecusado = 1; menuN = 0; menuFoco = 0; menuAberto = 1;
+  menuAcoes[menuN++] = AC_YOUTUBE;
+  if (legacytube_abrir_smarttube(NULL)) menuAcoes[menuN++] = AC_SMARTTUBE;
+  menuAcoes[menuN++] = AC_DENOVO;
+  pag.contaFim = 0;
 }
 
 static void tempoTxt(double s, char *d, size_t n) {
@@ -785,6 +799,9 @@ static void rotuloAcao(int ac, char *d, size_t n) {
     case AC_COMENT: snprintf(d, n, "%s", i18n("Comentários")); break;
     case AC_DETALHES: snprintf(d, n, "%s", i18n("Detalhes")); break;
     case AC_SEGUIR: snprintf(d, n, "%s", i18n("A seguir")); break;
+    case AC_YOUTUBE: snprintf(d, n, "%s", i18n("Abrir no YouTube")); break;
+    case AC_SMARTTUBE: snprintf(d, n, "%s", i18n("Abrir no SmartTube")); break;
+    case AC_DENOVO: snprintf(d, n, "%s", i18n("Tentar de novo")); break;
     default: if (ac >= AC_C_PAUSA && ac < AC_N) snprintf(d, n, "%s", canAcaoRotulo(ac)); else d[0] = 0;
   }
 }
@@ -806,6 +823,8 @@ static const char *iconeAcao(int ac) {
     case AC_COMENT: return "aj_message-square";
     case AC_DETALHES: return "aj_info";
     case AC_SEGUIR: return "aj_list-video";
+    case AC_YOUTUBE: case AC_SMARTTUBE: return "aj_external-link";
+    case AC_DENOVO: return "aj_refresh-cw";
     default: return ac >= AC_C_PAUSA && ac < AC_N ? canAcaoIcone(ac) : "aj_trash";
   }
 }
@@ -835,6 +854,15 @@ static void executarAcao(int ac) {
     case AC_QUALIDADE: case AC_LEGENDAS: case AC_VELOCIDADE:
       if (tocandoNaPagina()) menuAberto = 0;   // o menu do player abre no lugar deste
       qualidadeLegendaVelocidade(ac == AC_QUALIDADE ? AP_QUALIDADE : ac == AC_LEGENDAS ? AP_LEGENDAS : AP_VELOCIDADE);
+      break;
+    case AC_YOUTUBE: case AC_SMARTTUBE:
+      menuAberto = 0;
+      if (noAr(&menuItem) && player_mini_ativo() && player_tocando_agora()) player_mini_alternar_pausa();   // not both at once
+      if (ac == AC_SMARTTUBE) legacytube_abrir_smarttube(&menuItem); else legacytube_abrir_fora(&menuItem);
+      break;
+    case AC_DENOVO:
+      menuAberto = 0;
+      if (!canDeNovo(&menuItem)) tocarItem(&menuItem, 0);
       break;
     case AC_PROXIMO: menuAberto = 0; tocarProximo(0); break;
     case AC_LUZES: menuAberto = 0; teaAlternarLuzes(); break;
@@ -1974,6 +2002,11 @@ void legacytubeui_atualizar(float dt, Uint32 agora) {
   }
   if (ctxhold_passo(&hold, agora, 1)) { if (abrirMenu(itemFocado())) ctxhold_cancelar(&hold); }
   if (!legacytube_abrindo()) abrindoId[0] = 0;   // ate ele comecar: antes disso, VOLTAR desiste dele
+  { LtItem r;
+    if (legacytube_recusado(&r) && !coberta && !menuAberto && !teclado_aberto() && !contaModal) {
+      if (canNaTela()) canRecusou();
+      abrirMenuRecusado(&r);
+    } }
   if (canNaTela()) { canPasso(dt, agora); return; }
   // REPRODUCAO AUTOMATICA: o video da pagina acabou no fim.
   { char id[24];
@@ -3720,7 +3753,7 @@ static void desenharMenu(void) {
   ponteiro_alvo(0, 0, W, H, NULL, toqueFecharMenu, 0, 0);
   ajustes_ui_ilha(r, 28, 1);
   tt = txt_linha_corta_cru(TXT_ILHA_ITEM, menuItem.titulo, 243, 242, 239, 255, w - 56.0f);
-  tc = txt_linha_corta_cru(mv ? TXT_ILHA_META : TXT_ILHA_HORA, menuItem.canal, 243, 242, 239, 255, w - 56.0f);
+  tc = txt_linha_corta_cru(mv ? TXT_ILHA_META : TXT_ILHA_HORA, menuRecusado ? i18n(LT_MSG_BLOQUEIO) : menuItem.canal, 243, 242, 239, 255, w - 56.0f);
   txt_desenhar(tt, r.x + 28.0f, r.y + 24.0f);
   txt_desenhar_alpha(tc, r.x + 28.0f, r.y + 24.0f + tt.h + 4.0f, 0.55f);
   for (int i = 0; i < menuN; i++) {

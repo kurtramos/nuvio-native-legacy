@@ -896,6 +896,39 @@ class NuvioActivity : SDLActivity() {
         } catch (e: Exception) { false }
     }
 
+    // SmartTube, when the person has it (stable, beta, F-Droid, and the names it had before).
+    private fun pacoteSmartTube(): String? = listOf("org.smarttube.stable", "org.smarttube.beta", "app.smarttube.fdroid",
+        "app.smarttube", "com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta").firstOrNull { p ->
+        try { (packageManager.getLeanbackLaunchIntentForPackage(p) ?: packageManager.getLaunchIntentForPackage(p)) != null }
+        catch (_: Exception) { false }
+    }
+    // The video in it; an empty id only asks whether it is there.
+    fun abrirVideoSmartTube(id: String): Boolean {
+        val pacote = pacoteSmartTube() ?: return false
+        val limpo = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        if (limpo.isEmpty()) return id.isEmpty()
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$limpo"))
+                .setPackage(pacote).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: Exception) { false }
+    }
+
+    // A YouTube video in the official app: the TV one, then the phone one. Without them, the store.
+    fun abrirVideoYouTube(id: String): Boolean {
+        val limpo = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(16)
+        if (limpo.isEmpty()) return false
+        for (pacote in listOf("com.google.android.youtube.tv", "com.google.android.youtube")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$limpo"))
+                    .setPackage(pacote).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) { }   // not installed, or it does not take links
+        }
+        val tv = packageManager.hasSystemFeature("android.software.leanback")
+        return abrirLoja(if (tv) "com.google.android.youtube.tv" else "com.google.android.youtube", "YouTube")
+    }
+
     // Players de video instalados que abrem um stream http(s): "pacote\tnome" por linha.
     fun listarPlayers(): String? = try {
         val pm = packageManager
