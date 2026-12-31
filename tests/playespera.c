@@ -282,6 +282,9 @@ static const char *autoMotivo = "";
 enum { FJOB_IDLE, FJOB_RUNNING, FJOB_DONE };
 enum { FJOB_NONE, FJOB_ADDON, FJOB_NEXT_MANUAL, FJOB_CANAL, FJOB_STALKER, FJOB_PREPARO, FJOB_PROXIMA_VOD, FJOB_FALHA, FJOB_PREPARO_FALHA, FJOB_RENOVAR_VOD, FJOB_VARIANTES };
 // 2.1: variantes do guia, Next manual, plano do canal e Assistir Juntos ficam de fora desta prova.
+static int fonteEsgotadaMotivo;
+static enum { QUEDA_NAO } queda;   // a queda de internet tem teste proprio
+static void vodTocouZerar(void) {}
 static int fonteFalhaAutoHealMotivo, fonteNextManualIdx = -1, guiaVodIdx = -1, canalTentativas, canalPlanoN, canalPlanoIdx, canalMemorizado;
 static enum { PREPARO_LIVRE, PREPARO_ESPERANDO, PREPARO_REABERTO } vodPreparo;
 static int guia_variantes(const char *id, GuiaVariante *v, int m) { (void)id; (void)v; (void)m; return 0; }
