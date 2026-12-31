@@ -372,7 +372,7 @@ static void tvPasso(Uint32 agora) {
     if (tvs.pos > 30.0) snprintf(m, sizeof m, i18n("Continuando de %s"), t);
     else snprintf(m, sizeof m, "%s", i18n("Do começo"));
     if (f[0]) { size_t k = strlen(m); snprintf(m + k, sizeof m - k, " \xc2\xb7 %s %s", i18n("Fonte:"), f); }
-    player_toast_ex(m, 4500u, "aj_cast", 0);
+    player_toast_ex(m, 4500u, "aj_cast", PLR_TOM_INFO);
   }
   tvComandos();
   // Fim: o player fechou aqui (Voltar no controle da TV), ou nunca abriu.

@@ -596,7 +596,7 @@ static int comecar(DvrItem *it, const char *url, const char *cabs) {
   it->bytes = 0;
   snprintf(it->arquivo, sizeof it->arquivo, "g%d.ts", it->id);
   sujo = 1;
-  avisar(ILHA_ACENTO, "Gravando: %s", it->titulo[0] ? it->titulo : it->canal);
+  avisar(ILHA_INFO, "Gravando: %s", it->titulo[0] ? it->titulo : it->canal);
   return it->id;
 }
 
@@ -878,7 +878,7 @@ void dvrl_passo(void) {
     if (xtream_e_id(it->canalId) && xtream_conexoes_limitadas() && player_id_canal()[0] &&
         xtream_e_id(player_id_canal()))
       ilha_avisar("dvr-tela", ILHA_ERRO, "aj_circle-dot",
-                  i18n("A conta Xtream permite uma tela só: a gravação pode parar o canal que está tocando"),
+                  i18n("Conta Xtream de uma tela só: a gravação pode parar este canal"),
                   7000u, 0);
     r = comecar(it, url, cabs);
     memset(url, 0, sizeof url);   // a URL pode ter usuario e senha

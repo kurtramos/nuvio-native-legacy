@@ -514,10 +514,10 @@ static void avisar(int a) {
   if (a & AV_CAIU)
     ilha_avisar("ytconta", ILHA_ERRO, "aj_user", i18n("Conta do YouTube desconectada"), 5000u, 0);
   if (a & AV_API)
-    ilha_avisar("ytconta-api", ILHA_ERRO, NULL,
-                i18n("Ative a YouTube Data API v3 no Google Cloud para ver sua conta do YouTube"), 8000u, 0);
+    ilha_avisar("ytconta-api", ILHA_ERRO, "aj_video",
+                i18n("Ative a YouTube Data API v3 no Google Cloud para ver sua conta"), 8000u, 0);
   if (a & AV_COTA)
-    ilha_avisar("ytconta-cota", ILHA_INFO, NULL, i18n("Cota do YouTube esgotada hoje; a conta volta amanhã"), 6000u, 0);
+    ilha_avisar("ytconta-cota", ILHA_INFO, "aj_video", i18n("Cota do YouTube esgotada hoje; a conta volta amanhã"), 6000u, 0);
   if (a & AV_INSCR)
     ilha_avisar("ytconta-op", ILHA_ERRO, "aj_bell", i18n("Não deu para inscrever na sua conta do YouTube"), 4000u, 0);
   if (a & AV_CANC)

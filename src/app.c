@@ -5926,7 +5926,7 @@ static void tentarProximaFonteVOD(void) {
   if (fonteVODTentativas >= VOD_FONTE_MAX_TENTATIVAS ||
       stream_proxima_vod(atual) < 0) {
     if (esperarOutrosAddons(atual)) {
-      player_toast(i18n("Fonte falhou, tentando a próxima"), 3000);
+      player_toast_ex(i18n("Fonte falhou, tentando a próxima"), 3000, "aj_refresh-cw", PLR_TOM_LIMITE);
       return;
     }
     if (senseTentarAutoHeal(motivo)) return;
@@ -12503,7 +12503,7 @@ static int depoisServe(void) {
   return c && c->imdb[0] && !player_quer_sair() && tela != TELA_LEGACYTUBE && !juntos_no_player() && !juntos_ativo();
 }
 static void depoisAbrir(void) {
-  if (depoisServe() && !verdepois_abrir(player_indice())) player_toast(i18n("Ainda não há nada para sugerir."), 3000u);
+  if (depoisServe() && !verdepois_abrir(player_indice())) player_toast_ex(i18n("Ainda não há nada para sugerir."), 3000u, "aj_bookmark", PLR_TOM_INFO);
 }
 static void botoesFazer(int acao, int tecla) {
   switch (acao) {   // as que sao teclas de sempre
@@ -12524,7 +12524,7 @@ static void botoesFazer(int acao, int tecla) {
   switch (acao) {
     case BA_CONTINUAR: depoisAbrir(); return;
     case BA_FAIXAS: if (player_aberto() && !faixas_aberta()) faixas_abrir(); return;
-    case BA_PROXIMO: if (!player_ir_proximo() && player_aberto()) player_toast(i18n("Não há próximo episódio."), 2500u); return;
+    case BA_PROXIMO: if (!player_ir_proximo() && player_aberto()) player_toast_ex(i18n("Não há próximo episódio."), 2500u, "aj_skip-forward", PLR_TOM_INFO); return;
     case BA_ESTAT: if (player_aberto()) corPlayerFazer(AJ_COR_PLR_ESTAT); return;
     case BA_ASPECTO: if (player_aberto()) player_aspecto_ciclar(); return;
     case BA_SALTO: {
@@ -12595,7 +12595,7 @@ static void depoisPasso(void) {
   player_depois_embaixo(ajustes_baixo_depois() && depoisServe());
   if (player_pediu_depois()) depoisAbrir();
   if (depoisAviso[0] && player_aberto() && !player_carregando() && player_com_video()) {
-    player_toast_ex(depoisAviso, 7000u, "aj_bookmark", 0);
+    player_toast_ex(depoisAviso, 7000u, "aj_bookmark", PLR_TOM_INFO);
     depoisAviso[0] = 0;
   } else if (depoisAviso[0] && !player_aberto() && !detail_aberto()) depoisAviso[0] = 0;
   if (!verdepois_pediu(&p) || !player_aberto()) return;
@@ -15043,7 +15043,7 @@ void app_atualizar(float dt, Uint32 agora) {
         marco("canal: fonte morta, proxima");
         // Jogo (rodizio.h): o mesmo aviso do automatico de filme e "Fonte 2 de N".
         if (stream_rodizio_ativo()) {
-          player_toast(i18n("Fonte falhou, tentando a próxima"), 3000);
+          player_toast_ex(i18n("Fonte falhou, tentando a próxima"), 3000, "aj_refresh-cw", PLR_TOM_LIMITE);
           player_definir_tentativa(stream_rodizio_tentadas() + 1, stream_n());
         }
         stream_definir_atual(prox);

@@ -126,7 +126,7 @@ static void chSalvar(const LmcLista *l, const char *nome) {
   if ((i = lmcol_criar(t)) < 0) { ilha_avisar("lmlista", ILHA_ERRO, "aj_list-music", i18n("Você já tem 20 playlists. Apague uma para criar outra."), 4000u, 0); return; }
   chTrabalho(1, l, 0, 0, t);
   snprintf(chJob[1].chave, sizeof chJob[1].chave, "%s", lmcol_lista(i)->chave);
-  ilha_avisar("lmch", ILHA_INFO, "aj_list-plus", i18n("Procurando nas suas fontes…"), 3000u, 0);
+  ilha_avisar("lmch", ILHA_INFO, "aj_search", i18n("Procurando nas suas fontes…"), 3000u, 0);
 }
 // The same chart saved twice: the new playlist goes when another one has the same name and the same songs.
 static int chRepetida(void) {
@@ -202,7 +202,7 @@ static void chEspPasso(void) {
     int r = chAchar(&chEsp.f, &o, 0);
     if (!r) return;
     chEsp.que = 0;
-    if (r < 0) { ilha_avisar("lmch", ILHA_ERRO, "aj_music", i18n("Não achei esta música nas suas fontes."), 3200u, 0); return; }
+    if (r < 0) { ilha_avisar("lmch", ILHA_INFO, "aj_music", i18n("Não achei esta música nas suas fontes."), 3200u, 0); return; }
     mf = o; mCtx = CTX_LISTA; mK = chEsp.k; menuAbrir(OV_MENU);
   } else {
     const LmpPagina *p = lmp_pagina(chEsp.q);

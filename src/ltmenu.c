@@ -356,7 +356,7 @@ static void avisoTroca(const char *rot) {
   snprintf(t, sizeof t, i18n("Trocando para %s…"), rot);
   // Na pagina do video o player nao desenha: o aviso vai para a ilha do app.
   if (player_mini_pagina_ativo()) ilha_avisar("legacytube", ILHA_INFO, "aj_video", t, 2200u, 0);
-  else player_toast(t, 2200);
+  else player_toast_ex(t, 2200, "aj_video", PLR_TOM_INFO);
 }
 
 static void ativar(int i) {

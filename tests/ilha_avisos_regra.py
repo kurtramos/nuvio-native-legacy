@@ -20,7 +20,7 @@ SRC = RAIZ / "src"
 ICONES = RAIZ / "deploy/app/art/icones"
 # Quem pode usar o acento: algo novo que chegou, ou um convite que espera resposta.
 NOVIDADES = {
-    "avisos.c", "caca.c", "diarionuvem.c", "dormiuilha.c", "enquete.c", "extplayer.c",
+    "arena.c", "avisos.c", "caca.c", "castui.c", "diarionuvem.c", "dormiuilha.c", "enquete.c", "extplayer.c",
     "guialembrete.c", "ilhasalvar.c", "ilhasinais.c", "juntosui.c", "travarede.c", "travaui.c",
 }
 TOM_DO_TIPO = {

@@ -7874,7 +7874,7 @@ static void avSaltar(int dir) {
     plrui_tempo(d, sizeof d, (double)atras);
     snprintf(m, sizeof m, i18n("%s atrás do ao vivo"), d);
   } else snprintf(m, sizeof m, "%s", i18n("No ao vivo"));
-  player_toast(m, 1800u);
+  player_toast_ex(m, 1800u, "aj_history", PLR_TOM_INFO);
 }
 // GRAVAR o canal no ar (dvrl_gravar_agora): a fonte que o player abriu, com os
 // cabecalhos dela, ate o fim do programa da grade (mais a margem dos Ajustes)
@@ -7887,14 +7887,14 @@ static void avGravar(void) {
   if (!dvrl_disponivel() || !id[0]) return;
   if ((g = dvrl_gravando_canal(id)) != 0) {
     dvrl_parar(g);
-    player_toast(i18n("Gravação parada"), 3000u);
+    player_toast_ex(i18n("Gravação parada"), 3000u, "aj_circle-dot", PLR_TOM_INFO);
     return;
   }
   if (!comVideo || erroFonte) return;   // so a fonte que esta tocando de verdade
   // Conta de uma tela so: a gravacao abriria a segunda conexao e o
   // provedor derrubaria o canal que esta tocando.
   if (xtream_e_id(id) && xtream_conexoes_limitadas()) {
-    player_toast(i18n("A conta Xtream permite uma tela só: gravar pararia este canal"), 4000u);
+    player_toast_ex(i18n("A conta Xtream permite uma tela só: gravar pararia este canal"), 4000u, "aj_circle-dot", PLR_TOM_LIMITE);
     return;
   }
   { AoVivoEpg e;
@@ -7916,7 +7916,7 @@ static void avGravar(void) {
       snprintf(m, sizeof m, i18n("Gravando até %s"), h);
     } else snprintf(m, sizeof m, "%s", i18n("Gravando. Aperte Gravar de novo para parar."));
   } else snprintf(m, sizeof m, "%s", i18n(dvrl_erro_texto(r)));
-  player_toast(m, 3500u);
+  player_toast_ex(m, 3500u, "aj_circle-dot", r > 0 ? PLR_TOM_INFO : PLR_TOM_FALHA);
 }
 
 #define AV_VOLTOU_MS 4000u
