@@ -21,7 +21,7 @@ for modo in padrao 0 1; do
   if [ "$modo" != padrao ]; then extra+=("-DNV_PLAY_PARCIAL_RECUPERACAO=$modo"); fi
   mkdir "$dir/$modo"
   "${CC:-cc}" "${flags[@]}" ${extra[@]+"${extra[@]}"} tests/fonte_decisao_parcial.c \
-    src/fonteauto.c src/fontefalha.c src/fontefiltro.c src/linguas.c src/fonteantecipa.c \
+    src/fonteauto.c src/fontefalha.c src/fontefiltro.c src/linguas.c src/fonteantecipa.c src/inicio.c \
     "${linker[@]}" -lm -o "$dir/test"
   "$dir/test" "$dir/$modo"
 done

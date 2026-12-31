@@ -1,6 +1,8 @@
 /* A aba Tabela da folha do jogo (canaljogo.inc) respeita "Ocultar placares":
  * ficam posicao e clube, como na tabela da central de Esportes. */
 #include "../src/canallista.c"
+#undef ponteiro_alvo         // canallista.c moves the touch targets with its sheet
+#undef ponteiro_alvo_faixa
 #include <assert.h>
 
 static char visto[8192];

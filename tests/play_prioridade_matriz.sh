@@ -19,6 +19,6 @@ fi
 "${CC:-cc}" "${flags[@]}" -DMATRIZ_WORKER -c tests/play_prioridade_matriz.c -o "$dir/worker.o"
 "${CC:-cc}" "${flags[@]}" tests/play_prioridade_matriz.c "$dir/worker.o" \
   src/fontefalha.c src/fonteauto.c src/limpa.c src/dobra.c src/fontenota.c src/linguas.c \
-  src/fontefiltro.c tests/farol_ev_stub.c src/farolacao_fonte.c src/fonteantecipa.c \
+  src/fontefiltro.c tests/farol_ev_stub.c src/farolacao_fonte.c src/fonteantecipa.c src/inicio.c \
   "${linker[@]}" -lm -o "$dir/teste"
 "$dir/teste" "$dir" | awk '/^PRIO /'

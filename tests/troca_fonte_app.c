@@ -27,7 +27,10 @@ int player_fonte_fora_cache(void) { return 0; }
 int video_fonte_tocou(void) { return imagem; }
 int video_reconectando(void) { return 0; }
 int video_dv_ativo(void) { return 0; }
+const char *video_cabecalhos(void) { return ""; }
+int video_terminou(void) { return 0; }
 double video_buffer_fim(void) { return 0; }
+double video_duracao(void) { return 0; }
 unsigned video_bufferando_ms(void) { return 0; }
 const char *video_erro_texto(void) { return ""; }
 const char *video_url_atual(void) { return entregue < 0 ? "" : enderecos[entregue]; }

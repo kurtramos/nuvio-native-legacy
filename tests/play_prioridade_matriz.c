@@ -62,6 +62,7 @@ int addons_parcial_abas(AddonAba *dst, int max) {
   memcpy(dst, abasMatriz, sizeof abasMatriz);
   return 3;
 }
+unsigned addons_busca_ms(void) { return 0; }   // the search has only just started
 void addons_drenar(void) {}
 
 static void iniciarAbas(void) {

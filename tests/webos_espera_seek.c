@@ -49,7 +49,7 @@ enum { PF_NADA, VOD_FONTE_MAX_TENTATIVAS=3 };
 #define stream_falha_tem_saida(...) 1
 #define falhaTemSaida() 1
 #define REDESONDA_ESPERA_MS 5000
-#define redesonda_passo(agora) ((void)(agora))
+#define perguntarInternet(agora) ((void)(agora))
 #define stream_proxima_vod(i) 3
 #define player_voltar_a_esperar() abort()
 #define player_toast_ex(...) abort()
@@ -92,6 +92,8 @@ static int pedirProximaFonteVOD(int indice,int motivo) {
 static int pausaPessoa, scrubbing, retomarDialogo, durDivDialogo, retomadaAplicada=1, comVideo=1;
 static PlayInicio inicioPlay;
 static int buscaEmVoo(void) { return 0; }
+#include "rodizio.h"
+#define stream_rodizio_ativo() 0   // a film, not the links of a game
 #include "consumidores.inc"
 
 static void preparar(Uint32 t) {

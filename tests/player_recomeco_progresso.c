@@ -82,6 +82,120 @@ static int parcialDe(const char *id) {
   return rewatch_parcial_de(id, &t, &e, &p) && t == 1 && e == 1 ? p : -1;
 }
 
+// A troca automatica: a fonte nova abre com o instante da anterior.
+static void trocarFonte(double instante, double duracaoNova) {
+  player_definir_retomada_fonte(instante);
+  player_voltar_a_esperar();
+  dur = duracaoNova; pos = 0;
+  player_definir_fonte(fonte);
+  quadro(); quadro();
+}
+
+static void pontoAlemDaFonteNova(void) {
+  int n;
+  // 7500 s numa fonte de 7000 s: nao busca alem do fim, nao marca visto, e
+  // sair aos 40 s conserva o ponto salvo.
+  filmeComPonto("tt90004830", 7500, 9000, 83);
+  dur = 7000; pos = 0; n = nBuscas;
+  player_abrir(0, NULL);
+  player_definir_retomada_fonte(7500);
+  player_definir_fonte(fonte); quadro(); quadro();
+  assert(nBuscas == n && pos == 0);
+  assert(!player_retomar_pergunta_aberta());
+  tocar(40, 1);
+  player_encerrar();
+  assert(fabs(pontoLocal("tt90004830") - 7500) < 1.0);
+  assert(nVisto == 0);
+
+  // A curta cai antes de 30 s: a terceira, longa, volta aos 7500 s.
+  filmeComPonto("tt90004831", 7500, 9000, 83);
+  dur = 7000; pos = 0;
+  player_abrir(0, NULL);
+  player_definir_retomada_fonte(7500);
+  player_definir_fonte(fonte); quadro(); quadro();
+  tocar(10, 1);
+  n = nBuscas;
+  trocarFonte(10, 9000);
+  assert(nBuscas == n + 1 && fabs(pos - 7500) < 1.0);
+  player_encerrar();
+
+  // A curta toca 100 s e cai: a terceira continua dos 100 s, e a guarda
+  // segue valendo para o ponto recusado.
+  filmeComPonto("tt90004832", 7500, 9000, 83);
+  dur = 7000; pos = 0;
+  player_abrir(0, NULL);
+  player_definir_retomada_fonte(7500);
+  player_definir_fonte(fonte); quadro(); quadro();
+  tocar(100, 1);
+  trocarFonte(100, 9000);
+  assert(fabs(pos - 100) < 1.0);
+  tocar(40, 1);
+  player_encerrar();
+  assert(fabs(pontoLocal("tt90004832") - 7500) < 1.0);
+
+  // Reassistida: a fonte curta comeca do inicio e o parcial de 60% fica.
+  serieRewatch("tt90004835", 60);
+  pos = 0; dur = 950; n = nBuscas;
+  player_abrir(0, NULL);
+  player_definir_episodio(1, 1);
+  player_definir_retomada_fonte(960);
+  player_definir_fonte(fonte); quadro(); quadro();
+  assert(nBuscas == n && pos == 0);
+  tocar(40, 1);
+  player_encerrar();
+  assert(parcialDe("tt90004835") == 60 && nTrakt == 0);
+  rewatch_encerrar("tt90004835");
+
+  // O mesmo arquivo com o ponto no fim, e um ponto que cabe: uma busca so.
+  for (int i = 0; i < 2; i++) {
+    double ponto = i ? 3000 : 7000;
+    filmeSemPonto(i ? "tt90004834" : "tt90004833", 7000);
+    pos = 0; n = nBuscas;
+    player_abrir(0, NULL);
+    player_definir_retomada_fonte(ponto);
+    player_definir_fonte(fonte); quadro(); quadro(); quadro();
+    assert(nBuscas == n + 1 && fabs(pos - ponto) < 1.0);
+    player_encerrar();
+  }
+}
+
+// O video de aviso de 120 s no lugar do titulo (C9: 68% virou 16%).
+static void curto(const char *id, const char *meta, double saved) {
+  CatItem c = {0};
+  if (saved > 0) assert(prog_gravar_local(id, 0, 0, saved, 840, 1));
+  strcpy(c.imdb, id); strcpy(c.tipo, "movie");
+  c.progresso = saved > 0 ? (int)(saved * 100 / 840) : 0;
+  if (meta) snprintf(c.meta, sizeof c.meta, "%s", meta);
+  cat_definir(&c, 1);
+  nTrakt = nVisto = nScrobble = 0; dur = 120; creditos = 0; pos = 0;
+  player_abrir(0, fonte);
+  player_do_inicio();   // sem a guarda do ponto: so a regra do aviso segura
+  quadro(); quadro();
+  tocar(115, 1);
+  for (int i = 0; i < 1500; i++) quadro();
+  player_shot_checkpoint();
+}
+
+static void avisoEmTituloCurto(void) {
+  curto("tt90004840", "14 min", 571);
+  guardarArquivo("tt90004840", 571);
+  assert(fabs(pontoLocal("tt90004840") - 571) < 1.0);   // checkpoint
+  assert(player_guarda_arquivo() && !player_recomeco_ativo());   // o ponto do arquivo (app.c)
+  player_encerrar();
+  assert(fabs(pontoLocal("tt90004840") - 571) < 1.0);   // saida
+  assert(fabs(pontoArquivo("tt90004840") - 571) < 1.0);
+  assert(nScrobble == 0 && nTrakt == 0 && nVisto == 0);
+  partes_arquivo_limpar();
+  // Curta de 2 min de verdade, e titulo sem minutagem: gravam como antes.
+  curto("tt90004841", "2 min", 0);
+  assert(!player_guarda_arquivo());
+  player_encerrar();
+  assert(pontoLocal("tt90004841") > 100 && nScrobble > 0);
+  curto("tt90004842", NULL, 0);
+  player_encerrar();
+  assert(pontoLocal("tt90004842") > 100);
+}
+
 int main(void) {
   assert(SDL_Init(SDL_INIT_TIMER) == 0);
   dados_iniciar(""); ling_local_legenda("none");
@@ -319,6 +433,61 @@ int main(void) {
     assert(cpa == 4800.0);
     partes_sessao_parar("fim do teste"); }
 
+  // O mesmo item e file_id nao bastam: o ponto usenet=1 nao pertence a uma
+  // sessao torrent. Mesmo numa parte posterior, 200 s crus ainda nao passaram
+  // do ponto alheio de 4800 s e nao podem substitui-lo.
+  filmeSemPonto("tt90004817", 6000);
+  { static PartesLista upl;
+    static ParteArq upArq[2];
+    memset(&upl, 0, sizeof upl);
+    memset(upArq, 0, sizeof upArq);
+    upl.arq = upArq;
+    upl.usenet = 0; upl.item = 1; upl.n = 2;
+    upl.arq[0].id = 101; upl.arq[0].bytes = 300000000; upl.arq[0].tipo = PARTE_EP;
+    upl.arq[1].id = 102; upl.arq[1].bytes = 300000000; upl.arq[1].tipo = PARTE_EP;
+    partes_sessao_iniciar("tt90004817", &upl, 1);
+    partes_arquivo_definir("tt90004817", 0, 1, 102);
+    PartesPonto upp = { 1, 1, 101, 4800 };
+    partes_ponto_guardar("tt90004817", sessao_usuario(), perfis_ativo(), &upp);
+    player_abrir(0, fonte); quadro(); quadro();
+    player_recomecar();
+    quadro();
+    tocar(200, 1);
+    player_shot_checkpoint();
+    player_encerrar();
+    PartesPonto upa = {0};
+    assert(partes_ponto_pegar("tt90004817", sessao_usuario(), perfis_ativo(), &upa));
+    assert(upa.usenet == 1 && upa.item == 1 && upa.arquivo == 101 && upa.pos == 4800.0);
+    partes_sessao_parar("fim do teste"); }
+
+  // Parte posterior, mesma origem e mesmo item: com o ponto na parte 2 e a
+  // sessao na parte 3, a ordem lexicografica ja passou do salvo mesmo que os
+  // segundos desta parte sejam menores; a saida grava o arquivo atual.
+  filmeSemPonto("tt90004818", 6000);
+  { static PartesLista lpl;
+    static ParteArq lpArq[3];
+    memset(&lpl, 0, sizeof lpl);
+    memset(lpArq, 0, sizeof lpArq);
+    lpl.arq = lpArq;
+    lpl.usenet = 1; lpl.item = 1; lpl.n = 3;
+    lpl.arq[0].id = 101; lpl.arq[0].bytes = 300000000; lpl.arq[0].tipo = PARTE_EP;
+    lpl.arq[1].id = 102; lpl.arq[1].bytes = 300000000; lpl.arq[1].tipo = PARTE_EP;
+    lpl.arq[2].id = 103; lpl.arq[2].bytes = 300000000; lpl.arq[2].tipo = PARTE_EP;
+    partes_sessao_iniciar("tt90004818", &lpl, 2);
+    partes_arquivo_definir("tt90004818", 1, 1, 103);
+    PartesPonto lpp = { 1, 1, 102, 1000 };
+    partes_ponto_guardar("tt90004818", sessao_usuario(), perfis_ativo(), &lpp);
+    player_abrir(0, fonte); quadro(); quadro();
+    player_recomecar();
+    quadro();
+    tocar(200, 1);
+    player_shot_checkpoint();
+    player_encerrar();
+    PartesPonto lpa = {0};
+    assert(partes_ponto_pegar("tt90004818", sessao_usuario(), perfis_ativo(), &lpa));
+    assert(lpa.usenet == 1 && lpa.item == 1 && lpa.arquivo == 103 && fabs(lpa.pos - 200.0) < 2.0);
+    partes_sessao_parar("fim do teste"); }
+
   // Passou do ponto do TITULO mas nao do ponto do arquivo: o guarda do
   // arquivo e so o ultimo recurso de quando nao houve ponto do titulo.
   // Start over com o titulo em 40% e o arquivo em 4800 s: assistir a 3600 s
@@ -357,6 +526,9 @@ int main(void) {
   player_shot_checkpoint();
   player_encerrar();
   assert(fabs(pontoLocal("tt90004821") - 4830) < 2.0);
+
+  pontoAlemDaFonteNova();
+  avisoEmTituloCurto();
 
   SDL_Quit();
   puts("PASS: seek recusado e rewatch preservam o ponto salvo; Start over legitimo continua");

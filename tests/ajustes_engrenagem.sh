@@ -11,7 +11,7 @@ for source in src/*.c src/dts/*.c; do
   case "$source" in src/main.c|src/ajustes.c) continue;; esac
   sources+=("$source")
 done
-cc "${sources[@]}" tests/ajustes_engrenagem.c -Isrc -o ${TMPDIR:-/tmp}/nuvio-ajustes-engrenagem \
+cc -DNV_TOUCH_UI "${sources[@]}" tests/ajustes_engrenagem.c -Isrc -o ${TMPDIR:-/tmp}/nuvio-ajustes-engrenagem \
   -O1 -g -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
   -Wno-deprecated-declarations -Wno-macro-redefined

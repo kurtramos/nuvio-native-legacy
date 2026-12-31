@@ -2,6 +2,11 @@
 // consumo pelo roteador. Exercita a ficha real com catalogo em memoria.
 #define SDL_MAIN_HANDLED
 #include "../src/detail.c"
+// The details of an open title (catalogo.h) and the quality panel: not part of this test.
+__attribute__((weak)) unsigned cat_revisao_itens(void) { return 0; }
+__attribute__((weak)) int cat_ficha_herdar(int i, const CatItem *s) { (void)i; (void)s; return 0; }
+__attribute__((weak)) int cat_ficha_copiar(CatItem *d, const CatItem *s, int v) { (void)d; (void)s; (void)v; return 0; }
+__attribute__((weak)) int qualidade_painel_na_tela(void) { return 0; }
 #include <assert.h>
 
 static CatItem tituloTeste;

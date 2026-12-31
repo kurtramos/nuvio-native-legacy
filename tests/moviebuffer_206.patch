@@ -10,7 +10,7 @@
                                int64_t start, int64_t end, long *size,
 --- a/src/rede.c
 +++ b/src/rede.c
-@@ -4993,4 +4993,18 @@
+@@ -5048,4 +5048,18 @@
    return n;
  }
 +/* Only the native cache probe selects this callback. Preserve the original
@@ -29,25 +29,25 @@
 +}
  static size_t dtsRangeBody(void *data, size_t size, size_t count, void *user) {
    DtsRange *r = user;
-@@ -5242,5 +5256,5 @@
+@@ -5298,5 +5312,5 @@
                                volatile int *urgent,unsigned idle_ms,int *stalled,
-                               void (*retry)(void *,int),void *retry_arg, int strict_tls,
+                               void (*retry)(void *,int),void *retry_arg, int strict_tls,int *retry_after,
 -                              int *dentro) {
 +                              int *dentro, int movie_probe) {
    char current[8192], range[64], origin[128];
    int hop, public_only = 0, downgraded = 0;
-@@ -5300,5 +5314,5 @@
+@@ -5357,5 +5371,5 @@
      curl_setopt(c, OPT_WRITEFUNCTION, dtsRangeBody);
      curl_setopt(c, OPT_WRITEDATA, &r);
 -    curl_setopt(c, OPT_HEADERFUNCTION, dtsRangeHeader);
 +    curl_setopt(c, OPT_HEADERFUNCTION, movie_probe ? movieProbeHeader : dtsRangeHeader);
      curl_setopt(c, OPT_HEADERDATA, &r);
      curl_setopt(c, OPT_XFERINFOFUNCTION, dtsRangeProgress);
-@@ -5396,5 +5410,13 @@
+@@ -5453,5 +5467,13 @@
    int dentro = 0;
    char *b = range64Bruto(url,headers,start,end,size,total,status,cancelled,final,cross,
--                         urgent,idle_ms,stalled,retry,retry_arg,strict_tls,&dentro);
-+                         urgent,idle_ms,stalled,retry,retry_arg,strict_tls,&dentro,0);
+-                         urgent,idle_ms,stalled,retry,retry_arg,strict_tls,retry_after,&dentro);
++                         urgent,idle_ms,stalled,retry,retry_arg,strict_tls,retry_after,&dentro,0);
 +  debridSair(dentro);
 +  return b;
 +}
@@ -55,7 +55,7 @@
 +                         int64_t *total,int *status,volatile int *cancelled,char *final,int *cross) {
 +  int dentro = 0;
 +  char *b = range64Bruto(url,headers,0,255,size,total,status,cancelled,final,cross,
-+                         NULL,0,NULL,NULL,NULL,0,&dentro,1);
++                         NULL,0,NULL,NULL,NULL,0,NULL,&dentro,1);
    debridSair(dentro);
    return b;
 --- a/src/dts/dts_engine.c

@@ -7,6 +7,7 @@
 // e que na TV os lugares sao os de sempre.
 #include "canallista_amostra.h"
 #include "../src/canallista.c"
+const char *guia_canal_origem_no_ar(const char *id) { (void)id; return ""; }
 #include "canallista_amostra.inc"
 #include <assert.h>
 

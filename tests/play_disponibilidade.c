@@ -3,6 +3,8 @@
 #define NV_TEST_CACHE_LOTE
 #define main main_fontefalha_worker
 #include "fontefalha_worker.c"
+// The version words of a source name (audioext.c): the name itself is enough here.
+void audioext_nome_versao(const char *r, char *d, size_t n) { if (d && n) snprintf(d, n, "%s", r ? r : ""); }
 #undef main
 
 #define TB (1u << DEBRID_TB)

@@ -739,6 +739,13 @@ static void testarCartoesTv(void) {
   OK("TV cards, key repeats, explicit choice, pointer, Back, late and missing tracks");
 }
 
+// The picture quality of live TV: no channel here.
+__attribute__((weak)) int player_resolucao_da_tv(void) { return 0; }
+__attribute__((weak)) int doaw_doador_linguas(char (*o)[16], int m) { (void)o; (void)m; return 0; }
+__attribute__((weak)) int video_qualidade_suportada(void) { return 0; }
+__attribute__((weak)) void video_qualidade_max(int a) { (void)a; }
+__attribute__((weak)) int video_qualidade_max_atual(void) { return 0; }
+__attribute__((weak)) void ajustes_livetv_aplicar(int r, int f, int e) { (void)r; (void)f; (void)e; }
 int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   seguir = getenv("FAIXAS_AUDIOEXT_SEGUIR") && getenv("FAIXAS_AUDIOEXT_SEGUIR")[0] == '1';

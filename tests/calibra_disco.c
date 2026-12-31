@@ -188,13 +188,21 @@ static int parInteiro(void *contexto) {
   free(m);
   return ok;
 }
+static int parLido;
+static int lerPar(void *contexto) { parLido = parInteiro(contexto) ? 1 : -1; return 1; }
+// dados_lote_executar also says 0 when the other process kept the lock for more than 200 ms (a slow
+// machine): that is a wait, not half a save. Only what was read under the lock is judged.
+static void conferirPar(void) {
+  for (int i = 0; i < 200; i++) if (dados_lote_executar(lerPar, NULL)) { assert(parLido == 1); return; }
+  assert(!"the lock never came free");
+}
 static int gravarMuitas(const char *dir, int luz, int texto) {
   int n = 0;
   ajustes_dir(dir);
   for (int i = 0; i < 40; i++) {
     if (!ajustes_calibra_gravar(luz, texto)) continue;   // a outra estava com a trava
     n++;
-    assert(dados_lote_executar(parInteiro, NULL));
+    conferirPar();
   }
   return n;
 }
@@ -205,7 +213,7 @@ static void casoCorrida(const char *dir) {
   if (!pid) _exit(gravarMuitas(dir, 0, 3) ? 0 : 1);
   assert(gravarMuitas(dir, 3, 0));
   filhoOk(pid);
-  assert(dados_lote_executar(parInteiro, NULL));
+  conferirPar();
   assert(access(TMP_CAL, F_OK));
 }
 

@@ -3,6 +3,8 @@
 #define main teste_worker_original
 #define streamfit_agora_ms tempo_worker_original
 #include "fontefalha_worker.c"
+// The version words of a source name (audioext.c): the name itself is enough here.
+void audioext_nome_versao(const char *r, char *d, size_t n) { if (d && n) snprintf(d, n, "%s", r ? r : ""); }
 #undef streamfit_agora_ms
 #undef main
 

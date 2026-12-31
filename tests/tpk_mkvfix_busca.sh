@@ -15,7 +15,7 @@ for mode in '' '-DNV_TPK40'; do
     tests/tpk_mkvfix_busca.c tests/mkvfix_mp4_stub.c src/video_tpk.c src/tpk45.c \
     src/dts/doador_tpk.c tests/doador_tpk_stub.c src/audioext.c src/vazao.c src/velocidade.c \
     src/faixasmkv.c src/audioinfo.c src/audioescolha.c src/mkv.c src/capmkv.c \
-    tests/capmkv_stub.c tests/dts_tpk_stub.c src/farolerro.c src/farolanel.c src/fontesonda.c \
+    tests/capmkv_stub.c tests/dts_tpk_stub.c tests/tbburn_stub.c src/farolerro.c src/farolanel.c src/fontesonda.c \
     -lpthread $(sdl2-config --libs) -lm -o "$work/test"
   "$work/test" || rc=1
 done

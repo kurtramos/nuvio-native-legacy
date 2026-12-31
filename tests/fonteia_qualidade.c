@@ -30,6 +30,8 @@ static void aguardarSondas(int quantas) {
 #define pthread_create(...) (corridaSincrona ? EAGAIN : pthread_create(__VA_ARGS__))
 #define pthread_cond_broadcast publicarSonda
 #include "../src/fonteparalela.c"
+// The version words of a source name (audioext.c): the name itself is enough here.
+void audioext_nome_versao(const char *r, char *d, size_t n) { if (d && n) snprintf(d, n, "%s", r ? r : ""); }
 #undef pthread_cond_broadcast
 #undef pthread_create
 

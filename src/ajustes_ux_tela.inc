@@ -527,6 +527,7 @@ static const Item TELA[] = {
     SUB("Estilo", "O layout da Home e o destaque do topo.", "aj_layout-dashboard", ""),
       GRU("Layout", "O desenho geral e o fundo.", "aj_layout-template", "layout"),
         OPC(AJ_HOME_LAYOUT),
+        OPC(AJ_HOME_RTL),
         OPC(AJ_LANDSCAPE),
         OPC(AJ_FUNDO_DIN),
         OPC(AJ_FUNDO_DIN_COR),

@@ -15,7 +15,7 @@ static void player_encerrar(void) { aberto = 0; }
 static void player_descartar_retido(void) { soltas++; }
 static void retomamorna_cancelar(void) { canceladas++; }
 #ifdef NV_TPK
-static int scrubToque, scrubTocava, scrubPassos, vooAtivo, tocando, mkvSoltas;
+static int legVoo, scrubToque, scrubTocava, scrubPassos, vooAtivo, tocando, mkvSoltas;
 static double scrubInicio, vooAlvo;
 static Uint32 vooRetryEm, fundoAlvoEm;
 static double fundoAlvoTela = -1.0;

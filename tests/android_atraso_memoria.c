@@ -3,6 +3,10 @@
 #include "video_android_cacheboost.c"
 #undef main
 #include "perfis.h"
+// TorBox's burned picture (tbqueima.h): never playing here.
+__attribute__((weak)) int tbq_ativo(void) { return 0; }
+__attribute__((weak)) const VideoFaixa *tbq_audio(int i) { (void)i; return NULL; }
+__attribute__((weak)) int tbq_escolher_audio(int i) { (void)i; return 0; }
 #include "../src/atrasoaudio.inc"
 
 static int perfilTeste = 1;

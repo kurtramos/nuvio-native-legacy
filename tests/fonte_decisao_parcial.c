@@ -51,6 +51,7 @@ AddEstado addons_estado(void) { return parcial ? ADD_BUSCANDO : ADD_PRONTO; }
 int addons_parcial_abas(AddonAba *dst, int max) {
   assert(max >= 2); memcpy(dst, abasTeste, sizeof abasTeste); return 2;
 }
+unsigned addons_busca_ms(void) { return 0; }   // the search has only just started
 void addons_drenar(void) {
   if (trocaTeste == 1) totalTeste++;
 }

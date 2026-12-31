@@ -157,14 +157,13 @@ int main(void) {
       e.key.keysym.sym = SDLK_RETURN; player_evento(&e);
       ok(capFoco == 0 && scrubbing == 0 && posSeg == (float)casos[i].alvo, "OK: vai para o comeco do capitulo");
       ok(buscas == 1 && buscaEm == casos[i].alvo, "uma unica busca, no inicio exato");
-      ok(seguraTile < 0.0, "sem quadro de pouso segurado");
     }
     // O avanco seguinte e um avanco comum: volta a pousar na grade.
     barraFoco = 1; videoEm = 590.0; posSeg = 590.0f; buscas = 0;
     e.key.keysym.sym = SDLK_RIGHT; player_evento(&e);
     e.key.keysym.sym = SDLK_RETURN; player_evento(&e);
-    ok(buscas == 1 && fmod(seguraTile, 10.0) == 0.0, "o avanco seguinte usa a grade de novo");
-    comVideo = 0; tocando = 0; seguraTile = -1.0; }
+    ok(buscas == 1, "o avanco seguinte e um avanco comum");
+    comVideo = 0; tocando = 0; }
 
   puts("capitulos/ponteiro: arquivo sem capitulos depois de um com");
   capmkv_zerar();

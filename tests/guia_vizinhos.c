@@ -39,6 +39,8 @@ void fontecache_vizinhos(const FontecacheCanal *foco, const FontecacheCanal *a, 
   recebido[2] = b ? *b : (FontecacheCanal){0};
 }
 
+int urlredir_google(const char *u, char *d, size_t n) { (void)u; (void)d; (void)n; return 0; }   // no search link in this list
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   pasta = argv[1];

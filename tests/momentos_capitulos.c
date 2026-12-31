@@ -11,6 +11,7 @@ static MkvCap lista[MKV_MAX_CAPS];
 static int capitulosLigadosAqui(void) { return ligados; }
 static int ehCanal(void) { return canal; }
 static const char *i18n(const char *s) { return s; }
+static int ltmenu_capitulos(MkvCap *c, int max) { (void)c; (void)max; return 0; }   // no LegacyTube video here
 static int capmkv_lista(MkvCap *out, int n) {
   ++chamadas;
   if (n > disponivel) n = disponivel;
