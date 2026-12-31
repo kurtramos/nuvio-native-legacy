@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 s = Path('src/player.c').read_text()
 a = s.index('{ static Uint32 vodPosEm;')
-b = s.index('\n      } }\n', a) + len('\n      } }\n')
+b = s.index('vodPreso = vodLogado; }\n', a) + len('vodPreso = vodLogado; }\n')
 Path(sys.argv[1]).write_text(s[a:b])
 PY
 cc -O1 -g -Isrc -I"$work" -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \

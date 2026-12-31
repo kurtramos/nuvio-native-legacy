@@ -58,3 +58,5 @@ int main(void) {
  setup(0);cargaContas[1].ativa=0;fioGuia(NULL);assert(sNCanais==3 && chamadasXt==1 && chamadasM==1 && chamadasSt==1);
  puts("PASS: source-keyed streaming accounts, same-type identities, configured EPG URL, registry/URL playlist dedupe, disabled accounts and cancellation");
 }
+Uint32 SDL_GetTicks(void) { static Uint32 t; return t += 1; }
+void m3uchaves_guardar(const char *url, const char *pares) { (void)url; (void)pares; }

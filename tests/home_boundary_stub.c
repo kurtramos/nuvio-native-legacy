@@ -117,3 +117,4 @@ __attribute__((weak)) int  extras_hero_trailer_obter(const char *imdb, char *dst
   (void)imdb; if (dst && cap) dst[0] = 0; return 0;
 }
 __attribute__((weak)) int  extras_hero_trailer_idioma_preferido(const char *imdb) { (void)imdb; return 0; }
+__attribute__((weak)) int gpun_altura(void) { return 720; }

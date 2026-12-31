@@ -16,9 +16,17 @@ void video_definir_modo_live(int modo) { modoVideo = modo; }
 Uint32 SDL_GetTicks(void) { return 1234; }
 void player_definir_fonte(const char *url) { abriu++; snprintf(aberta, sizeof aberta, "%s", url); }
 
+int player_mini_ativo(void) { return 0; }
+const char *player_id_canal(void) { return ""; }
+int stream_lista_do_alvo(const char *i) { (void)i; return 1; }
+int xtream_e_id(const char *i) { (void)i; return 0; }
+int stalker_e_id(const char *i) { (void)i; return 0; }
+int m3u_e_id(const char *i) { (void)i; return 0; }
+
 static void preparar(void) {
   snprintf(fonte.url, sizeof fonte.url, "nvproxy:https://host/live");
   snprintf(fonte.cabecalhos, sizeof fonte.cabecalhos, "User-Agent: teste\n");
+  snprintf(canalCabs, sizeof canalCabs, "%s", fonte.cabecalhos);
   canalFonteIdx = canalPlanoIdx = canalMemorizado = redirecionou = abriu = 0;
   canalFonteDesde = 0;
   canalTentativas = 1;

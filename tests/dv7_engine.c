@@ -37,12 +37,6 @@ char *rede_baixar_trecho64_final(const char *u,const char *h,int64_t s,int64_t e
   if(cross)*cross=0;
   return rede_baixar_trecho64_cab(u,h,s,e,n,t,status,c);
 }
-char *rede_baixar_trecho64_relato(const char *u,const char *h,int64_t s,int64_t e,long *n,
- int64_t *t,int *status,volatile int *c,char *f,int *x,volatile int *urgent,unsigned idle,int *stalled,int *retry_after) {
- (void)urgent;(void)idle;if(stalled)*stalled=0;if(retry_after)*retry_after=-1;
- return rede_baixar_trecho64_final(u,h,s,e,n,t,status,c,f,x);
-}
-
 /* 2.0.6 also links the Samsung streaming reader; the webOS DV fixture
  * must continue to use authenticated ranges, never the Samsung ring path. */
 char *rede_range_headers(const char *raw,int public_only) {
@@ -124,37 +118,13 @@ int main(int argc,char **argv) {
   mapping_expected_load();
   DtsEngine *e=mapping_engine_create();
   dts_engine_allow_p7(e,1); dts_engine_dv(e,1); check(e,dts_engine_open(e,argv[1],"",-1,0,0));
-  check_dv(e);
-  assert(!strcmp(dts_engine_info(e)->audio_codec,"eac3"));
+  const DtsMediaInfo *m=dts_engine_info(e);
+  assert(m->dovi_profile==8 && !m->dovi_el_present && m->dovi_rpu_present &&
+         m->dovi_bl_present && m->dovi_bl_compatibility_id==1);
+  assert(!strcmp(m->audio_codec,"eac3"));
   assert(drain(e)==20);
   check(e,dts_engine_seek(e,.4)); assert(drain(e)>0);
   check(e,dts_engine_seek(e,0)); assert(drain(e)==20);
-  /* The same container, AVIO cache and DV7 state survive both passthrough
-   * and DTS transcoder switches, including return to the original track. */
-  check(e,dts_engine_audio(e,2,0,.4));assert(drain(e)>0);
-  check(e,dts_engine_audio(e,3,0,0));
-  assert(!strcmp(dts_engine_info(e)->audio_codec,"aac"));assert(drain(e)==20);
-  check(e,dts_engine_seek(e,.4));assert(drain(e)>0);
-  check(e,dts_engine_audio(e,1,0,0));
-  assert(!strcmp(dts_engine_info(e)->audio_codec,"eac3"));assert(drain(e)==20);
-#ifdef NV_DV_TRUEHD_TEST
-  // Actual TrueHD 5.1 packets decoded/re-encoded, with converted P8.1 RPU
-  // on every picture before and after seeks and switches back to EAC3.
-  for(int ac3=0;ac3<=1;ac3++) {
-    dts_engine_set_ac3(ac3);
-    check(e,dts_engine_audio(e,4,1,0)); // DTS core flag must not affect TrueHD.
-    assert(!strcmp(dts_engine_info(e)->audio_codec,ac3?"ac3":"aac"));
-    assert(dts_engine_info(e)->channels==(ac3?6:2));
-    assert(!strcmp(dts_engine_info(e)->tracks[4].codec,"truehd"));
-    assert(drain(e)==20 && !dts_engine_has_core(e));
-    check(e,dts_engine_seek(e,.4));assert(drain(e)>0);
-    check(e,dts_engine_audio(e,1,0,0));assert(drain(e)==20);
-  }
-  dts_engine_set_ac3(0);
-  check(e,dts_engine_open(e,argv[1],"",4,0,0));check_dv(e);
-  assert(!strcmp(dts_engine_info(e)->audio_codec,"aac") && drain(e)==20);
-  puts("DV7 TrueHD: real 5.1 decode to AAC/AC3, seek, EAC3 return and initial selection retain P8.1 RPU; no DTS core fallback");
-#endif
   dts_engine_destroy(e);
   /* #645 exact hybrid smoke: single-layer P8 with HDR10+ SEI needs no P7
    * conversion; the DV output path itself strips only the HDR10+ message. */

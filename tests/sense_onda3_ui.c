@@ -243,6 +243,8 @@ int txt_largura(TxtEstilo estilo, const char *s) {
   const char *t = s ? i18n(s) : "";
   return medirTextoPx(estilo, t);
 }
+TxtFamilia txt_fonte_interface(void) { return TXT_FAMILIA_INTER; }
+int txt_largura_familia(TxtEstilo e, const char *s, TxtFamilia f) { (void)f; return medirTextoPx(e, s ? s : ""); }
 
 TxtLinha txt_linha(TxtEstilo estilo, const char *s, int r, int g, int b, int a) {
   TxtLinha l;

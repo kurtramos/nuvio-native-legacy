@@ -415,3 +415,7 @@ int main(void) {
   printf("%s\n", falhas ? "FALHOU" : "hist_semlogin: tudo ok");
   return falhas ? 1 : 0;
 }
+int legasync_aplicar_blob(const char *b) { (void)b; return 0; }
+void legasync_esquecer(void) {}
+void lmaddon_esquecer_todos(void) {}
+void lmstudio_lib_servidor_esquecer(void) {}

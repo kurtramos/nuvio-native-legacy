@@ -97,6 +97,7 @@ int ajustes_pausa_notas(void) { return stPausaNotas; }
 int ajustes_pausa_comentarios(void) { return stPausaCom; }
 int ajustes_pausa_elenco(void) { return stPausaElenco; }
 int ajustes_pausa_ambiente(void) { return stPausaAmbiente; }
+int ajustes_player_design(void) { return 0; }
 int ajustes_idioma(void) { return 0; }
 int ajustes_vidro(void) { return stVidro; }
 void ajustes_acento(float *r, float *g, float *b) { *r = 0.2f; *g = 0.6f; *b = 1.0f; }
@@ -217,6 +218,9 @@ TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a,
   TxtLinha l = txt_linha(e, s, r, g, b, a);
   if ((float)l.w > mw && mw > 0.0f) l.w = (int)mw;
   return l;
+}
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float mw) {
+  return txt_linha_corta(e, s, r, g, b, a, mw);
 }
 int txt_largura(TxtEstilo e, const char *s) {
   (void)e;

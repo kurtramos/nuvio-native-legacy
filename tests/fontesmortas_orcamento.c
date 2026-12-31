@@ -264,3 +264,5 @@ int main(int argc, char **argv) {
   stream_definir_lista(NULL, 0);
   puts("fontesmortas: PASS (worker e consumidor reais, tres sondas, quarta intocada)");
 }
+unsigned addons_busca_ms(void) { return 0; }
+const char *video_cabecalhos(void) { return ""; }

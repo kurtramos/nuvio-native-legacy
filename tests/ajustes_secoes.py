@@ -25,8 +25,12 @@ corpo = re.sub(r"^\s*#[^\n]*", "", corpo, flags=re.M)  # #ifdef NV_ANDROID slots
 opcoes = [n.strip() for n in corpo.split(",") if n.strip() and n.strip() != "AJ_N"]
 # Retired from the screen on purpose; the enum slot stays (positional valor[]/CHAVE[]).
 RETIRADAS = {
-    "AJ_BUFFER_DADOS", "AJ_RAM_OVERLAY", "AJ_RAM_VERDE",  # nested overlay controls
-    "AJ_BUFFER_NATIVE_CONNECTIONS", "AJ_BUFFER_CONVERSION_CONNECTIONS",  # Buffer size children
+    # Legacy+ slots without a row of their own (inativa() == 1 or inside a page).
+    "AJ_DV_AUDIO_FIXO",      # AJ_DV_AUDIO took its place
+    "AJ_EXT_AUDIO_BUFOR",    # inside the page of "Audio from another version"
+    "AJ_WEBOS_HLS_DTS", "AJ_WEBOS_HLS_DV7", "AJ_WEBOS_HLS_MODE", "AJ_WEBOS_HLS_TS",  # LG test builds only
+    "AJ_TB_PLANO",           # read from the TorBox account, not chosen
+    "AJ_ARENA_BREVE",        # the AJ_ARENA_* rows took its place
     "AJ_RELOGIO_POS",  # 1.8: clock island is always top-right (inativa() == 1)
     "AJ_DESCOBRIR",    # 2.0.3: the web Discover screen does not exist on the TV (inativa() == 1)
     # 2.1: AJ_AVANCADAS (Esta TV) and the eight AJ_MDB_* sources (Pagina do
@@ -78,12 +82,23 @@ elif itens[0][0] != "SEC":
 if any(t == "GRP" for t, _ in itens):
     falhas.append("TELA[] deve usar apenas blocos fixos ROT, sem GRP recolhivel")
 
+# Legacy+: an option of ours has its row in the category it belongs to and once
+# more in the "Legacy+" category, which holds everything only this app has.
+HUB = '"Legacy+"'
+onde, sec = {}, None
+for t, v in itens:
+    if t == "SEC":
+        sec = v
+    elif t == "OPC":
+        onde.setdefault(v, []).append(sec)
+if not any(HUB in s for s in onde.values()):
+    falhas.append("categoria Legacy+ sem opcoes em TELA[]")
 na_tela = [v for t, v in itens if t == "OPC"]
 for op in opcoes:
-    n = na_tela.count(op)
+    n = len(onde.get(op, []))
     if n == 0:
         falhas.append("%s nao aparece em TELA[]: a opcao some da TV" % op)
-    elif n > 1:
+    elif n > 2 or (n == 2 and onde[op].count(HUB) != 1):
         falhas.append("%s aparece %d vezes em TELA[]" % (op, n))
 for op in na_tela:
     if op not in opcoes:
@@ -105,8 +120,8 @@ for t, v in itens + [("SEC", "<fim>")]:
             abertos[tipo][1] += 1
 
 n_sec = sum(1 for t, _ in itens if t == "SEC")
-if n_sec != 11:
-    falhas.append("esperadas 11 categorias, encontradas %d" % n_sec)
+if n_sec != 12:
+    falhas.append("esperadas 12 categorias, encontradas %d" % n_sec)
 
 ajuda = re.search(r"static const char \*SECAO_AJUDA\[\] = \{(.*?)\n\};", catalogo, re.S)
 if not ajuda:
@@ -143,5 +158,5 @@ if falhas:
         print("FALHA: " + f)
     sys.exit(1)
 
-print("PASS: %d opcoes de Ajustes em %d categorias, cada uma exatamente uma vez (%d avancadas)."
-      % (len(opcoes), n_sec, len(avancadas)))
+print("PASS: %d opcoes de Ajustes em %d categorias, cada uma uma vez (%d tambem no hub Legacy+, %d avancadas)."
+      % (len(opcoes), n_sec, sum(len(s) == 2 for s in onde.values()), len(avancadas)))

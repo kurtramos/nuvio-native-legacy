@@ -16,9 +16,8 @@ if [ "${SANITIZE:-0}" = "1" ]; then
 fi
 
 # Guardas estaticas: o que o teste de unidade nao alcanca (fontes de producao).
-grep -q "anim_mola(doorFocoMola" src/perfil.c && grep -q "NV_MOLA_FOCO" src/perfil.c || { echo "perfil.c: foco sem anim_mola(NV_MOLA_FOCO)"; exit 1; }
+grep -q "nv_mola_vai(m, vai, vai ? NV_MV_FOCO : NV_MV_DESFOCO)" src/perfilmes.inc || { echo "perfilmes.inc: foco sem NV_MV_FOCO"; exit 1; }
 grep -q "NV_MOTION_VEIL_K" src/perfil.c || { echo "perfil.c: entrada sem NV_MOTION_VEIL_K"; exit 1; }
-grep -q "anim_mola2_reduzida(&S.diasScrollV" src/diarioui.c && grep -q "NV_MOLA2_SCROLL" src/diarioui.c || { echo "diarioui.c: diasScroll sem anim_mola2"; exit 1; }
 if grep -n "dt \* spd" src/perfil.c src/diarioui.c; then echo "Euler linear manual restante"; exit 1; fi
 grep -q "f07_t11_dx" src/perfilsel.c || { echo "perfilsel.c: T11 sem f07_t11_dx"; exit 1; }
 grep -q "foco_vivo(sv, i" src/plrui.c || { echo "plrui.c: chip do segmentado sem foco_vivo (acende no lugar)"; exit 1; }

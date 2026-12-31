@@ -11,6 +11,7 @@
 // lists empty. Selection and controls: tests/audioext.c, tests/audioextlista.c.
 #define NV_GL_COMPAT_H
 typedef unsigned int GLuint;
+typedef int GLint;
 #include "faixas.h"
 #include "ajustes.h"
 #include <stdlib.h>

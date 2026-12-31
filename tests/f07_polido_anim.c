@@ -42,6 +42,14 @@ void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float a) {
 void gfx_vidro_painel_sem_aro(GfxRect r, float raio, float d, float a) {
   (void)r; (void)raio; (void)d; (void)a;
 }
+int ajustes_player_foco;
+float gfx_hdr_ui = 1.0f;
+void gfx_degrade(GfxRect r, float p, int h, int n, const float *pos, const unsigned *c) {
+  (void)r; (void)p; (void)h; (void)n; (void)pos; (void)c;
+}
+void gfx_sombra_caixa(GfxRect r, float p, float dx, float dy, float b, unsigned c) {
+  (void)r; (void)p; (void)dx; (void)dy; (void)b; (void)c;
+}
 TxtLinha txt_linha(TxtEstilo est, const char *s, int r, int g, int b, int a) {
   (void)est; (void)s; (void)r; (void)g; (void)b; (void)a;
   return (TxtLinha){ .w = 48, .h = 24 };

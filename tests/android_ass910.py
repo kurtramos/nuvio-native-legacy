@@ -30,7 +30,7 @@ ok(re.search(r'nativeFaixa\(0,[^\n]+,\s*-1\)', kt) is not None,
 
 # JNI -> estado C: stream_id guarda o TrackNumber; ordinal não é falsificado.
 ok('jint canais, jint trilhaMkv)' in c, "assinatura JNI do C acompanha o Kotlin")
-ok('f->stream_id = trilhaMkv > 0 ? trilhaMkv : -1;' in c,
+ok('if (trilhaMkv > 0) f->stream_id = trilhaMkv;' in c,
    "stream_id guarda o TrackNumber real")
 ok('!strcmp(mm, "text/x-ssa")' in c and '"S_TEXT/ASS"' in c,
    "MIME SSA vira codec Matroska ASS")

@@ -8,6 +8,7 @@
 #include "../src/faixas.c"
 #include "../src/ialegenda.c"
 #include <assert.h>
+#include <unistd.h>
 
 static VideoFaixa emb[4];
 static int nEmb, ativa = -1, canal, trocas, semVideo, evitaSdh, sondaPendente;
@@ -52,14 +53,14 @@ uint64_t legsync_hash_url(const char *u) {
 }
 
 // ---- worker simulado --------------------------------------------------------
-static int atrasoMs, chamadasWorker;
+static int workerAtrasoMs, chamadasWorker;
 static const char *ordemWorker = "\"l1\",\"l0\"";
 static char *posterFalso(const char *url, int segundos, const char *const *cab,
                          const char *corpo, int *http) {
   (void)segundos; (void)cab; (void)corpo;
   if (!strstr(url, "/v1/ia/legenda")) { *http = 404; return NULL; }
   chamadasWorker++;
-  if (atrasoMs) usleep(atrasoMs * 1000);
+  if (workerAtrasoMs) usleep(workerAtrasoMs * 1000);
   *http = 200;
   static char resp[2048];
   snprintf(resp, sizeof resp,
@@ -175,7 +176,7 @@ int main(void) {
   reiniciarReproducao();
   ad(0, "por", "Filme.2024.1080p.srt");
   ad(1, "por", "Filme.2024.1080p.srt");
-  nAds = 2; adsFechadas = 0; atrasoMs = 50; ordemWorker = "\"l1\",\"l0\"";
+  nAds = 2; adsFechadas = 0; workerAtrasoMs = 50; ordemWorker = "\"l1\",\"l0\"";
   quadros(4, 150);      // sonda aberta: decisao espera; o veredito chega nessa janela
   assert(chamadasWorker == 1 && legIaPedido);
   assert(legAuto);                       // sonda/busca abertas: nenhuma decisao ainda
@@ -190,7 +191,7 @@ int main(void) {
   reiniciarReproducao();
   ad(0, "por", "Filme.2024.1080p.srt");
   ad(1, "por", "Filme.2024.1080p.srt");
-  nAds = 2; adsFechadas = 1; atrasoMs = 900; ordemWorker = "\"l1\",\"l0\"";
+  nAds = 2; adsFechadas = 1; workerAtrasoMs = 900; ordemWorker = "\"l1\",\"l0\"";
   sondaPendente = 0;
   { int f0 = frameAtual;
     quadros(1, 150);
@@ -203,7 +204,7 @@ int main(void) {
   reiniciarReproducao();
   ad(0, "por", "Filme.2024.1080p.srt");
   ad(1, "por", "Filme.2024.1080p.srt");
-  nAds = 2; adsFechadas = 0; atrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
+  nAds = 2; adsFechadas = 0; workerAtrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
   quadros(4, 150);
   assert(chamadasWorker == 1);
   ad(2, "por", "Filme.2024.1080p.srt");   // terceira entra no fim da busca
@@ -218,7 +219,7 @@ int main(void) {
   reiniciarReproducao();
   ad(0, "por", "Filme.2024.1080p.srt");
   ad(1, "eng", "Filme.2024.1080p.eng.srt");
-  nAds = 2; adsFechadas = 0; atrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
+  nAds = 2; adsFechadas = 0; workerAtrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
   quadros(4, 150);
   adsFechadas = 1; sondaPendente = 0;
   quadros(1, 150);
@@ -231,7 +232,7 @@ int main(void) {
   consentPerfil = 0;
   ad(0, "por", "Filme.2024.1080p.srt");
   ad(1, "por", "Filme.2024.1080p.srt");
-  nAds = 2; adsFechadas = 0; atrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
+  nAds = 2; adsFechadas = 0; workerAtrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
   quadros(4, 150);
   assert(chamadasWorker == 0 && !legIaPedido);
   adsFechadas = 1; sondaPendente = 0;
@@ -243,7 +244,7 @@ int main(void) {
   reiniciarReproducao();
   ad(0, "por", "Filme.2024.1080p.srt");
   ad(1, "por", "Filme.2024.1080p.srt");
-  nAds = 2; adsFechadas = 0; atrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
+  nAds = 2; adsFechadas = 0; workerAtrasoMs = 40; ordemWorker = "\"l1\",\"l0\"";
   quadros(4, 150);
   assert(chamadasWorker == 1);            // pedido saiu com consentimento
   consentPerfil = 0;                      // REVOGOU antes da decisao

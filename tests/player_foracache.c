@@ -112,7 +112,7 @@ int main(void) {
   expected = 2580;
   reset(); tentativaN = 0; fonteEscolhida = 1; durFonteAtualizar(90, 100);
   assert(!stopped && !failed && comVideo && !durFonteForaCache && !durFonteSkipEm);
-  assert(durFonteCurta && durFonteAcaoAte);
+  assert(durFonteCurta && !durFonteAcaoAte);   // Legacy+: a source the person picked gives no warning
   tentarProximaFonteVOD(); assert(!requested && !excluded[0]);
   reset(); kept = 1; durFonteAtualizar(90, 100);
   assert(!stopped && !failed && !durFonteForaCache && !durFonteAcaoAte);

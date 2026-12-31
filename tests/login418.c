@@ -170,7 +170,7 @@ int main(void) {
   assert(!strcmp(sessao_codigo(), "DEV-SECRET") && !strcmp(sessao_codigo_curto(), "ABC123"));
   assert(!strcmp(sessao_url_login(), "https://example.test/link?code=ABC123"));
   assert(!strcmp(sessao_url_curta(), "https://example.test/link"));
-  assert(limiteLoginMs == LOGIN_LIMITE_MS && pollMs == 2000);   /* expiry far off: 10 min cap */
+  assert(loginValidadeMs == LOGIN_LIMITE_MS && pollMs == 2000);   /* expiry far off: 10 min cap */
   puts("login418: ok");
   return 0;
 }

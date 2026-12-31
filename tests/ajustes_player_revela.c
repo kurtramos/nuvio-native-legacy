@@ -74,6 +74,8 @@ int main(int argc, char **argv) {
   assert(!ajustes_player_botoes_esquerda() && !ajustes_player_info_acima());
   assert(ajustes_plr_formato() == PLR_FMT_MARCAS && ajustes_plr_formato_pos() == PLR_POS_CANTO);
   assert(ajustes_op_definir(AJ_PLR_FORMATO_POS, PLR_POS_ABAIXO));
+  assert(!ajOpcaoDisponivel(lado) && !ajOpcaoDisponivel(info));   // the V1 player has no such buttons
+  assert(ajustes_op_definir(AJ_PLAYER_DESIGN, 1));
   editar(lado);
   assert(ajustes_player_botoes_esquerda() && !ajustes_player_info_acima());
   editar(info);

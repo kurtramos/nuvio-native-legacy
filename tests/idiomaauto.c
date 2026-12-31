@@ -76,7 +76,7 @@ int main(void) {
   M(NULL, -1);   M("", -1);   M("none", -1);  M("off", -1);  M("DEVICE", -1);
   M("ar", IDIOMA_AR); M("ar-SA", IDIOMA_AR);
   M("ca", IDIOMA_CA); M("ca-ES", IDIOMA_CA); M("cat", IDIOMA_CA);
-  M("ko", -1);   M("ko-KR", -1);  M("hr", -1);  M("he", -1);  M("th", -1);
+  M("ko", IDIOMA_KO);   M("ko-KR", IDIOMA_KO);  M("hr", -1);  M("he", -1);  M("th", -1);
   M("C", -1);  M("POSIX", -1);  M("-", -1);  M("e", -1);
   M("portugues", -1);   // nome por extenso nao e codigo
   M("xxxxxxxxxxxxxxxxxxxxxxxx", -1);   // muito longo: nao estoura o buffer
@@ -100,10 +100,10 @@ int main(void) {
   R(NULL, NULL, "zh_TW.UTF-8", IDIOMA_ZHTW, IDA_SISTEMA);
   R("nb", "swe", "en-US",    IDIOMA_NO, IDA_TMDB);
   // uma fonte que existe mas nao e um dos trinta passa a vez para a proxima
-  R("ko", "spa", "de-DE",    IDIOMA_ES, IDA_LEGENDA);
+  R("he", "spa", "de-DE",    IDIOMA_ES, IDA_LEGENDA);
   R("ar", "none", "fr-FR",   IDIOMA_AR, IDA_TMDB);
   R("ca", "none", "fr-FR",   IDIOMA_CA, IDA_TMDB);
-  R("ko", "th", "hr",        IDIOMA_EN, IDA_PADRAO);
+  R("he", "th", "hr",        IDIOMA_EN, IDA_PADRAO);
   R("he", "off", "C",        IDIOMA_EN, IDA_PADRAO);
   // fonte NULL no ponteiro de saida e aceita
   assert(idiomaauto_resolver("de", NULL, NULL, NULL) == IDIOMA_DE);

@@ -9,6 +9,8 @@
 #include "../src/streams.h"
 #include <assert.h>
 
+Uint32 SDL_GetTicks(void) { return 0; }
+
 static char *ler(const char *caminho) {
   FILE *f = fopen(caminho, "rb");
   char *b;

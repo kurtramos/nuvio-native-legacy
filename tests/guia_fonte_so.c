@@ -9,6 +9,7 @@ int cat_n_fileiras(void) { return 0; }
 const CatFileira *cat_fileira(int i) { (void)i; return NULL; }
 void m3u_fonte_recarregar(unsigned id) { (void)id; }
 int ajustes_guia_dias(void) { return 1; }
+void ondever_pais(char *out, unsigned capacity) { if (out && capacity) out[0] = 0; }
 char *rede_baixar_bin_medido_controle(const char *u, int s, const char *const *c, const RedeControle *ct,
                                       long *tam, RedeMedida *m) {
   (void)u; (void)s; (void)c; (void)ct; (void)m; if (tam) *tam = 0; return NULL;

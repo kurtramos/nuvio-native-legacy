@@ -44,6 +44,8 @@ int nuvem_pronta(void) { return nuvem; }
 const char *sessao_url_login(void) { return urlLogin; }
 void sessao_passo(unsigned agora) { (void)agora; }
 void sessao_login_comecar(void) { pedidosQr++; estado = SES_PEDINDO; }
+const char *sessao_codigo_curto(void) { return ""; }
+void sessao_login_novo_codigo(void) { sessao_login_comecar(); }
 void sessao_login_email(const char *e, const char *s) {
   assert(e[0] && s[0]);
   pedidosEmail++;

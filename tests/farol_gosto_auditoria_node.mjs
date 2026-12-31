@@ -39,12 +39,12 @@ const env = {
   FAROL_LLM_PROVEDOR: "anthropic",
   FAROL_SAL: "sal_teste_auditoria",
   DB: {
-    prepare() {
+    prepare(sql) {
       return {
         bind() {
           return {
             async first() {
-              return { infantil: 0 };
+              return /ia_admin_config/.test(sql) ? null : { infantil: 0 };
             },
           };
         },

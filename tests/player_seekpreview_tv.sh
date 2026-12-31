@@ -30,7 +30,7 @@ static int scrubParado(double t) { return fabs(t - scrubInicio) < 0.01; }
 static int scrubIntro(double t) { (void)t; return 0; }
 // The 10 s grid for real: a landing on the shown thumbnail must not be re-snapped.
 static double encaixarBusca(double t, double inicio, double piso) { (void)inicio; (void)piso; return floor(t / 10.0) * 10.0; }
-static void segurarPouso(double pouso, double alvo) { (void)pouso; (void)alvo; }
+static int seekExato;
 #define video_tpk_convertendo() 0
 
 #define SDL_GetTicks() 1000u

@@ -333,3 +333,5 @@ int main(void) {
 
   esportesui_fechar();puts("sports on-demand league cards, Back restoration, independent Favorites, touch/remote navigation and source handoff: passed");return 0;
 }
+void i18n_pausar(int pausar) { (void)pausar; }
+int tex_luminancia(const char *caminho) { (void)caminho; return -1; }

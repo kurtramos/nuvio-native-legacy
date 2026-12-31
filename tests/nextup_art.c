@@ -60,3 +60,4 @@ int main(void) {
   puts("nextup_art: ok");
   return 0;
 }
+int gpun_altura(void) { return 720; }

@@ -173,4 +173,3 @@ int main(void) {
   return 0;
 }
 
-#include "trakt_transport_fixture.inc"

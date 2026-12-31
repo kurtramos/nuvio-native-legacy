@@ -1,7 +1,9 @@
 // Real EPG replacement between cached snapshot and text rendering; no GL or network.
 #include "stub_perfisessao.h"
 #include "../src/guia.c"
+#define mv_aberto g5_mv_aberto   // its own, not the multiview's
 #include "../src/guiav5ui.c"
+#undef mv_aberto
 #include <assert.h>
 /* guiav5ui.c routes text through its scale wrappers; stub the real calls. */
 #undef txt_linha

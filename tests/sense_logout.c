@@ -118,3 +118,4 @@ int main(int argc, char **argv) {
   printf("sense_logout: %s ok\n", argv[2]);
   return 0;
 }
+const char *nuvem_base_link(void) { return ""; }

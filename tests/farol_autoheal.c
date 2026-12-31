@@ -207,6 +207,8 @@ static int video_reconectando(void) { return reconectando; }
 static int stream_folha_aberta(void) { return folhaAberta; }
 static int addonguia_aberto(void) { return guiaAberto; }
 static void addonguia_falha(void) { nGuias++; }
+static int fontesonda_ultima(int *http) { if (http) *http = 0; return 0; }
+static void addonguia_motivo(int causa, int http) { (void)causa; (void)http; }
 static void player_definir_retomada_fonte(double pos) {
   assert(videoAtivo);
   pontoAntesDeParar = pos;

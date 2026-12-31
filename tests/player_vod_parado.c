@@ -12,6 +12,7 @@ typedef uint32_t Uint32;
 static unsigned T;
 static double POS = 409.641;
 static int comVideo = 1, pausaPessoa = 0;
+static int vodPreso;
 static unsigned SDL_GetTicks(void) { return T; }
 static unsigned video_bufferando_ms(void) { return 0; }
 static double video_pos(void) { return POS; }

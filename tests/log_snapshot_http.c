@@ -33,3 +33,5 @@ int main(void) {
   puts("PASS: real HTTP serves the frozen log snapshot");
   return 0;
 }
+int ajustes_cel_modo(void) { return 0; }
+int ajustes_cel_porta(void) { return 8090; }

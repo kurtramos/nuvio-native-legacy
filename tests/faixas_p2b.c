@@ -269,3 +269,4 @@ int main(void) {
   puts("faixas_p2b: all checks passed");
   return 0;
 }
+int doaw_doador_linguas(char (*out)[16], int max) { (void)out; (void)max; return 0; }

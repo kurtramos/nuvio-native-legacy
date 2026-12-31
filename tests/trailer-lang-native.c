@@ -238,3 +238,5 @@ int main(void) {
   puts(falhas ? "trailer-lang-native: FALHOU" : "trailer-lang-native: tudo ok");
   return falhas ? 1 : 0;
 }
+int player_mini_ativo(void) { return 0; }
+void player_fechar_mini(void) {}

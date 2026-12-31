@@ -99,3 +99,4 @@ int main(void) {
   char cmd[700];snprintf(cmd,sizeof cmd,"rm -rf '%s'",pasta);assert(!system(cmd));
   return falhas?1:0;
 }
+void stream_decoder4k(int o[4]) { o[0] = o[1] = o[2] = o[3] = -1; }   // unknown: 4K stays allowed

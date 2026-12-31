@@ -581,3 +581,7 @@ __attribute__((weak)) int addons_perfil_da_lista(void) { return 0; }
 // sync.c chama no arranque da sessao desde a ponte MDBList (#720/#762); o
 // harness nao liga a ponte real, como faz com os demais subsistemas de conta.
 void mdbponte_iniciar(void) {}
+int legasync_aplicar_blob(const char *b) { (void)b; return 0; }
+void legasync_esquecer(void) {}
+void lmaddon_esquecer_todos(void) {}
+void lmstudio_lib_servidor_esquecer(void) {}

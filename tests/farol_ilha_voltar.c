@@ -238,7 +238,7 @@ TxtLinha txt_linha_corta_familia(TxtEstilo e, const char *s, int r, int g, int b
 void  txt_desenhar(TxtLinha l, float x, float y)                 { (void)l; (void)x; (void)y; }
 void  txt_desenhar_alpha(TxtLinha l, float x, float y, float a)  { (void)l; (void)x; (void)y; (void)a; }
 void  txt_desenhar_peso(TxtLinha l, float x, float y, float a, float p) { (void)l; (void)x; (void)y; (void)a; (void)p; }
-void  txt_desenhar_borda(TxtLinha l, float x, float y, int b, float a)  { (void)l; (void)x; (void)y; (void)b; (void)a; }
+void  txt_desenhar_borda(TxtLinha l, float x, float y, int b, float m, float a)  { (void)l; (void)x; (void)y; (void)b; (void)m; (void)a; }
 void  txt_desenhar_tom(TxtLinha l, float x, float y, float cr, float cg, float cb, float a) {
   (void)l; (void)x; (void)y; (void)cr; (void)cg; (void)cb; (void)a;
 }

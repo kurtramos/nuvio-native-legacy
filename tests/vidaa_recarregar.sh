@@ -32,7 +32,7 @@ grep -q '#ifndef __EMSCRIPTEN__' src/video.c
 
 # O chamador trata 0 como indisponibilidade (toast), nao como falha muda, e o
 # contrato e o mesmo do stub do TPK.
-sed -n '/static void recarregarFonteVOD/,/^}/p' src/app.c | grep -q 'Indispon'
+sed -n '/static void recarregarFonteVOD/,/^}/p' src/app.c | grep -q 'deu para recarregar a fonte'
 grep -q 'video_recarregar' src/video_tpk.c
 
 # O corpo compilado devolve 0: extrai a funcao (uma linha) do fonte real e

@@ -4,6 +4,8 @@
 #include "tbburn.h"
 #include <stdint.h>
 #include <string.h>
+#define NV_DUBLE_PASSO   // nv_passo_atual lives in faixas.c, which is not linked here
+#include "passo.h"
 __attribute__((weak)) void tbburn_fonte(const char *u, const char *h, const char *a, uint64_t b) { (void)u; (void)h; (void)a; (void)b; }
 __attribute__((weak)) void tbburn_ids(const char *u, int s, int i, int f) { (void)u; (void)s; (void)i; (void)f; }
 __attribute__((weak)) int  tbburn_pode(void) { return 0; }
@@ -83,10 +85,21 @@ __attribute__((weak)) void tbburn_procurar_cedo(const char *u, const char *h, co
 __attribute__((weak)) int mkvass_prebusca_fase(void) { return 0; }
 
 /* queda.h worker-thread breadcrumbs (mkvfix.c relay threads, NV_TPK). */
-void queda_fio_iniciar(void) {}
-void queda_fio_fim(void) {}
-void queda_passo(const char *passo, long long a, long long b) { (void)passo; (void)a; (void)b; }
-void queda_vigiar_fio(void) {}
+__attribute__((weak)) void queda_fio_iniciar(void) {}
+__attribute__((weak)) void queda_fio_fim(void) {}
+__attribute__((weak)) void queda_passo(const char *passo, long long a, long long b) { (void)passo; (void)a; (void)b; }
+__attribute__((weak)) void queda_vigiar_fio(void) {}
+// The donor's subtitle clock (doadorleg.h) and the converted stream's counters: nothing here.
+#include "doadorleg.h"
+#include "dts/dts_hls_tpk.h"
+__attribute__((weak)) void doadorleg_iniciar(double p) { (void)p; }
+__attribute__((weak)) void doadorleg_cancelar(void) {}
+__attribute__((weak)) int  doadorleg_resultado(double *k, double *d, double *c, char *m, size_t n) {
+  (void)k; (void)d; (void)c; if (m && n) m[0] = 0; return 0;
+}
+__attribute__((weak)) int  doadorleg_mapa_resultado(DoaMapa *o, char *m, size_t n) { (void)o; if (m && n) m[0] = 0; return 0; }
+__attribute__((weak)) int  dts_tpk_rebuffer_ms(void) { return 0; }
+__attribute__((weak)) double dts_tpk_servido_ate(void) { return 0; }
 // Re-add / stuck item (tbburn.h, 19-24/11/2026): nothing in the account here.
 __attribute__((weak)) int  tbburn_item_na_conta(const char *u) { (void)u; return 0; }
 __attribute__((weak)) void tbburn_readicionar(const char *u, int s, int a) { (void)u; (void)s; (void)a; }

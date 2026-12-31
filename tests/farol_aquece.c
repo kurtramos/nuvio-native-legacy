@@ -369,6 +369,7 @@ int main(void) {
   cat_add("tt_b2", "movie", 0, "Acao", "B2");
   entrada(&e, "tt_b2", DIARIO_FILME, 0, 0, 0, 0);
   dAdd(&e);
+  drenaTrab();                       // the first entry also starts a flush in the background: let it land first
   farolsinal_gravar();               // desce sem esperar a folga de 60 s
   snprintf(cam, sizeof cam, "%s/farol-gosto-p1.txt", T_dir);
   fp = fopen(cam, "rb");

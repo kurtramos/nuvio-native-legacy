@@ -721,3 +721,5 @@ int main(void) {
   printf("PASS: sense_byok (storage 0600, IPC, QR indisponivel sem identidade, 4 provedores, fallbacks, cancelamento)\n");
   return 0;
 }
+int ajustes_cel_modo(void) { return 1; }
+int ajustes_cel_porta(void) { return 0; }

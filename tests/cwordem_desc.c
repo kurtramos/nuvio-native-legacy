@@ -52,9 +52,6 @@ int ajustes_idioma(void) { return 0; }
 const char *i18n(const char *s)         { return s; }
 const char *idioma_mes_data(int mes, const char *nomePt) { (void)mes; return nomePt; }
 const char *dados_dir(void)             { return ""; }
-char *dados_caminho(char *dst, unsigned tam, const char *nome) {
-  if(tam)snprintf(dst,tam,"/nonexistent-nuvio-fixture/%s",nome);return dst;
-}
 const char *sessao_usuario(void)        { return ""; }
 int         perfis_ativo(void)          { return 1; }
 // A conta nao esta ligada nesta fixture: sessao fixa 0 (tests/stub_perfisessao.h).
@@ -419,7 +416,8 @@ int main(void) {
     traktNomeTeste = NULL; simklAtivoTeste = 0; simklQtdTeste = 0;
   }
 
-  { static const char *const e[] = { "ttA:1:3", "tt1", "ttB:2:1", "ttC:1:8", "tt2" };
+  // Legacy+: a next episode that has just aired goes to the front.
+  { static const char *const e[] = { "ttC:1:8", "ttA:1:3", "tt1", "ttB:2:1", "tt2" };
     modoTeste = CWO_PADRAO;
     conferir("padrao", e, 5);
     assert(!cwo_e_futuro("ttA:1:3") && !cwo_e_futuro("ttB:2:1"));
@@ -447,7 +445,7 @@ int main(void) {
     conferir("nao exibidos desligado", e, 3);
     assert(!cwo_e_futuro("ttA:1:3") && !cwo_e_futuro("ttB:2:1"));
     modoTeste = CWO_PADRAO;
-    { static const char *const recent[] = { "tt1", "ttC:1:8", "tt2" };
+    { static const char *const recent[] = { "ttC:1:8", "tt1", "tt2" };
       conferir("nao exibidos desligado (padrao)", recent, 3); }
     puts("ok  nao exibidos desligado: futuros saem em qualquer modo"); }
 
@@ -474,7 +472,8 @@ int main(void) {
       modoTeste = CWO_PADRAO;
       nc = montarContinuar(lote, CONT_MAX);
 
-      assert(nc == 21 && !strcmp(lote[0].imdb, "tt6773088:1:4"));
+      // Legacy+: the nine newly aired episodes come first, then the paused one.
+      assert(nc == 21 && !strcmp(lote[9].imdb, "tt6773088:1:4"));
       assert(!cwo_e_futuro("tt6773088:1:6"));
       puts("ok  brothers padrao: S1E4 pausado fica; com teto 40 cabem os 9 remotos"); }
 

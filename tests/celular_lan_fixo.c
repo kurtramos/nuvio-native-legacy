@@ -8,6 +8,8 @@ const char *i18n(const char *s) { return s; }
 int ajustes_idioma(void) { return 0; }
 void ajustes_acento(float *r, float *g, float *b) { *r = .9f; *g = .5f; *b = .2f; }
 int ajustes_tinta_foco(void) { return 18; }
+int ajustes_cel_modo(void) { return 1; }   // the link, not the short code
+int ajustes_cel_porta(void) { return 8090; }
 
 int main(void) {
   char u1[96], u2[96], t1[16], t2[16];

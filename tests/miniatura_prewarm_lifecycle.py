@@ -102,6 +102,8 @@ static void dormir(const Job *j, int ms) {
   pthread_mutex_unlock(&clockMu);
 }
 static int ajustes_miniatura_largura(void) { return 320; }
+int ajustes_miniatura_gpu(void) { return 1; }
+static int larguraPedida(void) { return ajustes_miniatura_largura(); }
 static void chaveArquivo(const SeekrFonte *f, char *out, size_t n, const char *modo) {
   (void)f; (void)modo; if (n) out[0] = 0;
 }

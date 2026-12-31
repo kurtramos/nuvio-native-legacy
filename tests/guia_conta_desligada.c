@@ -113,3 +113,4 @@ int main(int argc, char **argv) {
   puts(falhou ? "FAIL guia_conta_desligada" : "PASS guia_conta_desligada");
   return falhou;
 }
+void ondever_pais(char *out, unsigned n) { if (n) *out = 0; }

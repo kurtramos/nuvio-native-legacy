@@ -32,6 +32,7 @@ char *dados_ler(const char *n){(void)n;return NULL;}
 int dados_gravar(const char *n,const char *s){(void)n;(void)s;return 1;}
 char *dados_caminho(char *out,unsigned n,const char *nome){snprintf(out,n,"%s/%s",pasta,nome);return out;}
 void marco(const char *s){(void)s;}
+void m3uchaves_guardar(const char *url,const char *pares){(void)url;(void)pares;}
 static void seed(int total,int ng) {
  stagingZerar();sTeto=30000;
  int f=sFonte(LTV_ADDON,"https://addon.invalid","Addon","https://addon.invalid");assert(f>=0);

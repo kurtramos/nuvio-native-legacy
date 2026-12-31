@@ -12,5 +12,5 @@ bloco=$(awk '/GFX_CARD — arte inteira/{f=1} /GFX_SOMBRA — mancha/{f=0} f' sr
 if echo "$bloco" | grep -E 'uv *= *\(uv *- *0\.5\) *\*|\+ *uPar;|0\.94'; then
   echo "FALHA: GFX_CARD volta a cortar/deslocar a arte"; exit 1
 fi
-echo "$bloco" | grep -q 'texture2D(uTex, clamp(uv, 0.0, 1.0))' || { echo "FALHA: amostragem mudou"; exit 1; }
+echo "$bloco" | grep -q 'texture2D(uTex, clamp(uv, 0.0, 1.0), NV_NIT)' || { echo "FALHA: amostragem mudou"; exit 1; }
 echo "OK: GFX_CARD mostra o cartaz inteiro, sem zoom nem deslocamento"

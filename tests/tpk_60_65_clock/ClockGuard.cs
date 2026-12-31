@@ -1,4 +1,4 @@
-// Proves Tizen 6.0/6.5 clock protection vs 7.0+ and NV_TPK40 using real tizen-tpk/Video.cs.
+// Proves the position clock protection on every Tizen (Legacy+: #19) using real tizen-tpk/Video.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -212,51 +212,6 @@ class ClockGuard
         CloseSession();
     }
 
-    static void AssertUnprotected(string label, string versaoArg)
-    {
-        Console.WriteLine("== expect UNPROTECTED legacy clock (" + label + ")");
-        Setup(versaoArg);
-        Player.Defer = true;
-        Open();
-        Wait(() => Player.All.Count == 1 && Player.All[0].RawState == PlayerState.Preparing, "preparing started");
-        var p = Player.All[0];
-        p.ResetCounters();
-
-        int stop = 0;
-        video.IniciaRelogio(() => Volatile.Read(ref stop) != 0);
-        Thread.Sleep(180);
-        Volatile.Write(ref stop, 1);
-        Thread.Sleep(60);
-        Check(p.StateCalls >= 1 && p.PositionCalls == 0, "opening: legacy clock polled player.State");
-
-        Player.Defer = false;
-        p.Prepared.SetResult(true);
-        Wait(() => p.Starts == 1, "playback started");
-
-        p.SeekPending = new TaskCompletionSource<bool>();
-        Entry("fBuscar", 120000);
-        Wait(() => p.SeekCalls == 1, "seek entered");
-        p.ResetCounters();
-
-        int stopSeek = 0;
-        video.IniciaRelogio(() => Volatile.Read(ref stopSeek) != 0);
-        Thread.Sleep(180);
-        Volatile.Write(ref stopSeek, 1);
-        Thread.Sleep(60);
-        Check(p.PositionCalls >= 1, "buscando: legacy clock still polled GetPlayPosition");
-
-        p.SeekPending.SetResult(true);
-        Thread.Sleep(50);
-        Pump();
-
-        p.FailPosition = true;
-        InvokeLerTique();
-        Pump();
-        Check(presos == 1 && alvoPreso == -1, "1st InvalidOperationException immediately fires EV_PRESO");
-
-        CloseSession();
-    }
-
     static int Main()
     {
         NvVid.Registrar = (a, b, c, d, e, f, g) => { };
@@ -289,21 +244,22 @@ class ClockGuard
 #elif NV_API8
         Console.WriteLine("--- Profile: NV_API8 (NuvioTpk60) ---");
         AssertProtected("NV_API8 + 6.0", "6.0");
-        AssertUnprotected("NV_API8 + 7.0", "7.0");
-        AssertUnprotected("NV_API8 + null", null);
+        AssertProtected("NV_API8 + 7.0", "7.0");
+        AssertProtected("NV_API8 + null", null);
 #elif NV_API9
         Console.WriteLine("--- Profile: NV_API9 (shared NuvioTpk65 for 6.5 and 7.0) ---");
         AssertProtected("NV_API9 + 6.5", "6.5");
-        AssertUnprotected("NV_API9 + 7.0", "7.0");
-        AssertUnprotected("NV_API9 + null", null);
-        AssertUnprotected("NV_API9 + empty", "");
-        AssertUnprotected("NV_API9 + ?", "?");
+        AssertProtected("NV_API9 + 7.0", "7.0");
+        AssertProtected("NV_API9 + null", null);
+        AssertProtected("NV_API9 + empty", "");
+        AssertProtected("NV_API9 + ?", "?");
 #elif NV_API11
         Console.WriteLine("--- Profile: NV_API11 (NuvioTpk 8+) ---");
-        Check(VideoField("opening") == null, "NV_API11 has no opening field compiled in");
-        Check(VideoField("pollFailures") == null, "NV_API11 has no pollFailures field compiled in");
-        Check(VideoField("protegeRelogio") == null, "NV_API11 has no protegeRelogio field compiled in");
-        AssertUnprotected("NV_API11 + 6.5", "6.5");
+        Check(VideoField("opening") != null, "NV_API11 knows the opening window too");
+        Check(VideoField("pollFailures") != null, "NV_API11 counts failed polls too");
+        Check(VideoField("protegeRelogio") == null, "no switch: the protection is always on");
+        AssertProtected("NV_API11 + 8.0", "8.0");
+        AssertProtected("NV_API11 + null", null);
 #else
 #error Define one of NV_TPK40, NV_API8, NV_API9, NV_API11
 #endif

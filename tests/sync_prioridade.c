@@ -223,9 +223,6 @@ int debrid_aplicar_chaves_conta(const DebridConta *d, uint64_t s) { (void)d; ret
 void desc_sessao_preparada(void) {}
 void desc_sessao_passo(void) {}
 void ajustes_perfil_padrao(void) {}
-int ajustes_edicao_perfil(void) { return 0; }
-void ajustes_edicao_encerrar(void) {}
-int ajustes_migrar_escopo(void) { return 0; }
 void extras_abrir_sessao(void) {}
 void desc_abrir_sessao(void) {}
 static void awaitFlag(atomic_int *f) {

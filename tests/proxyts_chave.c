@@ -37,6 +37,18 @@ char *rede_baixar_bin_medido_controle(const char *url, int segundos, const char 
   *n = 0; return NULL;
 }
 void rede_parar_quando(int (*fn)(void *), void *u) { (void)fn; (void)u; }
+int rede_fluxo64(const char *url, const char *headers, int64_t start,
+                 int (*sink)(void *opaque, const char *data, size_t n), void *opaque,
+                 int64_t *total, int *status, volatile int *cancelled,
+                 char *final, int *cross, long stall_ms, int64_t *bytes) {
+  (void)url; (void)headers; (void)start; (void)sink; (void)opaque; (void)cancelled; (void)stall_ms;
+  if (total) *total = -1;
+  if (status) *status = 0;
+  if (final) final[0] = 0;
+  if (cross) *cross = 0;
+  if (bytes) *bytes = 0;
+  return -1;
+}
 const char *i18n(const char *s) { return s; }
 
 // O status HTTP de um GET de verdade; `resp` fica com o comeco da resposta.

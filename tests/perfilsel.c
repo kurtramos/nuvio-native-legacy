@@ -45,7 +45,6 @@ static void postarAcaoComDesfazer(void) {
 }
 // ilhaacao.c entra aqui sem SDL nem textura: so a disponibilidade do Desfazer.
 int layout_modo_mobile(void) { return 0; }
-const char *i18n(const char *s) { return s; }
 int tex_falhou(const char *caminho) { (void)caminho; return 0; }
 unsigned int tex_obter_larg(const char *caminho, float largura) { (void)caminho; (void)largura; return 0; }
 void ilha_acao(const char *icone, const char *texto, int tipo, const char *poster,

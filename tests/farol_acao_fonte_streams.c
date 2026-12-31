@@ -247,17 +247,17 @@ static void reproduzir_p1_2_acao(int acao) {
   assert(stream_falha_semear_manual(s1, 1, ger, l[1].url) == 1);
 
   // Fonte 1 falha: o failover NUNCA pode devolver a fonte 0 abandonada.
-  assert(stream_falha_tem_proxima(s1, ger) == 1);
+  assert(stream_falha_tem_proxima(s1, ger, 1) == 1);
   int idx = -1, serv = -1;
   char url[NV_MEDIA_URL_MAX] = "";
-  int res = stream_falha_verificar(s1, ger, 1, NULL, NULL, &idx, &serv, url, sizeof url);
+  int res = stream_falha_verificar(s1, ger, 1, 1, NULL, NULL, &idx, &serv, url, sizeof url);
   assert(res == FONTEFALHA_PROXIMA);
   assert(idx != 0);
   assert(idx == 2);
 
   // Esgotada a 2, deve encerrar sem voltar para 0.
-  assert(stream_falha_tem_proxima(s1, ger) == 0);
-  res = stream_falha_verificar(s1, ger, 1, NULL, NULL, &idx, &serv, url, sizeof url);
+  assert(stream_falha_tem_proxima(s1, ger, 1) == 0);
+  res = stream_falha_verificar(s1, ger, 1, 1, NULL, NULL, &idx, &serv, url, sizeof url);
   assert(res == FONTEFALHA_FIM);
   fontefalha_sessao_liberar(s1);
 
@@ -272,8 +272,8 @@ static void reproduzir_p1_2_acao(int acao) {
   FonteFalhaSessao *s2 = fontefalha_sessao_nova(&cfg, 0, -1);
   assert(s2);
   assert(stream_falha_semear_manual(s2, 1, ger, l[1].url) == 1);
-  assert(stream_falha_tem_proxima(s2, ger) == 0);
-  res = stream_falha_verificar(s2, ger, 1, NULL, NULL, &idx, &serv, url, sizeof url);
+  assert(stream_falha_tem_proxima(s2, ger, 1) == 0);
+  res = stream_falha_verificar(s2, ger, 1, 1, NULL, NULL, &idx, &serv, url, sizeof url);
   assert(res == FONTEFALHA_FIM);
   fontefalha_sessao_liberar(s2);
 }
@@ -302,7 +302,7 @@ static void reproduzir_p1_2_torrent_escolhida_e_failover(void) {
   assert(primeira);
   int idx = -1, serv = -1;
   char url[NV_MEDIA_URL_MAX] = "";
-  assert(stream_falha_verificar(primeira, ger, 1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(primeira, ger, 1, 1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 1);
   assert(stream_falha_aplicar(1, ger, serv, url));
   fontefalha_sessao_liberar(primeira);
@@ -311,9 +311,9 @@ static void reproduzir_p1_2_torrent_escolhida_e_failover(void) {
   FonteFalhaSessao *semeada = fontefalha_sessao_nova(&cfg, 1, -1);
   assert(semeada);
   assert(stream_falha_semear_manual(semeada, 1, ger, url) == 1);
-  assert(stream_falha_verificar(semeada, ger, 1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(semeada, ger, 1, 1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 2);
-  assert(stream_falha_verificar(semeada, ger, 1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_FIM);
+  assert(stream_falha_verificar(semeada, ger, 1, 1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_FIM);
   fontefalha_sessao_liberar(semeada);
 }
 
@@ -375,15 +375,15 @@ static void verificar_auto_multi_debrid_mesmo_torrent(void) {
   assert(s);
   int idx = -1, serv = -1;
   char url[NV_MEDIA_URL_MAX] = "";
-  assert(stream_falha_verificar(s, ger, -1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(s, ger, 1, -1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 0 && serv == 0);
   assert(stream_falha_aplicar(idx, ger, serv, url));
   stream_definir_atual(idx);
   fontefalha_marcar_aberta(s);
 
-  assert(stream_falha_tem_proxima(s, ger) == 1);
+  assert(stream_falha_tem_proxima(s, ger, 1) == 1);
   idx = -1; serv = -1; url[0] = 0;
-  assert(stream_falha_verificar(s, ger, -1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+  assert(stream_falha_verificar(s, ger, 1, -1, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
   assert(idx == 0 && serv == 1);
 
   fontefalha_sessao_liberar(s);
@@ -414,7 +414,7 @@ static void verificar_usenet_e_orcamento_da_sonda(void) {
     assert(sessao);
     int idx = -1, serv = -1;
     char url[NV_MEDIA_URL_MAX] = "";
-    assert(stream_falha_verificar(sessao, ger, i, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
+    assert(stream_falha_verificar(sessao, ger, 1, i, NULL, NULL, &idx, &serv, url, sizeof url) == FONTEFALHA_PROXIMA);
     assert(idx == i && !strcmp(url, l[i + 1].url));
     assert(segundosSonda == prazos[i]);
     fontefalha_sessao_liberar(sessao);

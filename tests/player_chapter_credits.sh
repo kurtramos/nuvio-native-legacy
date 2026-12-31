@@ -58,6 +58,7 @@ static int desc_episodios_carregando(int i) { (void)i; return 0; }
 static double catalogo = 1000.0;
 double duracaoCatalogo(void) { return catalogo; }
 double cred_aprendido_resto(const char *imdb) { (void)imdb; abort(); }
+int ltmenu_capitulos(MkvCap *c, int max) { (void)c; (void)max; return 0; }   // no YouTube video here
 #include "player-test.inc"
 
 static void caso(const char *nome, double inicio, double fim, double redeIni, double redeFim,

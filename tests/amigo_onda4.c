@@ -341,9 +341,8 @@ static void testePerfilAfinidadeSalvosSpoiler(void) {
   enviarTecla(SDLK_ESCAPE);
   assert(apVisao == 0 && apSpoilerVisivel[0] == 0);
   enviarTecla(SDLK_UP); // AP_F_HERO
-  enviarTecla(SDLK_UP); // AP_F_AMIGOS
-  assert(fila == AP_F_AMIGOS);
-  enviarTecla(SDLK_RIGHT); // troca para nuvio:lucas e reseta estado
+  assert(fila == AP_F_HERO);
+  amigoperfil_abrir("nuvio:lucas"); // outra pessoa: o estado nasce limpo
   assert(!strcmp(pessoa, "nuvio:lucas") && apSpoilerVisivel[0] == 0 && apJuntosEnviado == 0);
 }
 

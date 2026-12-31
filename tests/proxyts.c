@@ -275,6 +275,7 @@ int main(void) {
   // TS CONTINUO de addon com cabecalho: o vetor "Nome: valor" tem de atravessar
   // o pxTs inteiro — sonda, resolucao de redirect e cada reconexao do fluxo —
   // ou o CDN falso responde 403 e o player cairia no 302 direto.
+  proxyts_definir_cabecalhos("Referer: https://addon.example/\nOrigin: https://addon.example\nUser-Agent: Teste/1");
   assert(proxyts_url("http://127.0.0.1:8765/addon/ts.ts", url, sizeof url));
   n = baixar(url, 8, &b, cab, sizeof cab);
   OK(strstr(cab, "200 OK") && strstr(cab, "video/mp2t") && !strstr(cab, "Content-Length"),

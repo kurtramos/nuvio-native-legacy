@@ -399,13 +399,13 @@ int main(int argc, char **argv) {
     verificarPar("m1-troca-arte", "04-m1-troca-arte", offBuf, onBuf, deltaBuf, 1);
     DiffStats dTroca = compararQuadros(antesTrocaBuf, onBuf, NULL);
     printf("[A1] %-28s diffVsAnterior: maxDiff=%d diffPx=%zu\n", "m1-troca-arte", dTroca.maxDiff, dTroca.diffPx);
-    if (layout_tv_ativo()) assert(dTroca.diffPx == 0);
+    if (layout_tv_ativo()) assert(dTroca.maxDiff <= 1);   // one level of 255 is rounding, not a picture
     else assert(dTroca.maxDiff >= 10 && dTroca.diffPx > 100000);
 
     login_soltar();
     login_recursos(pastaArte);
     verificarPar("m1-troca-arte-volta", NULL, offBuf, onBuf, deltaBuf, 1);
-    assert(compararQuadros(antesTrocaBuf, onBuf, NULL).diffPx == 0);
+    assert(compararQuadros(antesTrocaBuf, onBuf, NULL).maxDiff <= 1);
   }
 
   /* 2) MODO 2: BOOT REDUZIDO */

@@ -214,3 +214,5 @@ int main(void) {
   puts("parear login: ok");
   return 0;
 }
+const char *sessao_codigo_curto(void) { return ""; }
+void sessao_login_novo_codigo(void) {}

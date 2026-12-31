@@ -22,6 +22,7 @@ const char *player_id_canal(void){return playing?playing:"";}
 static Stream resolved[32];static int resolvedCount;
 void stream_definir_lista(const Stream *s,int n){assert(n<=32);resolvedCount=n;memcpy(resolved,s,(size_t)n*sizeof *s);}
 #define XT_VARIANTES_MAX 32
+static void definirListaDoCanal(const char *id,const Stream *l,int n){(void)id;stream_definir_lista(l,n);}
 #include "m3u_resolver.inc"
 typedef struct { GuiaVariante variantes[32];int nVariantes,nFontesVariantes,resultado;
   char varianteBase[600],varianteTipo[16];uint64_t sessaoPerfil;Stream *fontesVariantes;atomic_int estado; } FonteJob;

@@ -195,3 +195,5 @@ int main(void) {
   puts("PASS: sala_celular (CSP da sala, entrada, 409, votos, unanimidade, estado sem segredo, renovacao e rede)");
   return 0;
 }
+int ajustes_cel_modo(void) { return 1; }
+int ajustes_cel_porta(void) { return 0; }

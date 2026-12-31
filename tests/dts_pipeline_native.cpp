@@ -97,12 +97,27 @@ std::string StarfishMediaAPIs::Feed(const char *j) {
  if(!complete && !getenv("DTS_DEFER_COMPLETION")) dts_fixture_complete_load();
  callback(0,pts,reinterpret_cast<const char *>(uintptr_t(1)),context); return "Ok";
 }
-bool StarfishMediaAPIs::Play() { assert(complete);play_calls++;playing=true; callback(0x1a,0,"",context); return true; }
-bool StarfishMediaAPIs::Pause() { pause_calls++;playing=false;callback(0x1b,0,"",context); return true; }
-bool StarfishMediaAPIs::flush(const char *j) {
- assert(!getenv("DTS_FORBID_NATIVE_FLUSH")); // Affected firmware must never be called.
- assert(strstr(j,"\"ptsToDecode\":5000000000")); playing=false;return true;
+bool StarfishMediaAPIs::Play() { assert(complete && !seeking);play_calls++;playing=true; callback(0x1a,0,"",context); return true; }
+bool StarfishMediaAPIs::Pause() { assert(!seeking);pause_calls++;playing=false;callback(0x1b,0,"",context); return true; }
+bool StarfishMediaAPIs::flush(const char *) { assert(!"Raw flush must not be used for a native seek");return false; }
+extern "C" int dts_fixture_seek_calls() { return seek_calls; }
+extern "C" void dts_fixture_complete_seek() {
+ if(!seeking) return;
+ seeking=false;
+ // SEEKDONE text is not needed. Treat its slot as opaque too.
+ callback(PF_EVENT_TYPE_STR_STATE_UPDATE__SEEKDONE,0,reinterpret_cast<const char *>(uintptr_t(1)),context);
 }
+#ifndef DTS_NO_SEEK
+bool StarfishMediaAPIs::Seek(const char *value) {
+ assert(!strcmp(value,"5000"));seek_calls++;
+ if(getenv("DTS_REFUSE_SEEK")) return false;
+ seeking=true;playing=false;
+ // A late clock from the previous segment must not escape the adapter.
+ callback(0,1697863000000LL,reinterpret_cast<const char *>(uintptr_t(1)),context);
+ if(!getenv("DTS_DEFER_SEEK")) dts_fixture_complete_seek();
+ return true;
+}
+#endif
 bool StarfishMediaAPIs::pushEOS() { assert(playing);callback(0x1c,0,"",context); return true; }
 bool StarfishMediaAPIs::Unload() { if(retained) assert(retained[0]==3); return true; }
 const char *StarfishMediaAPIs::getMediaID() {

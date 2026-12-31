@@ -5,6 +5,17 @@
 void *SDL_AndroidGetJNIEnv(void);
 void *SDL_AndroidGetActivity(void);
 #include "../src/video_android.c"
+// Legacy+ parts of video_android.c that this test never reaches.
+#define NV_FRACO __attribute__((weak))
+NV_FRACO int ajustes_livetv_resolucao(void) { return 0; }
+NV_FRACO int player_resolucao_da_tv(void) { return 0; }
+NV_FRACO void som_abrindo(const char *u) { (void)u; }
+NV_FRACO void som_passo(void) {}
+NV_FRACO int tbq_ativo(void) { return 0; }
+NV_FRACO void tbq_bombear(const TbqVista *v) { (void)v; }
+NV_FRACO int tbq_erro_player(int c) { (void)c; return 0; }
+NV_FRACO void tbq_tocar(void) {}
+NV_FRACO const char *tbq_url_player(void) { return NULL; }
 #ifdef LEGSYNC_AUDIO_TRECHOS
 #include "video_android_reserva_stub.h"
 #endif

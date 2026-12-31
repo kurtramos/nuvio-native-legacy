@@ -710,3 +710,4 @@ int main(int argc, char **argv) {
   printf("perfis21: tudo ok\n");
   return 0;
 }
+const char *i18n(const char *s) { return s; }

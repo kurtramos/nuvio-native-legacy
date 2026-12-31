@@ -47,3 +47,4 @@ __attribute__((weak)) void gfx_arte_cover_veu(GfxRect r, GLuint tex, float texAs
                                               float y0, float h, int n, const float *pos, const unsigned *cor) {
   (void)r; (void)tex; (void)texAsp; (void)raioPx; (void)a; (void)y0; (void)h; (void)n; (void)pos; (void)cor;
 }
+__attribute__((weak)) int gpun_altura(void) { return 1080; }

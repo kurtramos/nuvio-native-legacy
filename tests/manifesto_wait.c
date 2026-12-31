@@ -79,3 +79,4 @@ int main(void) {
   puts("PASS: disabled manifests do not block, failed manifests are not retried, cache slots are skipped");
   return 0;
 }
+const char *rede_url_publica(const char *u, char *d, unsigned n) { if (n) snprintf(d, n, "%s", u ? u : ""); return d; }

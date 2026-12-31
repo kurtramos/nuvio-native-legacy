@@ -606,6 +606,15 @@ TxtLinha txt_linha_corta_bruta(TxtEstilo estilo, const char *s, int r, int g, in
                                int a, float maxW) {
   return txt_linha_corta(estilo, s, r, g, b, a, maxW);
 }
+// Legacy+: names that are never translated, the small interface font and the music pill.
+TxtLinha txt_linha_cru(TxtEstilo e, const char *s, int r, int g, int b, int a) { return txt_linha(e, s, r, g, b, a); }
+TxtLinha txt_linha_corta_cru(TxtEstilo e, const char *s, int r, int g, int b, int a, float maxW) {
+  return txt_linha_corta(e, s, r, g, b, a, maxW);
+}
+void i18n_pausar(int pausar) { (void)pausar; }
+TxtFamilia txt_fonte_interface(void) { return (TxtFamilia)0; }
+int txt_largura_familia(TxtEstilo e, const char *s, TxtFamilia f) { (void)f; return txt_largura(e, s); }
+float lmilha_vaga(void) { return 0.0f; }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float alpha) {
   (void)l; (void)x; (void)y; (void)alpha;
 }

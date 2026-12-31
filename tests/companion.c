@@ -1475,9 +1475,6 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco, float px, float p
 void gfx_brilho_topo(GfxRect r, float raio, float alcance, float cr, float cg, float cb, float ca) {
   (void)r; (void)raio; (void)alcance; (void)cr; (void)cg; (void)cb; (void)ca;
 }
-void gfx_degrade(GfxRect r, float raioPx, int horizontal, int n, const float *pos, const unsigned *cor) {
-  (void)r; (void)raioPx; (void)horizontal; (void)n; (void)pos; (void)cor;
-}
 void celb_qr_desenhar_placa(const char *url, float x, float y, float lado, float raio, float a) {
   (void)url; (void)x; (void)y; (void)lado; (void)raio; (void)a;
 }
@@ -1504,6 +1501,7 @@ void gfx_sem_recorte(void) {}
 void ajustes_acento(float *r, float *g, float *b) { *r = 0.25f; *g = 0.55f; *b = 0.95f; }
 float ajustes_acento_tinta(float *r, float *g, float *b) { *r = 0.2f; *g = 0.6f; *b = 1.0f; return 0.0f; }
 int ajustes_foco_acento(void) { return 0; }
+int ajustes_foco_branco(void) { return 1; }
 void gfx_degrade(GfxRect r, float ra, int h, int n, const float *p, const unsigned *c) {
   (void)r;(void)ra;(void)h;(void)n;(void)p;
   uiFocos++;                              // a placa do foco (pn_foco)

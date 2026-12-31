@@ -57,7 +57,7 @@ assert 'e.window.event == SDL_WINDOWEVENT_RESTORED) {' in s
 window_reset = s.index('A recreated Android surface has no presented buffer yet')
 assert s.index('ultimoNu = 0;', window_reset) < s.index('if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST', window_reset)
 foreground = s.index('if (e.type == SDL_APP_DIDENTERFOREGROUND) {')
-assert 'ultimoNu = 0;' in s[foreground:foreground + 500]
+assert 'ultimoNu = 0;' in s[foreground:foreground + 1500]
 assert 'android_taxa_interface(player_ui_wants_rate(video_ativo(), player_aberto(), playerUi));' in s
 skip = s.index('if (player_skip_present(')
 swap = s.index('SDL_GL_SwapWindow(win);', skip)

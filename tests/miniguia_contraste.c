@@ -103,34 +103,34 @@ static void salvar(const char *pre, const char *nome) {
 }
 static double linear(double c) { c /= 255.0; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 static int cmp(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
-// Contraste do texto da caixa: a mediana e o fundo, os 1,5% mais claros a tinta.
-static void medir(const char *onde, const char *que, float x, float y, float w, float h) {
+// Contraste do texto da caixa: a mediana e o fundo, os 1,5% mais afastados dele a
+// tinta (os mais claros, ou os mais escuros no cartao em foco).
+static void medirLado(const char *onde, const char *que, float x, float y, float w, float h, int escuro) {
   static double l[400 * 80]; int n = 0;
   for (int j = (int)y; j < (int)(y + h); j++) for (int i = (int)x; i < (int)(x + w) && n < (int)(sizeof l / sizeof *l); i++) {
     const unsigned char *p = quadro + (j * TW + i) * 4;
     l[n++] = 0.2126 * linear(p[0]) + 0.7152 * linear(p[1]) + 0.0722 * linear(p[2]);
   }
   qsort(l, (size_t)n, sizeof *l, cmp);
-  double c = (l[(int)(n * 0.985)] + 0.05) / (l[n / 2] + 0.05);
+  double c = escuro ? (l[n / 2] + 0.05) / (l[(int)(n * 0.015)] + 0.05) : (l[(int)(n * 0.985)] + 0.05) / (l[n / 2] + 0.05);
   int ok = c >= 4.5; falhas += !ok;
   printf("%s %-28s %-18s %5.1f:1\n", ok ? "ok  " : "FORA", onde, que, c);
 }
+#define medir(onde, que, x, y, w, h) medirLado(onde, que, x, y, w, h, 0)
+// Os lugares de src/guia_rapido.inc: o canal em foco e o primeiro dos tres.
 static void medirTudo(const char *onde) {
-  float topo = NV_TELA_H - 36.0f - (float)G_B_LINHAS * G_B_ROW - 86.0f, yR = topo + 44.0f, y0 = yR + 42.0f;
-  time_t agora = time(NULL), ini = janelaIni(agora);
-  float ppm = G_L_FAIXA_W / (float)G_L_JANELA_MIN, agoraX = G_L_FAIXA_X + (float)(agora - ini) / 60.0f * ppm;
-#define LIN(k) (y0 + (float)(k) * G_B_ROW)
-  medir(onde, "titulo", G_AREA_X, topo, 200, 34);
-  medir(onde, "hora 2", G_L_FAIXA_X + 60 * ppm + 8, yR + 2, 62, 24);
-  medir(onde, "canal", G_AREA_X + 118, LIN(1), 130, 26);
-  medir(onde, "numero do canal", G_AREA_X + 118, LIN(1) + G_B_CEL - 25, 40, 22);
-  medir(onde, "canal em foco", G_AREA_X + 118, LIN(2), 130, 26);
-  medir(onde, "no ar", G_L_FAIXA_X + 14, LIN(1) + 8, 150, G_B_CEL - 20);
-  medir(onde, "no ar em foco", G_L_FAIXA_X + 14, LIN(2) + 8, 150, G_B_CEL - 20);
-  medir(onde, "programa seguinte", G_L_FAIXA_X + 45 * ppm + 14, LIN(1) + 8, 150, G_B_CEL - 20);
-  medir(onde, "seguinte, linha 4", G_L_FAIXA_X + 30 * ppm + 40, LIN(3) + 8, 150, G_B_CEL - 20);
-  medir(onde, "sem grade", agoraX + 16, LIN(0) + 8, 200, G_B_CEL - 20);
-  medir(onde, "iniciais", G_AREA_X + 40, LIN(0) + 10, 32, G_B_CEL - 20);
+  float y0 = GR_Y + 50.0f, y1 = y0 + GR_PASSO + GR_CRESCE, y2 = y1 + GR_PASSO, yc = y0 + GR_CRESCE * 0.5f;
+  medir(onde, "canais n de n", 76.0f, GR_Y + 18.0f, 150.0f, 24.0f);
+  medir(onde, "canal em foco", 150.0f, yc + 15.0f, 110.0f, 28.0f);
+  medir(onde, "numero, em foco", 150.0f, yc + 44.0f, 110.0f, 20.0f);
+  medirLado(onde, "no ar em foco", GR_FX + 20.0f, y0 + 12.0f, 130.0f, 30.0f, 1);
+  medirLado(onde, "hora em foco", GR_FX + 20.0f, y0 + 45.0f, 130.0f, 22.0f, 1);
+  medirLado(onde, "faltam, em foco", GR_FX + 20.0f, y0 + 71.0f, 110.0f, 22.0f, 1);
+  medir(onde, "canal", 150.0f, y1 + 15.0f, 110.0f, 28.0f);
+  medir(onde, "numero do canal", 150.0f, y1 + 44.0f, 110.0f, 20.0f);
+  medir(onde, "no ar", GR_FX + 20.0f, y1 + 12.0f, 130.0f, 28.0f);
+  medir(onde, "hora do programa", GR_FX + 20.0f, y1 + 44.0f, 110.0f, 20.0f);
+  medir(onde, "sem grade", GR_FX + 20.0f, y2 + 12.0f, 130.0f, 28.0f);
 }
 
 int main(int argc, char **argv) {

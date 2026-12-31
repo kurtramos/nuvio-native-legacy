@@ -22,6 +22,7 @@
  * No rendering claim: text/rect calls are recorded, no GL. */
 #define NV_GL_COMPAT_H
 typedef unsigned int GLuint;
+typedef int GLint;
 #include <SDL2/SDL.h>
 #include <math.h>
 #include <stdio.h>

@@ -1,7 +1,9 @@
 #define corviva_contraste medirContraste
 #include "../src/ajustes.c"
 #undef corviva_contraste
+#define lgComecar lgComecarLogin   // ajustes has its own
 #include "../src/login.c"
+#undef lgComecar
 #include <assert.h>
 
 float corviva_contraste(const float a[3], const float b[3]);
