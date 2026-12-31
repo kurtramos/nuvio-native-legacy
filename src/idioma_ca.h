@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Com reacciona el pòster amb focus: ampliació, retard i menú."),
   T("Como o celular se conecta", "How the phone connects"),
   T("Como o guia mostra canais e prévias.", "Com mostra la guia els canals i les previsualitzacions."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Com es mostra l’element seleccionat a Configuració, als fulls i al teclat. Clar: blanc i visible a qualsevol sala. Discret: no canvia de color, només creix."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Com es mostra l’element seleccionat a Configuració, als fulls i al teclat. Clar: blanc i visible a qualsevol sala. Discret: no canvia de color, només creix. Color a joc: l’element pren el color de realçament."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Com es mostra l'element enfocat. Clar: blanc, visible a qualsevol sala. Discret: no canvia de color, només creix."),
   T("Como o jogo andou", "Com ha anat el partit"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Com desapareix el logotip quan s'obre l'aplicació. Per defecte, s'atura un moment, s'acosta i s'esvaeix; Només esvaeix sense zoom; Instantàniament obre Inici sense pausar. Només s'aplica a aquest televisor."),

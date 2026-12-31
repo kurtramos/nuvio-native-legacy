@@ -867,7 +867,7 @@ static float gd_amostra_categoria(int indice,float fim,float yc,float v){
   float x=fim-34-22*(float)(n-1);
   for(int j=0;j<n;j++){
     GfxRect anel={x+22*(float)j,yc-17,34,34};
-    gd_cor(anel,17,gd_mistura(NV_C_GLASS_SOLID,GD_PAPEL_COR,v),1);
+    gd_cor(anel,17,gd_mistura(NV_C_GLASS_SOLID,GD_PAPEL_FOCO,v),1);
     GfxRect disco={anel.x+2,anel.y+2,30,30};
     gd_cor(disco,15,gd_mistura(NV_C_GLASS_SEG_ON,NV_C_GLASS_SOLID,v),1);
     gd_tx(GD_CAP,ini[j],NV_C_GLASS_FG,disco.x+(30-gd_larg(GD_CAP,ini[j]))*.5f,yc-gd_caixa(GD_CAP)*.5f,30);

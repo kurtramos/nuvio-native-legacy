@@ -896,7 +896,7 @@ static float posplayBotaoP5b(float x, float y, const char *rotulo, const char *i
   if (f > 0.005f) {
     gfx_rect((GfxRect){ r.x - 14.0f, r.y - 4.0f, r.w + 28.0f, r.h + 22.0f }, 0, GFX_SOMBRA,
              1.0f, 0.0f, 0.0f, 0.5f, GFX_TOK_RGB(NV_C_FLOW00_SHADOW), 0.50f * a * f);
-    gfx_cor(r, 0.5f, GFX_TOK_RGB(NV_C_AC_GRAFITE), a * f);
+    gfx_cor(r, 0.5f, GFX_TOK_RGB(foco_papel_cor(NV_C_AC_GRAFITE)), a * f);
   }
   if (f < 0.995f) {
     float ra = a * (1.0f - f);

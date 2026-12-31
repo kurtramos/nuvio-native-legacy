@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "海報聚焦時的反應：展開、延遲和內容選單。"),
   T("Como o celular se conecta", "手機連線方式"),
   T("Como o guia mostra canais e prévias.", "指南如何顯示頻道和預覽。"),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "焦點項目在設定、面板和鍵盤中的顯示方式。明亮：白色，在任何房間都清楚可見。低調：不改變顏色，只會放大。"),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "焦點項目在設定、面板和鍵盤中的顯示方式。明亮：白色，在任何房間都清楚可見。低調：不改變顏色，只會放大。跟隨作品配色：焦點項目使用強調色。"),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "選取項目的外觀。淺色：白色，任何房間都清晰可見。低調：顏色不變，只會變大。"),
   T("Como o jogo andou", "比賽走勢"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "應用程式開啟時標誌消失的方式。「預設」會稍作停頓、放大並淡出，「僅淡出」不放大，「直接」不停頓直接開啟首頁。僅對這台電視生效。"),

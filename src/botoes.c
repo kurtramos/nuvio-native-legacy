@@ -34,9 +34,10 @@
 float botao_cor_foco(float *r, float *g, float *b) {
   if (ajustes_player_foco) {   // Claro ou Discreto (gfx.h)
     float c = ajustes_player_foco == 1 ? 0.957f : 0.30f;
-    if (r) *r = c;
-    if (g) *g = c;
-    if (b) *b = c;
+    unsigned v = ajustes_player_foco == 1 ? foco_papel_cor(0xFFFFFFFFu) : 0xFFFFFFFFu;
+    if (r) *r = c * GFX_TOK_R(v);
+    if (g) *g = c * GFX_TOK_G(v);
+    if (b) *b = c * GFX_TOK_B(v);
     return ajustes_player_foco == 1 ? 0.043f : 1.0f;
   }
   return ajustes_acento_tinta(r, g, b);

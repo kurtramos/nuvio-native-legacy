@@ -175,7 +175,7 @@ static void vad_folha_andar(int d){
 }
 static void vad_linha_fonte(int id,GfxRect r,const char *icone,const char *nome,const char *sub,int apagada,int chave,float on){
   float f=v21_ff_de(gv_ff_dono(id),id,focus==id&&!sem_foco),v=gv_ff_tinta(f),og=gfx_opacidade_grupo;
-  if(f>0)v21_cor(r,NV_R_TILE,V21_C_PAPEL,f);
+  if(f>0)v21_cor(r,NV_R_TILE,V21_C_PAPEL_FOCO,f);
   unsigned c1=gd_mistura(NV_C_TEXT_PRIMARY,V21_C_TINTA,v),c2=gd_mistura(NV_C_GLASS_FG_66,V21_C_TINTA,v);
   if(apagada)gfx_opacidade_grupo=og*anim_mistura(.45f,.8f,f);
   gd_icone(icone,r.x+18,r.y+(r.h-26)*.5f,26,c1);
@@ -214,7 +214,7 @@ static void vad_folha(void){
     GfxRect b={s.x+4+i*sw,s.y+4,sw,48};
     float on=v21_ff_de(&dono,i,vad_modo()==i),f=v21_ff_de(gv_ff_dono(VAD_ID_SEG+i),VAD_ID_SEG+i,focus==VAD_ID_SEG+i&&!sem_foco);
     if(on>0&&f<1)v21_cor(b,24,v21k_acento(1),on);
-    if(f>0)v21_cor(b,24,V21_C_PAPEL,f);
+    if(f>0)v21_cor(b,24,V21_C_PAPEL_FOCO,f);
     unsigned c=gd_mistura(gd_mistura(NV_C_GLASS_FG_66,on>.5f?gd_tinta_foco():NV_C_TEXT_PRIMARY,on),V21_C_TINTA,gv_ff_tinta(f));
     float tw=fminf(v21_larg(20,600,seg[i]),sw-16);
     v21_tx(20,600,seg[i],c,b.x+(sw-tw)*.5f,b.y+(48-v21_caixa(20))*.5f,sw-16);
@@ -330,7 +330,7 @@ static void vadt_tela(void){
     int id=VADT_LINHA+i;GfxRect r={x,y+i*passo-rola,w,alt};
     float f=v21_ff(id),v=gv_ff_tinta(f);
     v21_cor(r,NV_R_TILE,ajustes_vidro()?NV_C_GLASS_KEY:NV_C_SOLID_KEY,1);
-    if(f>0)v21_cor(r,NV_R_TILE,V21_C_PAPEL,f);
+    if(f>0)v21_cor(r,NV_R_TILE,V21_C_PAPEL_FOCO,f);
     unsigned c1=gd_mistura(NV_C_TEXT_PRIMARY,V21_C_TINTA,v),c2=gd_mistura(NV_C_GLASS_FG_66,V21_C_TINTA,v);
     char selo[16]="",nome[200],sub[320];float tx=r.x+22;
     if(eps){

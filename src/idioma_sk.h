@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Ako plagát reaguje na výber: zväčšenie, oneskorenie a kontextová ponuka."),
   T("Como o celular se conecta", "Ako sa telefón pripojí"),
   T("Como o guia mostra canais e prévias.", "Ako sprievodca zobrazuje kanály a ukážky."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Ako vyzerá označená položka v Nastaveniach, paneloch a na klávesnici. Svetlé: biele, viditeľné v každej miestnosti. Nenápadné: farba sa nemení, položka sa len zväčší."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Ako vyzerá označená položka v Nastaveniach, paneloch a na klávesnici. Svetlé: biele, viditeľné v každej miestnosti. Nenápadné: farba sa nemení, položka sa len zväčší. Zodpovedajúca farba: položka má farbu zvýraznenia."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Vzhľad vybranej položky. Svetlý: biely, viditeľný v každej miestnosti. Nenápadný: bez zmeny farby, len väčší."),
   T("Como o jogo andou", "Ako sa zápas vyvíjal"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Ako logo zmizne pri otvorení aplikácie. Predvolené sa na chvíľu zastaví, priblíži a zoslabne; Len zoslabenie sa nepribližuje; Priamo otvorí Domov bez zastavenia. Platí len pre tento televízor."),

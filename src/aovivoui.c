@@ -323,7 +323,7 @@ static void focoBotaoAv(GfxRect r, float f, float a, float cor[3]) {
   if (acento) { plrui_pilula_foco(r, a * f); return; }
   gfx_rect((GfxRect){ r.x - 22.0f, r.y - 4.0f, r.w + 44.0f, r.h + 40.0f }, 0, GFX_SOMBRA,
            1.0f, 0, 0, 0.5f, 0, 0, 0, GFX_TOK_A(NV_C_FLOW00_SHADOW) * a * f);
-  gfx_cor(r, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), a * f);
+  gfx_cor(r, 0.5f, GFX_TOK_RGB(foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)), a * f);
 }
 
 // Estado a direita da fileira (D-06 pendrive, D-05 Pausado | atraso, ou buffer).

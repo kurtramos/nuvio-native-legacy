@@ -56,6 +56,9 @@ static int ehCanal(void) { return 0; }
 int audioext_carregando(void) { return 0; }
 #include "video-state.c"
 #include "loading-state.c"
+// The reopening pill and the return from the background are not under test here.
+static int recuperandoNaIlha(void) { return 0; }
+static int retomandoFundo(void) { return 0; }
 #include "plane-state.c"
 int ajustes_abertura_addon(void) { return addonLigado; }
 int ajustes_abertura_fundo(void) { return fundoOp; }
@@ -115,14 +118,6 @@ TxtLinha txt_linha_corta(TxtEstilo es, const char *s, int r, int g, int b, int a
 }
 TxtLinha txt_linha_corta_cru(TxtEstilo es, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(es, s, r, g, b, a, w); }
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float a) {}
-// This fixture checks the opening artwork; DV-specific status is covered by
-// the DV screen tests and remains absent for the SDR/DTS startup here.
-void dvtela_abertura_marca(int canto,float x,float y,float a) {
-  (void)canto;(void)x;(void)y;(void)a;
-}
-float dvtela_abertura_linha(int canto,float x,float y,float a) {
-  (void)canto;(void)x;(void)a;return y;
-}
 static int malhas;
 int gfx_veu_pronto(void) { return 1; }
 int gfx_veu_malha(GfxRect r, const GfxVeuVert *v, int qtd, int modo,

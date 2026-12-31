@@ -25,6 +25,7 @@ static float gd_caixa(TxtEstilo e){int corpo=0;txt_estilo_medidas(e,&corpo,NULL)
 
 /* Superficie de foco clara e a tinta dela ($glass-fg-88/66 ficam para o repouso). */
 #define GD_PAPEL_COR NV_C_HOME21_C_F4F5F7FF
+#define GD_PAPEL_FOCO foco_papel_cor(GD_PAPEL_COR)   /* a placa do item em foco */
 #define GD_PAPEL_TINTA NV_C_HOME21_C_171B23
 /* Token com o alfa da prancha (0..255). */
 #define GD_COM_ALFA(c,al) (((c)&~255u)|(unsigned)(al))
@@ -129,7 +130,7 @@ static unsigned gd_tinta_foco(void){unsigned t=(unsigned)ajustes_tinta_foco()&25
 static void gd_papel_foco(GfxRect r,float raioPx,float a){
   if(r.w<=0||r.h<=0||a<=.002f)return;
   gd_sombra(r,raioPx,a*.65f);
-  gd_cor(r,raioPx,GD_PAPEL_COR,a);
+  gd_cor(r,raioPx,GD_PAPEL_FOCO,a);
   if(ajustes_vidro_contorno()&&r.h>0)
     gfx_anel(r,raioPx/r.h,(float)NV_BORDER_FLOW00_FIELD,GFX_TOK_RGB(NV_C_TEXT_PRIMARY),GFX_TOK_A(NV_C_TEXT_PRIMARY)*a);
 }

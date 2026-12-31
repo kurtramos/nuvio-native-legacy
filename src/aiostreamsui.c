@@ -5785,7 +5785,7 @@ void aioui_desenhar(Uint32 agora) {
   int semAro = gfx_vidro_sem_aro; gfx_vidro_sem_aro=1;
   // "Estilo do foco" dos Ajustes: a superficie troca sozinha a tinta do que fica em cima (gfx.h).
   const int focoAnt = ajustes_player_foco, sombraAnt = gfx_foco_sem_sombra;
-  ajustes_player_foco = layout_tv_ativo() ? 1 + ajustes_foco_estilo() : 0;
+  ajustes_player_foco = layout_tv_ativo() ? (ajustes_foco_branco() ? 1 : 2) : 0;
   gfx_foco_sem_sombra = 1;
   gfx_foco_area_limpar();
   desenhar(agora);

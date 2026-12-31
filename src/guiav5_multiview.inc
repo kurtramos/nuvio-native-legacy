@@ -216,7 +216,7 @@ static void mv_slot_placar(const EspEvento *e,G5Item *it,GfxRect r,float f){
   float pw=gd_larg(ep,p),mw=fminf(gd_larg(em,m),r.w-40.0f-176.0f-pw),v=gv_ff_tinta(f);
   GfxRect c={r.x+20.0f,r.y+r.h-80.0f,16.0f+36.0f+12.0f+pw+12.0f+36.0f+14.0f+mw+24.0f,60.0f};
   if(f>0)gd_sombra(c,30,.65f*f);
-  gd_cor(c,30,GD_COM_ALFA(NV_C_HOME21_C_0B0D10,190),1-f);gd_cor(c,30,GD_PAPEL_COR,f);
+  gd_cor(c,30,GD_COM_ALFA(NV_C_HOME21_C_0B0D10,190),1-f);gd_cor(c,30,GD_PAPEL_FOCO,f);
   unsigned ink=gd_mistura(NV_C_TEXT_PRIMARY,GD_PAPEL_TINTA,v);
   float x=c.x+16.0f;
   for(int k=0;k<2;k++){const EspParticipante *q=k?B:A;GLuint t=q->logo[0]?tex_obter_larg(q->logo,36):0;
@@ -280,7 +280,7 @@ static void mv_slot_overlay(int i,G5Item *it,GfxRect r,float f,int pausado){
     float tw=fminf(maxtw,fmaxf(gd_larg(et,ndisp),gd_larg(es,sub)));
     GfxRect cr={r.x+20.0f,r.y+r.h-96.0f,tw+36.0f,MV_LEG_H+20.0f};
     gd_sombra(cr,NV_R_CARD,.65f*f);
-    gd_cor(cr,NV_R_CARD,GD_PAPEL_COR,f);
+    gd_cor(cr,NV_R_CARD,GD_PAPEL_FOCO,f);
     x=anim_mistura(x,cr.x+18.0f,f);y=anim_mistura(y,cr.y+10.0f,f);
   }
   gd_tx(et,ndisp,gd_mistura(NV_C_TEXT_PRIMARY,GD_PAPEL_TINTA,v),x,y,maxtw);
@@ -330,7 +330,7 @@ static void mv_slot_vazio(GfxRect r,float f){
   GfxRect card={r.x+(r.w-360.0f)*0.5f,r.y+(r.h-180.0f)*0.5f,360.0f,180.0f};
   if(f>0)gd_sombra(card,NV_R_CONTAINER,.65f*f);
   if(f<1)gd_cor(card,NV_R_CONTAINER,NV_C_GLASS_KEY,1);
-  gd_cor(card,NV_R_CONTAINER,GD_PAPEL_COR,f);
+  gd_cor(card,NV_R_CONTAINER,GD_PAPEL_FOCO,f);
   unsigned ink=gd_mistura(NV_C_GLASS_FG,GD_PAPEL_TINTA,gv_ff_tinta(f));
   gd_icone("aj_plus",card.x+156.0f,card.y+30.0f,48.0f,ink);
   const char *add=i18n("Adicionar canal");
@@ -353,7 +353,7 @@ static void mv_slot_saindo(int i,GfxRect r){
 static void mv_slot_aviso(GfxRect r,const char *icone,const char *tit,const char *apoio,float f){
   float h=apoio?152.0f:121.0f,w=fminf(440.0f,r.w-48.0f),v=apoio?gv_ff_tinta(f):0;
   GfxRect c={r.x+(r.w-w)*0.5f,r.y+(r.h-h)*0.5f-(apoio?0:40.0f),w,h};
-  if(apoio&&f>0){gd_sombra(c,18.0f,.65f*f);gd_cor(c,18.0f,GD_PAPEL_COR,f);}
+  if(apoio&&f>0){gd_sombra(c,18.0f,.65f*f);gd_cor(c,18.0f,GD_PAPEL_FOCO,f);}
   unsigned ink=gd_mistura(NV_C_TEXT_PRIMARY,GD_PAPEL_TINTA,v);
   float cx=c.x+w*0.5f;
   if(icone)gd_icone(icone,cx-18.0f,c.y+24.0f,36.0f,ink);
@@ -419,7 +419,7 @@ static void mv_slot(int i){
       GfxRect card={r.x+(r.w-cw)*0.5f,r.y+floorf((r.h-ch)*0.5f)+5.0f,cw,ch};
       if(f>0)gd_sombra(card,NV_R_CARD,.65f*f);
       if(f<1&&!limite)gd_cor(card,NV_R_CARD,NV_C_SOLID_SEG_ON,1);
-      gd_cor(card,NV_R_CARD,GD_PAPEL_COR,limite?1:f);
+      gd_cor(card,NV_R_CARD,limite?GD_PAPEL_COR:GD_PAPEL_FOCO,limite?1:f);
       unsigned ink=limite?GD_PAPEL_TINTA:gd_mistura(NV_C_GLASS_FG,GD_PAPEL_TINTA,v);
       gd_icone(icon,card.x+18.0f,card.y+10.0f,40.0f,ink);
       gd_tx(GD_TITLE,reason,ink,card.x+18.0f,card.y+62.0f,cw-36.0f);

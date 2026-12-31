@@ -154,3 +154,13 @@ int stream_e_mp4(const Stream *s) { assert(entradaTeste == FJOB_ADDON); return 1
 void video_definir_mp4(int mp4) { assert(entradaTeste == FJOB_ADDON); }
 #endif
 #pragma GCC diagnostic pop
+// Our copy's own questions of the playback (weak: the file above may already answer one).
+__attribute__((weak)) unsigned addons_busca_ms(void) { return 0; }
+__attribute__((weak)) int ajustes_fonte_prazo_ms(void) { return 0; }
+__attribute__((weak)) void addonguia_motivo(int causa, int http) { (void)causa; (void)http; }
+__attribute__((weak)) const char *player_fonte_url(void) { return ultimaUrl; }
+__attribute__((weak)) int stream_n_candidatas(void) { return 0; }
+__attribute__((weak)) int stream_rodizio_ativo(void) { return 0; }
+__attribute__((weak)) const char *video_cabecalhos(void) { return ""; }
+__attribute__((weak)) double video_duracao(void) { return 0; }
+__attribute__((weak)) int video_terminou(void) { return 0; }

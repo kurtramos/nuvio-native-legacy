@@ -393,7 +393,8 @@ int  ajustes_vidro(void);
 int  ajustes_vidro_contorno(void);
 // Accent focus is independent of glass: tinted glass or a solid tinted plate.
 int  ajustes_foco_acento(void);          // o foco tingido saiu (AJ_FOCO_ESTILO): sempre 0, ate as telas deixarem de perguntar
-enum { AJ_FOCO_CLARO = 0, AJ_FOCO_DISCRETO };
+enum { AJ_FOCO_CLARO = 0, AJ_FOCO_DISCRETO, AJ_FOCO_VIVA };   // VIVA: a placa do Claro, na cor de destaque
+#define AJ_FOCO_ESTILO_NOME ((const char *const[]){ "Claro", "Discreto", "Cor viva" })
 int  ajustes_foco_estilo(void);
 // Todo quadro: pendrive que entra ou sai, limpeza e copia dos ajustes (lugares.h). 1 = entrou, -1 = saiu.
 int  ajustes_lugares_passo(Uint32 agora, int ocupado);
@@ -403,9 +404,9 @@ int  ajustes_pediu_celulares(void);      // abrir a tela de Celulares (fora das 
 int  ajustes_celular_pareando(void);     // a pagina Celulares responde ao pedido de pareamento
 void ajustes_foco_estilo_trocar(void);   // salva como nos Ajustes
 // 1 enquanto o player da TV desenha: botao em foco e branco com texto escuro, e nao a cor de destaque.
-extern int ajustes_player_foco;   // 0 = fora do player da TV, 1 = Claro, 2 = Discreto
+extern int ajustes_player_foco;   // 0 = fora do player da TV, 1 = Claro ou Cor viva, 2 = Discreto
 int  ajustes_fundo_acento(void);   // 1 = o fundo e os detalhes dos Ajustes seguem a cor de destaque
-int  ajustes_foco_branco(void);    // 1 = a placa do foco e a branca (nem escura, nem na cor)
+int  ajustes_foco_branco(void);    // 1 = o foco e uma placa clara com tinta escura (Claro ou Cor viva)
 // Calibracao da interface (calibra.h). `_k` = o fator do nivel; provar(-1,-1) desfaz.
 int   ajustes_luz_fundo(void);
 int   ajustes_texto_brilho(void);

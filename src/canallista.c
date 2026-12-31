@@ -745,7 +745,7 @@ static void fundoLinha(GfxRect r, float raio, float repouso, float f, float a) {
   if (f <= 0.005f) return;
   if (ajustes_foco_acento()) { plrui_linha_foco(r, raio, a * f); return; }
   gfx_rect((GfxRect){ r.x - 20.0f, r.y - 6.0f, r.w + 40.0f, r.h + 36.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.4f * a * f);
-  gfx_cor(r, raio / r.h, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), a * f);
+  gfx_cor(r, raio / r.h, GFX_TOK_RGB(foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)), a * f);
 }
 static void placa(const GuiaListaCanal *c, float x, float y, float f, float a) {
   GfxRect r = { x, y, 52.0f, 52.0f };

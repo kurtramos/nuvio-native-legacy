@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Jak plakát reaguje na výběr: zvětšení, prodleva a kontextová nabídka."),
   T("Como o celular se conecta", "Jak se telefon připojí"),
   T("Como o guia mostra canais e prévias.", "Jak průvodce zobrazuje kanály a náhledy."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Jak vypadá vybraná položka v Nastavení, panelech a klávesnici. Světlý: bílý, viditelný v každé místnosti. Nenápadný: nemění barvu, jen se zvětší."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Jak vypadá vybraná položka v Nastavení, panelech a klávesnici. Světlý: bílý, viditelný v každé místnosti. Nenápadný: nemění barvu, jen se zvětší. Odpovídající barva: položka má barvu zvýraznění."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Vzhled vybrané položky. Světlý: bílý, viditelný v každé místnosti. Nenápadný: beze změny barvy, jen větší."),
   T("Como o jogo andou", "Jak se zápas vyvíjel"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Jak logo zmizí při otevření aplikace. Výchozí se na chvíli zastaví, přiblíží a zeslábne; Jen zeslabení se nepřibližuje; Přímo otevře Domů bez zastavení. Platí jen pro tuto televizi."),

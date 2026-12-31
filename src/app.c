@@ -17513,7 +17513,7 @@ static void desenharTelas(Uint32 agora) {
   { int foraDoPlayer = ajustes_player_foco;
   // Legacy+: the 2.1 focus belongs to the V2 look of the player (Player look). V1, the default,
   // keeps the accent focus its controls and panels were drawn with.
-  ajustes_player_foco = player_visivel() && layout_tv_ativo() && ajustes_player_design() && !legacytube_tocando() ? 1 + ajustes_foco_estilo() : 0;
+  ajustes_player_foco = player_visivel() && layout_tv_ativo() && ajustes_player_design() && !legacytube_tocando() ? (ajustes_foco_branco() ? 1 : 2) : 0;
   CAMADA_SE(player_visivel());
   if (!juntosui_cobre_tela()) player_desenhar(agora);
   if ((player_visivel() && !guia_overlay_aberta()) || canallista_atalhos_aberto()) canallista_desenhar(agora);
@@ -17790,7 +17790,7 @@ static void desenharQuadro(Uint32 agora) {
   }
   // O estilo do foco vale no app inteiro, na TV. A TV ao vivo segue com o foco dela.
   gfx_foco_area_limpar();
-  ajustes_player_foco = layout_tv_ativo() && tela != TELA_GUIA && !guia_overlay_aberta() && !player_id_canal()[0] ? 1 + ajustes_foco_estilo() : 0;
+  ajustes_player_foco = layout_tv_ativo() && tela != TELA_GUIA && !guia_overlay_aberta() && !player_id_canal()[0] ? (ajustes_foco_branco() ? 1 : 2) : 0;
   if (aioui_opaco() && !registro_aberto() && !player_aberto()) {
     // Opaque dashboard: avoid rendering Settings, title and sources underneath.
     gfx_sem_recorte(); ponteiro_camada(); aioui_desenhar(agora); celb_desenhar(); pecatv_desenhar();

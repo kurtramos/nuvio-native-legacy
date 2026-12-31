@@ -2,6 +2,7 @@
 // Todas as preferencias abrem um seletor com rascunho; OK confirma e Voltar
 // cancela. A lista mostra valor e chevron, a ficha explica alcance e padrao.
 // IDs, chaves persistidas e indices de valores continuam os legados.
+#define NV_FOCO_PAPEL_AQUI   // gfx.h
 #include "audioext.h"
 #include "audioextaddons.h"
 #include "legasync.h"
@@ -1359,7 +1360,7 @@ static const char *V_SELOS_PACOTE[] = { "Do Nuvio", "Pacote 1", "Pacote 2", "Pac
 // Selo de assistido: a ordem e a do disco (0 = Ligado do V_LIGA antigo vira Icone,
 // 1 = Desligado continua), entao o que ja foi gravado nao precisa migrar.
 static const char *V_EP_TAMANHO[] = { "Pequeno", "Médio", "Grande" };
-static const char *V_FOCO_ESTILO[] = { "Claro", "Discreto" };
+static const char *V_FOCO_ESTILO[] = { "Claro", "Discreto", "Cor viva" };   // = AJ_FOCO_ESTILO_NOME
 static const char *V_SELO_VISTO[] = { "Ícone", "Desligado", "Escrito" };
 // "Listas e guias por URL": so o TAMANHO importa (nenhuma + LTV_URLS_MAX); o texto
 // de cada valor vem de urlTextoValor.
@@ -2665,7 +2666,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Reusar o último link", V_LIGA, 2),                     // local: linkReusarLocal
   ESC("Validade do último link", V_LINK_PRAZO, 9),            // local: linkPrazoLocal
   ESC("Espaçamento das fileiras", V_DET_ESPACO, 3),          // local: detEspacoLocal
-  ESC("Estilo do foco", V_FOCO_ESTILO, 2),   // local: focoEstiloLocal
+  ESC("Estilo do foco", V_FOCO_ESTILO, 3),   // local: focoEstiloLocal
   ACAO("Ordem das notas na linha do título"),   // local: notaTituloOrdem
   ESC("Tom da arte", V_ARTE_TOM, 2),                       // local: artToneLocal
   ESC("Fundo do Palco", V_PALCO_FUNDO, 7),
@@ -5332,9 +5333,33 @@ static void ajustes_heranca_restaurar_base(void) {
 }
 int ajustes_foco_acento(void) { return 0; }
 int ajustes_fundo_acento(void) { return lig(AJ_FUNDO_ACENTO); }
-void ajustes_foco_estilo_trocar(void) { ajustes_op_definir(AJ_FOCO_ESTILO, !ajustes_foco_estilo()); }
-int ajustes_foco_estilo(void) { return valor[AJ_FOCO_ESTILO] == AJ_FOCO_DISCRETO ? AJ_FOCO_DISCRETO : AJ_FOCO_CLARO; }
-int ajustes_foco_branco(void) { return ajustes_foco_estilo() == AJ_FOCO_CLARO; }
+void ajustes_foco_estilo_trocar(void) { ajustes_op_definir(AJ_FOCO_ESTILO, (ajustes_foco_estilo() + 1) % 3); }
+int ajustes_foco_estilo(void) { int v = valor[AJ_FOCO_ESTILO]; return v == AJ_FOCO_DISCRETO || v == AJ_FOCO_VIVA ? v : AJ_FOCO_CLARO; }
+int ajustes_foco_branco(void) { return ajustes_foco_estilo() != AJ_FOCO_DISCRETO; }
+// 0,29 de luminancia: a tinta #0B0C0E le a 6:1 e a de apoio, a 72%, perto de 4:1. O branco da
+// mistura entra por busca: a cor muda com a arte, mas a conta so roda quando ela muda.
+unsigned ajustes_foco_papel(unsigned neutro) {
+  static float de[3] = { -1, -1, -1 }, cor[3];
+  float c[3];
+  unsigned s = neutro & 255u;
+  if (ajustes_foco_estilo() != AJ_FOCO_VIVA) return neutro;
+  ajustes_acento(&c[0], &c[1], &c[2]);
+  if (memcmp(c, de, sizeof c)) {
+    static const float PRETO[3] = { 0, 0, 0 };
+    float a = 0, b = 1;
+    memcpy(de, c, sizeof c); memcpy(cor, c, sizeof c);
+    if (corviva_contraste(c, PRETO) < 6.8f) {   // (Y + .05) / .05
+      for (int k = 0; k < 10; k++) {
+        float m = (a + b) * 0.5f;
+        for (int i = 0; i < 3; i++) cor[i] = c[i] + (1 - c[i]) * m;
+        if (corviva_contraste(cor, PRETO) < 6.8f) a = m; else b = m;
+      }
+      for (int i = 0; i < 3; i++) cor[i] = c[i] + (1 - c[i]) * b;
+    }
+  }
+  for (int i = 0; i < 3; i++) s |= (unsigned)(cor[i] * (float)((neutro >> (24 - 8 * i)) & 255u) + 0.5f) << (24 - 8 * i);
+  return s;
+}
 // CALIBRACAO (calibra.h). A prova vale na hora sem tocar no disco; so gravar escreve.
 static int calLuz = -1, calTexto = -1;
 static int nivel4(int v, int fabrica) { return v >= 0 && v <= 3 ? v : fabrica; }
@@ -12996,7 +13021,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_TAMANHO_AJUSTES: return i18n("Muda só o tamanho dos Ajustes nesta TV. O padrão é 100%.");
     case AJ_NT_ORDEM: return "Esquerda e direita escolhem subir ou descer; OK move.";
     case AJ_DET_ESPACO: return i18n("Margem lateral e vãos entre as fileiras e os cartões da página do título. Normal é o de sempre; Confortável dá folga em TVs com overscan. Vale só nesta TV.");
-    case AJ_FOCO_ESTILO: return "Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.";
+    case AJ_FOCO_ESTILO: return "Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.";
     case AJ_ESCALA_TEXTO: return i18n("Muda o tamanho dos textos, botões e componentes da home, do título e da biblioteca. Os pôsteres mantêm o tamanho escolhido nas fileiras. O padrão é 85%.");
     case AJ_LAYOUT_AJUSTES: return "Painel mostra uma prévia ao lado das opções. Lista põe as categorias e as opções uma embaixo da outra, com a explicação logo abaixo da linha em foco.";
     case AJ_TEMA: return "Cor do botão em foco e das marcas de estado. Os claros levam texto escuro, os profundos texto branco — sempre a 4,5:1 ou mais.";

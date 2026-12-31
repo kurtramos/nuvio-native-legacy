@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Kako se plakat odzove na fokus: razširitev, zamik in kontekstni meni."),
   T("Como o celular se conecta", "Kako se telefon poveže"),
   T("Como o guia mostra canais e prévias.", "Kako vodnik prikazuje kanale in predoglede."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Kako je označeni element videti v nastavitvah, podoknih in tipkovnici. Svetlo: bel, viden v vsakem prostoru. Umirjeno: brez spremembe barve, le poveča se."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Kako je označeni element videti v nastavitvah, podoknih in tipkovnici. Svetlo: bel, viden v vsakem prostoru. Umirjeno: brez spremembe barve, le poveča se. Ujemajoča barva: element dobi poudarno barvo."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Videz izbranega elementa. Svetel: bel, viden v vsaki sobi. Diskreten: brez spremembe barve, samo večji."),
   T("Como o jogo andou", "Kako je tekla tekma"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Kako logotip izgine, ko se aplikacija odpre. Privzeto se za trenutek ustavi, približa in zbledi; Samo bledenje se ne približa; Neposredno odpre Domov brez premora. Velja samo za ta televizor."),

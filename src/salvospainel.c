@@ -5888,7 +5888,7 @@ static void superficieItem(GfxRect r, float raio, float f, float a) {
 }
 // FOCO DE BOTAO: repouso em $glass-chip; em foco a pilula clara #F4F5F7 com a
 // tinta #101828 (D3-05 Criar, D4-05 Abrir o Explorar).
-#define DK_BTN_FOCO NV_C_HOME21_C_F4F5F7FF
+#define DK_BTN_FOCO foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)
 #define DK_BTN_TINTA 0x10, 0x18, 0x28
 #define DK_TINTA_ESC(al) DK_COR(0x10, 0x18, 0x28, al)
 #define RESP_TINTA DK_TINTA_ESC(0xFF)

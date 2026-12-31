@@ -255,7 +255,7 @@ static void cartao(const DvtelaEstado *e, const Molas *m, Uint32 agora, float a,
     if (ativo) {
       gfx_rect((GfxRect){ b.x - 16.0f, b.y - 4.0f, b.w + 32.0f, b.h + 24.0f }, 0, GFX_SOMBRA,
                1.0f, 0, 0, 0.5f, GFX_TOK_RGB(NV_C_FLOW00_SHADOW), 0.55f * a);
-      gfx_cor(b, 0.5f, GFX_TOK_RGB(NV_C_AC_GRAFITE), a);
+      gfx_cor(b, 0.5f, GFX_TOK_RGB(foco_papel_cor(NV_C_AC_GRAFITE)), a);
       gfx_icone((GfxRect){ bx, by - icSz * 0.5f, icSz, icSz }, "aj_tv",
                 GFX_TOK_RGB(NV_C_GLASS_BG), a);
       txt_desenhar_alpha(lBtn, bx + icSz + gap, by - (float)lBtn.h * 0.5f, a);

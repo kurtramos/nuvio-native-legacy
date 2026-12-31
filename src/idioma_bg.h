@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Реакция на плаката при фокус: уголемяване, забавяне и меню."),
   T("Como o celular se conecta", "Как се свързва телефонът"),
   T("Como o guia mostra canais e prévias.", "Как ръководството показва каналите и прегледите."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Как изглежда фокусираният елемент в настройките, панелите и клавиатурата. Ярък: бял, видим във всяка стая. Дискретен: не сменя цвета си, само се уголемява."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Как изглежда фокусираният елемент в настройките, панелите и клавиатурата. Ярък: бял, видим във всяка стая. Дискретен: не сменя цвета си, само се уголемява. Съвпадащ цвят: елементът приема акцентния цвят."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Как изглежда избраният елемент. Светъл: бял, видим във всяка стая. Дискретен: без промяна на цвета, само се уголемява."),
   T("Como o jogo andou", "Как се разви мачът"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Как логото изчезва при отваряне на приложението. По подразбиране спира за миг, приближава и избледнява; Само избледняване не приближава; Директно отваря Начало без пауза. Важи само за този телевизор."),

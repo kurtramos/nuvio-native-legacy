@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Cómo reacciona el póster con foco: ampliación, retardo y menú."),
   T("Como o celular se conecta", "Cómo se conecta el móvil"),
   T("Como o guia mostra canais e prévias.", "Cómo muestra la guía los canales y las vistas previas."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cómo aparece el elemento seleccionado en Ajustes, los paneles y el teclado. Claro: blanco, visible en cualquier sala. Discreto: no cambia de color, solo crece."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Cómo aparece el elemento seleccionado en Ajustes, los paneles y el teclado. Claro: blanco, visible en cualquier sala. Discreto: no cambia de color, solo crece. Color vivo: el elemento toma el color de realce."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cómo se ve el elemento enfocado. Claro: blanco, visible en cualquier sala. Discreto: no cambia de color, solo crece."),
   T("Como o jogo andou", "Cómo fue el partido"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Cómo desaparece el logo al abrir la app. Predeterminado se detiene un instante, se acerca y se desvanece; Solo desvanecer no se acerca; Directo abre el Inicio sin pausa. Solo vale para esta TV."),

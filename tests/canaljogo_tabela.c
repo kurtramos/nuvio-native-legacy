@@ -48,6 +48,10 @@ void gfx_icone(GfxRect q, const char *n, float r, float g, float b, float a) { (
 void gfx_logo(GfxRect q, GLuint t, float a) { (void)q; (void)t; (void)a; }
 void gfx_recorte(float x, float y, float w, float h) { (void)x; (void)y; (void)w; (void)h; }
 void gfx_sem_recorte(void) {}
+float gfx_escala(void) { return 1.0f; }
+Uint32 SDL_GetTicks(void) { return 1000u; }
+TxtFamilia txt_fonte_interface(void) { return (TxtFamilia)0; }
+int txt_largura_familia(TxtEstilo e, const char *s, TxtFamilia f) { (void)f; return txt_largura(e, s); }
 GLuint tex_obter_larg(const char *u, float w) { (void)u; (void)w; return 0; }
 void ponteiro_alvo(float x, float y, float w, float h, PonteiroFn f, PonteiroFn a, int i, int j) { (void)x; (void)y; (void)w; (void)h; (void)f; (void)a; (void)i; (void)j; }
 int ajustes_animacoes_reduzidas(void) { return 1; }

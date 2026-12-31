@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Πώς αντιδρά η αφίσα στην εστίαση: μεγέθυνση, καθυστέρηση και μενού."),
   T("Como o celular se conecta", "Πώς συνδέεται το κινητό"),
   T("Como o guia mostra canais e prévias.", "Πώς ο οδηγός δείχνει κανάλια και προεπισκοπήσεις."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Πώς εμφανίζεται το επιλεγμένο στοιχείο στις Ρυθμίσεις, στα φύλλα και στο πληκτρολόγιο. Φωτεινό: λευκό, ορατό σε κάθε χώρο. Διακριτικό: χωρίς αλλαγή χρώματος, απλώς μεγαλώνει."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Πώς εμφανίζεται το επιλεγμένο στοιχείο στις Ρυθμίσεις, στα φύλλα και στο πληκτρολόγιο. Φωτεινό: λευκό, ορατό σε κάθε χώρο. Διακριτικό: χωρίς αλλαγή χρώματος, απλώς μεγαλώνει. Χρώμα που ταιριάζει: το στοιχείο παίρνει το χρώμα έμφασης."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Πώς φαίνεται το επιλεγμένο στοιχείο. Ανοιχτό: λευκό, ορατό σε κάθε δωμάτιο. Διακριτικό: δεν αλλάζει χρώμα, μόνο μεγαλώνει."),
   T("Como o jogo andou", "Πώς εξελίχθηκε ο αγώνας"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Πώς εξαφανίζεται το λογότυπο όταν ανοίγει η εφαρμογή. Προεπιλογή: σταματά για λίγο, πλησιάζει και σβήνει· Μόνο εξασθένηση: δεν πλησιάζει· Άμεσα: ανοίγει την Αρχική χωρίς παύση. Ισχύει μόνο για αυτή την τηλεόραση."),

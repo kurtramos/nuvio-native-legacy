@@ -13851,6 +13851,9 @@ void player_desenhar(Uint32 agora) {
   int quadroMorno = player_carregando() && !retomandoFundo() && !erroFonte && cacheboost_backend_quadro(3);
   int furar = (player_com_video() && !esperandoFonte) || quadroMorno;   // abrindo a fonte: sem furo, so preto
   if (retomandoFundo() && !video_pronto() && !ehCanal()) furar = 0;
+#ifdef NV_NATIVE_SEEK_TEST
+  if (video_iniciando() && !video_dts_imagem_exibida()) furar = 0;   // o conversor ainda enche: a arte fica
+#endif
 #ifdef NV_SHOT_HOOKS
   if (shotSemFuro && encolhe > 0.999f && !janAtiva && !cruzaRetidoEm) furar = 0;   // capturas: a arte faz de video
 #endif
@@ -15608,7 +15611,7 @@ static void opcoesDesenhar(Uint32 agora) {
           snprintf(valBuf, sizeof valBuf, "%s", i18n(estatLigado ? "Ligado" : "Desligado"));
         }
 #ifdef NV_PLAYER_DEBUG
-        else if (id == OP_T_FOCO) snprintf(valBuf, sizeof valBuf, "%s", i18n(ajustes_foco_estilo() ? "Discreto" : "Claro"));
+        else if (id == OP_T_FOCO) snprintf(valBuf, sizeof valBuf, "%s", i18n(AJ_FOCO_ESTILO_NOME[ajustes_foco_estilo()]));
         else if (id == OP_T_BOTOES || id == OP_T_VEU) snprintf(valBuf, sizeof valBuf, "%s", osdnTesteValor(id == OP_T_VEU));
 #endif
         float valW = 0.0f;

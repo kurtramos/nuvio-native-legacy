@@ -1352,7 +1352,7 @@ static void p5cDesenharCorpo(GfxRect corpo, float a, void *u) {
     TxtLinha lf = txt_linha_corta(TXT_PAPEL_T22B, "Agora não", 255, 255, 255, 255, w - 88.0f);
     TxtLinha ln = f > 0.5f ? lf : lr;
     GfxRect btn = { x + 24.0f, y, anim_mistura((float)lr.w, (float)lf.w, f) + 64.0f, 60.0f };
-    if (f > 0.002f) gfx_cor(btn, 0.5f, GFX_TOK_RGB(NV_C_AC_GRAFITE), a * f);
+    if (f > 0.002f) gfx_cor(btn, 0.5f, GFX_TOK_RGB(foco_papel_cor(NV_C_AC_GRAFITE)), a * f);
     if (f < 0.998f)
       gfx_anel(btn, 0.5f, (float)NV_BORDER_FLOW00_HAIRLINE, GFX_TOK_RGB(NV_C_GLASS_DIVIDER), GFX_TOK_A(NV_C_GLASS_DIVIDER) * a * (1.0f - f));
     txt_desenhar_tom(ln, btn.x + (btn.w - (float)ln.w) * 0.5f, btn.y + (btn.h - (float)ln.h) * 0.5f,

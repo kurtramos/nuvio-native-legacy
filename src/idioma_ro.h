@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Cum reacționează afișul în focus: extindere, întârziere și meniu."),
   T("Como o celular se conecta", "Cum se conectează telefonul"),
   T("Como o guia mostra canais e prévias.", "Cum afișează ghidul canalele și previzualizările."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cum arată elementul focalizat în Setări, în panouri și pe tastatură. Deschis: alb, vizibil în orice cameră. Discret: nu schimbă culoarea, doar crește."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Cum arată elementul focalizat în Setări, în panouri și pe tastatură. Deschis: alb, vizibil în orice cameră. Discret: nu schimbă culoarea, doar crește. Culoare vie: elementul ia culoarea de accent."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cum arată elementul selectat. Deschis: alb, vizibil în orice cameră. Discret: nu își schimbă culoarea, doar crește."),
   T("Como o jogo andou", "Cum a decurs meciul"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Cum dispare logoul când se deschide aplicația. Implicit se oprește o clipă, apropie și estompează; Doar estompare nu apropie; Direct deschide Home fără pauză. Se aplică doar acestui televizor."),

@@ -11,7 +11,7 @@ static void gf_interruptor(int id,int on,float x,float y,float f){
   static char dono;
   float p=gv_ff_de(&dono,id,on);
   unsigned fundo=gd_mistura(gd_mistura(GD_COM_ALFA(GD_PAPEL_COR,36),GD_PAPEL_COR,p),gd_mistura(GD_COM_ALFA(NV_C_HOME21_C_0B0D10,51),NV_C_HOME21_C_0B0D10,p),f);
-  unsigned bola=gd_mistura(gd_mistura(GD_PAPEL_COR,NV_C_HOME21_C_0B0D10,p),GD_PAPEL_COR,f);
+  unsigned bola=gd_mistura(gd_mistura(GD_PAPEL_COR,NV_C_HOME21_C_0B0D10,p),GD_PAPEL_FOCO,f);
   gd_cor((GfxRect){x,y,60,34},17,fundo,1);
   gd_cor((GfxRect){x+4+26*p,y+4,26,26},13,bola,1);
 }
@@ -512,7 +512,7 @@ static void gv_vit_mini(void){
     gd_tx(GD_PAPEL(17,600),gv_nome_disp(g,nb,sizeof nb),NV_C_GLASS_FG,154,y+16,136);
     for(int k=0;k<3;k++){
       int f=foco&&!k;GfxRect b={cx[k],y,cw[k],54};
-      gd_cor(b,10,f?GD_PAPEL_COR:NV_C_GLASS_SEG,1);
+      gd_cor(b,10,f?GD_PAPEL_FOCO:NV_C_GLASS_SEG,1);
       if(k<n||!k)gd_tx(GD_PAPEL(17,f?600:500),k<n&&ps[k].titulo?ps[k].titulo:i18n("Sem programação"),f?NV_C_HOME21_C_0B0D10:NV_C_GLASS_FG,b.x+14,y+16,b.w-26);
     }
   }
@@ -552,7 +552,7 @@ static void gv_vit_vinculo(char *tit,size_t nt,char *exp,size_t ne){
   for(int k=0;k<3;k++){
     GfxRect r={136,322+104.0f*k,w,92};int foco=k==0&&n>0;char h[16]="--:--";
     if(k<n)gd_hora(ps[k].ini,h,sizeof h);
-    gd_cor(r,16,foco?GD_PAPEL_COR:NV_C_GLASS_KEY,1);
+    gd_cor(r,16,foco?GD_PAPEL_FOCO:NV_C_GLASS_KEY,1);
     float hw=gd_tx(GD_PAPEL(22,600),h,foco?NV_C_HOME21_C_393D47:NV_C_GLASS_FG_66,160,r.y+33,90);
     gd_tx(GD_PAPEL(24,600),k<n&&ps[k].titulo?ps[k].titulo:i18n("Sem horário"),foco?NV_C_HOME21_C_0B0D10:k<n?NV_C_GLASS_FG:NV_C_GLASS_FG_66,160+hw+24,r.y+32,w-hw-64);
   }

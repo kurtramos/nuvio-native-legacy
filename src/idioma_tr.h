@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Afişin odağa tepkisi: büyüme, gecikme ve bağlam menüsü."),
   T("Como o celular se conecta", "Telefon nasıl bağlanır"),
   T("Como o guia mostra canais e prévias.", "Kılavuzun kanalları ve ön izlemeleri gösterme şekli."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Odaklanılan öğenin Ayarlar, paneller ve klavyede görünümü. Açık: beyaz, her odada görünür. Sade: renk değişmez, yalnızca büyür."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Odaklanılan öğenin Ayarlar, paneller ve klavyede görünümü. Açık: beyaz, her odada görünür. Sade: renk değişmez, yalnızca büyür. Uyumlu renk: öğe vurgu rengini alır."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Odaktaki öğenin görünümü. Açık: beyaz, her odada görünür. Sade: renk değişmez, yalnızca büyür."),
   T("Como o jogo andou", "Maç nasıl gelişti"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Uygulama açılırken logonun nasıl kaybolduğu. Varsayılan bir an durur, yaklaşır ve solar; Yalnızca solma yaklaşmaz; Doğrudan Ana Sayfa'yı duraksamadan açar. Yalnızca bu TV için geçerlidir."),

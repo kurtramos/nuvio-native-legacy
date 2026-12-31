@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Hogyan reagál a poszter a fókuszra: nagyítás, késleltetés és helyi menü."),
   T("Como o celular se conecta", "Hogyan csatlakozik a telefon"),
   T("Como o guia mostra canais e prévias.", "Hogyan mutatja az útmutató a csatornákat és az előnézeteket."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Hogyan jelenik meg a kijelölt elem a Beállításokban, a paneleken és a billentyűzeten. Világos: fehér, minden szobában jól látható. Visszafogott: nem vált színt, csak nagyobb lesz."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Hogyan jelenik meg a kijelölt elem a Beállításokban, a paneleken és a billentyűzeten. Világos: fehér, minden szobában jól látható. Visszafogott: nem vált színt, csak nagyobb lesz. Illeszkedő szín: az elem a kiemelőszínt kapja."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "A kijelölt elem megjelenése. Világos: fehér, minden szobában látható. Visszafogott: nem vált színt, csak megnő."),
   T("Como o jogo andou", "Hogyan alakult a meccs"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Hogyan tűnik el a logó az alkalmazás megnyitásakor. Alapértelmezett: egy pillanatra megáll, közelít és elhalványul; Csak halványítás: nem közelít; Közvetlen: szünet nélkül nyitja meg a Kezdőlapot. Csak erre a tévére vonatkozik."),

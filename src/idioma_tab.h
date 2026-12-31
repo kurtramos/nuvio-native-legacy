@@ -4583,7 +4583,7 @@
   { "Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "How the poster reacts to focus: expansion, delay and context menu." },
   { "Como o celular se conecta", "How the phone connects" },
   { "Como o guia mostra canais e prévias.", "How the guide shows channels and previews." },
-  { "Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "How the focused item looks in Settings, sheets and the keyboard. Light: white, visible in any room. Subtle: no color change, it just grows." },
+  { "Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "How the focused item looks in Settings, sheets and the keyboard. Light: white, visible in any room. Subtle: no color change, it just grows. Matching color: the item takes the highlight color." },
   { "Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "How the focused item looks. Light: white, visible in any room. Subtle: no color change, it just grows." },
   { "Como o jogo andou", "How the game moved" },
   { "Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "How the logo goes away when the app opens. Default pauses for a moment, zooms in and fades; Fade only does not zoom; Instant opens Home without pausing. Applies to this TV only." },

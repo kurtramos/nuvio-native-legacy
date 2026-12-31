@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Áp phích phản ứng khi được chọn: phóng to, độ trễ và menu."),
   T("Como o celular se conecta", "Cách điện thoại kết nối"),
   T("Como o guia mostra canais e prévias.", "Cách hướng dẫn hiển thị kênh và bản xem trước."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cách mục đang chọn hiển thị trong Cài đặt, bảng điều khiển và bàn phím. Sáng: màu trắng, dễ nhìn trong mọi phòng. Kín đáo: không đổi màu, chỉ phóng to."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Cách mục đang chọn hiển thị trong Cài đặt, bảng điều khiển và bàn phím. Sáng: màu trắng, dễ nhìn trong mọi phòng. Kín đáo: không đổi màu, chỉ phóng to. Màu phù hợp: mục mang màu nhấn."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cách mục đang chọn hiển thị. Sáng: màu trắng, dễ thấy trong mọi phòng. Nhẹ nhàng: không đổi màu, chỉ lớn hơn."),
   T("Como o jogo andou", "Diễn biến trận đấu"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Cách logo biến mất khi ứng dụng mở. Mặc định dừng một chút, phóng gần rồi mờ dần; Chỉ mờ dần không phóng gần; Trực tiếp mở Trang chủ ngay không dừng. Chỉ áp dụng cho TV này."),

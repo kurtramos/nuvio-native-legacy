@@ -4584,7 +4584,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "How the poster reacts to focus: expansion, delay and context menu."),
   T("Como o celular se conecta", "휴대폰 연결 방식"),
   T("Como o guia mostra canais e prévias.", "편성표에서 채널과 미리보기를 표시하는 방식입니다."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "설정, 시트, 키보드에서 포커스된 항목의 모습입니다. 밝게: 흰색으로, 어떤 방에서도 잘 보입니다. 은은하게: 색은 그대로이고 크기만 커집니다."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "설정, 시트, 키보드에서 포커스된 항목의 모습입니다. 밝게: 흰색으로, 어떤 방에서도 잘 보입니다. 은은하게: 색은 그대로이고 크기만 커집니다. 매칭 색상: 항목이 강조 색상으로 표시됩니다."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "포커스된 항목의 모습입니다. 밝게: 흰색으로, 어떤 방에서도 잘 보입니다. 은은하게: 색은 그대로이고 크기만 커집니다."),
   T("Como o jogo andou", "경기 흐름"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "앱이 열릴 때 로고가 사라지는 방식입니다. 기본은 잠시 멈췄다가 확대되며 사라지고, 페이드만은 확대하지 않으며, 즉시는 멈추지 않고 홈을 엽니다. 이 TV에만 적용됩니다."),

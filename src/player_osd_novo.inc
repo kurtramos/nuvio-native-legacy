@@ -250,7 +250,7 @@ static void osdnBotoes(Uint32 agora, float dt, float a) {
       }
       if (fc > 0.01f) {
         gfx_sombra_caixa(r, H * 0.5f, 0, 6, 20, (unsigned)(0.35f * al * fc * 255.0f));
-        plrui_superficie(r, H * 0.5f, 1.0f, al * fc, 0.925f, al * fc);
+        plrui_papel(r, H * 0.5f, al * fc);
       }
       if (fc < 0.99f && !nome && !OSDN_VAR[osdnVar].caixa)
         gfx_icone((GfxRect){ ix, cy - ic * 0.5f + 1.5f, ic, ic }, osdnIcone(i), 0, 0, 0, al * 0.45f * (1 - fc));

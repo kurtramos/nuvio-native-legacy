@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Como o cartaz reage ao foco: expansão, atraso e menu."),
   T("Como o celular se conecta", "Como o telemóvel se liga"),
   T("Como o guia mostra canais e prévias.", "Como o guia mostra canais e prévias."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce."),
   T("Como o jogo andou", "Como o jogo decorreu"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Como o logótipo desaparece quando a app abre. Predefinição pára um instante, aproxima e esbate; Só esbater não aproxima; Direto abre o Início sem pausa. Vale só para esta TV."),

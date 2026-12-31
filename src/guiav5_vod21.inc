@@ -17,6 +17,7 @@
 /* Cores soltas das pranchas de 22/12 no token existente mais proximo. */
 #define V21_C_FICHA NV_C_TEXT_SECONDARY       /* #CBD0DB: ficha, contagem, escopo e origem */
 #define V21_C_ROTULO NV_C_HOME21_C_DBDDE0     /* #E1E4EB: titulo do cartao em repouso */
+#define V21_C_PAPEL_FOCO foco_papel_cor(V21_C_PAPEL)
 #define V21_C_PAPEL NV_C_HOME21_C_F4F5F7FF    /* #F4F5F8: superficie clara do foco */
 #define V21_C_TINTA NV_C_HOME21_C_14171D      /* #141821 / #161821: tinta sobre o papel */
 #define V21_C_CONTEXTO NV_C_P8_NAME_REST      /* #C6C6CE: apoio dos estados sem titulo */
@@ -591,7 +592,7 @@ static void v21_heroi_troca(const G5Item *h,int locked){
 static int v21_foc(int id){return nav<0&&focus==id&&!vod_sidebar&&!sem_foco&&!v21_cw_menu.ativo;}
 /* Foco na capsula (V-12, V-13): superficie clara #F4F5F8 com tinta escura e
  * 19/700, sem acento; repouso 19/500 (KxNf8). */
-static void v21_foco_papel(GfxRect r,float f){if(f>0)v21_cor(r,r.h*.5f,V21_C_PAPEL,f);}
+static void v21_foco_papel(GfxRect r,float f){if(f>0)v21_cor(r,r.h*.5f,V21_C_PAPEL_FOCO,f);}
 /* Foco 0..1 do controle; a cena que sai guarda a pose em que estava. */
 static float v21_ff_de(const void *dono,int id,int foc){
   int p=gv_ff_parado;if(v21_sem_alvo)gv_ff_parado=1;
@@ -826,7 +827,7 @@ static void v21_cw_cartao(int p,float x,float topo,float f){
      * o texto vai do repouso para dentro dela com o mesmo foco. */
     float ph=tem_ep?58.0f:43.0f,v=gv_ff_tinta(f),ax=tx+14*f,aw=tw-28*(f>.5f?1:0);
     GfxRect pil={tx,r.y+r.h-33.0f-ph,tw,ph};
-    if(f>.002f)v21_cor(pil,NV_R_COMPACT,V21_C_PAPEL,f);
+    if(f>.002f)v21_cor(pil,NV_R_COMPACT,V21_C_PAPEL_FOCO,f);
     int pt=f>.5f?NV_TXT_TITLE_WEIGHT:NV_TXT_BODY_L_STRONG_WEIGHT;
     unsigned ct=gd_mistura(tex?NV_C_GLASS_FG:NV_C_GLASS_FG_88,NV_C_OSK_FOCUS_INK,v);
     if(tem_ep){
@@ -964,7 +965,7 @@ static void v21_cartao(int p,float x,float topo,float f,int ativa){
    * arte com legenda escura 20/700 centralizada. */
   if(f>.002f){
     GfxRect pil={x,topo+V21_MOLDURA_H+6.0f,w,40.0f};
-    v21_cor(pil,NV_R_COMPACT,V21_C_PAPEL,f);
+    v21_cor(pil,NV_R_COMPACT,V21_C_PAPEL_FOCO,f);
   }
   {
     /* Um nome so: escurece e vai para o centro da superficie com o mesmo f.
@@ -1486,7 +1487,7 @@ static void v21_cw_menu_desenhar(void){
     float f=v21_ff_de(&dono,k,foc);gv_ff_parado=p;
     unsigned ink=gd_mistura(NV_C_TEXT_PRIMARY,V21_C_TINTA,gv_ff_tinta(f));
     if(f<1)v21_cor(b,27.0f,vidro?NV_C_GLASS_KEY:NV_C_SOLID_KEY,1);
-    if(f>0)v21_cor(b,27.0f,V21_C_PAPEL,f);
+    if(f>0)v21_cor(b,27.0f,V21_C_PAPEL_FOCO,f);
     gd_icone(ic[k],b.x+20.0f,b.y+17.0f,20.0f,ink);
     v21_tx(21,f>.5f?700:500,rot[k],ink,b.x+50.0f,b.y+(b.h-v21_caixa(21))*.5f,b.w-64.0f);
     if(!v21_sem_alvo&&v21_cw_menu.ativo){
@@ -1646,7 +1647,7 @@ static void v21_ep_linha(const V21Ep *v,float x,float y){
   GfxRect r={x,y,V21_LISTA_W,V21_EP_H},m={x+12,y+12,240,135};
   if(f>0){
     gfx_sombra_caixa(r,NV_R_TILE,0,8,24,v21_alfa(NV_C_FLOW00_SHADOW,.322f*f));
-    v21_cor(r,NV_R_TILE,V21_C_PAPEL,f);
+    v21_cor(r,NV_R_TILE,V21_C_PAPEL_FOCO,f);
   }
   v21_cor(m,NV_R_COMPACT,NV_C_GLASS_TINTA,1);
   GLuint t=v->poster[0]?tex_obter_larg(v->poster,240):0;
@@ -1945,7 +1946,7 @@ static void v21_campo_busca(void){
   float f=v21_ff(804),v=gv_ff_tinta(f);
   GfxRect r={v21_x0,V21_CAMPO_Y,V21_CAMPO_W,V21_CAMPO_H};
   if(f<1)v21_cor(r,V21_CAMPO_R,V21_C_CAMPO,1);
-  if(f>0)v21_cor(r,V21_CAMPO_R,V21_C_PAPEL,f);
+  if(f>0)v21_cor(r,V21_CAMPO_R,V21_C_PAPEL_FOCO,f);
   unsigned cic=gd_mistura(NV_C_TEXT_PRIMARY,V21_C_TINTA,v);
   unsigned ctx=gd_mistura(query[0]?NV_C_TEXT_PRIMARY:NV_C_GLASS_FG_55,V21_C_TINTA,v);
   unsigned cdica=gd_mistura(V21_C_ROTULO,V21_C_TINTA,v);

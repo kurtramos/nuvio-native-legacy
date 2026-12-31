@@ -137,7 +137,7 @@ static inline unsigned pn_tinta2(unsigned repouso, float f) { return pn_mistura(
 // O icone da acao assina com a cor de destaque.
 static inline unsigned pn_sinal(unsigned repouso, float f) {
   const PnCor *c = pn_cor();
-  return pn_mistura(repouso, ajustes_foco_branco() && c->cor ? pn_rgb(c->forte.baixo, 255) : pn_tinta_foco(), pn_luz(f));
+  return pn_mistura(repouso, ajustes_foco_estilo() == AJ_FOCO_CLARO && c->cor ? pn_rgb(c->forte.baixo, 255) : pn_tinta_foco(), pn_luz(f));
 }
 // O mesmo tom em cinza 0..255, para quem ainda mistura por numero.
 static inline int pn_tinta255(void) { return (int)(pn_tinta_foco() >> 24); }
@@ -188,7 +188,7 @@ static inline void pn_brilho(GfxRect r, float a) {
 
 static inline void pn_foco(GfxRect r, float raio, float a) {
   static const float pos[2] = { 0, 1 };
-  unsigned c[2] = { NV_C_QR_PAPER, NV_C_PN_FOCO_PE };
+  unsigned c[2] = { foco_papel_cor(NV_C_QR_PAPER), foco_papel_cor(NV_C_PN_FOCO_PE) };
   if (a <= .004f) return;
   if (pn_toque != 0 && !gfx_transformado()) r = pn_maior(r, -4, -4, pn_toque);   // sem pn_pose: so a placa
   if (raio > r.h * .5f) raio = r.h * .5f;
@@ -202,7 +202,7 @@ static inline void pn_foco(GfxRect r, float raio, float a) {
     gfx_sombra_caixa_sob(r, raio, 0, 2, 6, NV_C_PN_SOMBRA_JUSTA, a);
   }
   for (int i = 0; i < 2; i++) {
-    if (pn_toque > 0) c[i] = pn_mistura(c[i], NV_C_PN_FOCO_APERTO, pn_toque);
+    if (pn_toque > 0) c[i] = pn_mistura(c[i], foco_papel_cor(NV_C_PN_FOCO_APERTO), pn_toque);
     c[i] = fluxo00_alfa(c[i], a);
   }
   gfx_degrade(r, raio, 0, 2, pos, c);
@@ -300,7 +300,7 @@ static inline void pn_aba(GfxRect r, const char *rot, const char *num, float sel
 // A chave, 64 x 36. Ligada enche na tinta do texto e o botao inverte. `on` anda de 0 a 1.
 static inline void pn_chave(float x, float y, float on, float f, float a) {
   GfxRect t = { x, y, PN_CHAVE_W, PN_CHAVE_H };
-  unsigned tinta = pn_tinta(NV_C_GLASS_FG, f), dentro = pn_mistura(NV_C_GLASS_BG, ajustes_foco_branco() ? NV_C_QR_PAPER : NV_C_GLASS_BG, pn_luz(f));
+  unsigned tinta = pn_tinta(NV_C_GLASS_FG, f), dentro = pn_mistura(NV_C_GLASS_BG, ajustes_foco_branco() ? foco_papel_cor(NV_C_QR_PAPER) : NV_C_GLASS_BG, pn_luz(f));
   gfx_cor(t, .5f, GFX_TOK_RGB(tinta), a * (.18f + .82f * on));
   gfx_cor((GfxRect){ x + 4 + (PN_CHAVE_W - PN_CHAVE_H) * on, y + 4, 28, 28 }, .5f, GFX_TOK_RGB(pn_mistura(tinta, dentro, on)), a);
 }

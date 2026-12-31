@@ -7,6 +7,16 @@
 #include <math.h>
 #include "gl_compat.h"
 #include "nv_tokens.h"
+// A COR DA PLACA DO FOCO. `neutro` e o branco que a peca usa (0xRRGGBBAA). Com "Estilo do foco"
+// em Cor viva ele vira a cor de destaque, clareada so ate a tinta escura ler; o tom relativo fica.
+// Fraca: os testes que ligam uma tela sem ajustes.c seguem no branco.
+#ifdef NV_FOCO_PAPEL_AQUI   // ajustes.c: a definicao e forte
+unsigned ajustes_foco_papel(unsigned neutro);
+static inline unsigned foco_papel_cor(unsigned neutro) { return ajustes_foco_papel(neutro); }
+#else
+extern __attribute__((weak)) unsigned ajustes_foco_papel(unsigned neutro);
+static inline unsigned foco_papel_cor(unsigned neutro) { return ajustes_foco_papel ? ajustes_foco_papel(neutro) : neutro; }
+#endif
 extern int gfx_hdr_output; // 0 SDR, 1 PQ, 2 linear scRGB, 3 HLG, 4 linear BT.2020, 5 limited PQ.
 
 typedef enum {

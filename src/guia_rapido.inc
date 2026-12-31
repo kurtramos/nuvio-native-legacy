@@ -78,7 +78,7 @@ static void grCelula(const GCanal *c, const EpgProg *p, float x0, float x1, floa
   if (ajustes_foco_acento()) plrui_linha_foco(r, 16.0f, a);
   else {
     gfx_rect((GfxRect){ r.x - 20.0f, r.y - 6.0f, r.w + 40.0f, r.h + 36.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.4f * a);
-    gfx_cor(r, 16.0f / h, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), a);
+    gfx_cor(r, 16.0f / h, GFX_TOK_RGB(foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)), a);
   }
   if (mx < 30.0f) return;
   if (li >= 0) gfx_icone((GfxRect){ xs - 24.0f, y + 14.0f, 24.0f, 24.0f }, "sino", tinta, tinta, tinta, a);

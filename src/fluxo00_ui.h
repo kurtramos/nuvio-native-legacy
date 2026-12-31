@@ -43,7 +43,7 @@ static inline unsigned foco_tinta(void) { return ajustes_foco_branco() ? NV_C_AJ
 static inline void foco_papel(GfxRect r, float raio, float a) {
   if (ajustes_foco_branco()) {
     const float pos[] = {0, 1};
-    const unsigned cores[] = {fluxo00_alfa(NV_C_TEXT_PRIMARY, a), fluxo00_alfa(NV_C_AJ_FOCO_CLARO_2, a)};
+    const unsigned cores[] = {fluxo00_alfa(foco_papel_cor(NV_C_TEXT_PRIMARY), a), fluxo00_alfa(foco_papel_cor(NV_C_AJ_FOCO_CLARO_2), a)};
     gfx_degrade(r, raio, 0, 2, pos, cores);
     return;
   }

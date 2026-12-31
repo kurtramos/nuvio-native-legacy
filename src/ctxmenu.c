@@ -3767,7 +3767,7 @@ void ctx_inline_desenhar(float x, float y, float w, float faixaH, float a) {
       if (perigo) { icCor = CTX_DK_PERIGO_IC; txCor = CTX_DK_PERIGO_TX; }
       // Foco do menu (D2-05 i7Rsy2/gy00G): #F4F5F7, raio 16, tinta #101934, sem
       // contorno.
-      if (f > 0.01f) gfx_cor(r, 16.0f / r.h, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), f * a);
+      if (f > 0.01f) gfx_cor(r, 16.0f / r.h, GFX_TOK_RGB(foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)), f * a);
       const float ti = tintaVira(f);
       icCor = corMistura(icCor, CTX_DK_TINTA, ti); txCor = corMistura(txCor, CTX_DK_TINTA, ti); stCor = corMistura(stCor, CTX_DK_TINTA, ti);
       if (aberto && a > 0.5f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroCtxOpcao, NULL, i, 0);
@@ -3882,7 +3882,7 @@ static void desenhaPainelVertical(float a) {
                                                          (float)txt_largura(txt_papel_vod(21, 600), rot), f), 52.0f };
       gfx_cor(r, 0.5f, GFX_TOK_RGB(NV_C_GLASS_ISLAND), GFX_TOK_A(NV_C_GLASS_ISLAND) * (1.0f - f) * a);
       painelSombra(r, 26.0f, 6.0f, 18.0f, 56.0f, f * a);
-      gfx_cor(r, 0.5f, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), f * a);
+      gfx_cor(r, 0.5f, GFX_TOK_RGB(foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)), f * a);
       if (aberto && a > 0.5f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroCtxOpcao, NULL, i, 0);
       gfx_icone((GfxRect){ r.x + 20.0f, r.y + 16.0f, 20.0f, 20.0f }, painelIcone(i, ci), GFX_TOK_RGB(cor), a);
       rotuloPesos(txt_papel_vod(21, 500), txt_papel_vod(21, 600), rot, r.w, r.x + 50.0f, r.y + r.h * 0.5f,
@@ -3906,7 +3906,7 @@ static void desenhaPainelVertical(float a) {
       unsigned ic = perigo ? CTX_DK_PERIGO_IC : NV_C_TEXT_PRIMARY, tx = perigo ? CTX_DK_PERIGO_TX : NV_C_TEXT_PRIMARY;
       if (f > 0.004f) {
         painelSombra(r, 14.0f, 6.0f, 18.0f, 56.0f, f * a);
-        gfx_cor(r, 14.0f / r.h, GFX_TOK_RGB(NV_C_HOME21_C_F4F5F7FF), f * a);   // a faixa clara dos outros menus
+        gfx_cor(r, 14.0f / r.h, GFX_TOK_RGB(foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)), f * a);   // a faixa clara dos outros menus
         if (ajustes_vidro_contorno()) gfx_anel(r, 14.0f / r.h, 2.0f, GFX_TOK_RGB(NV_C_TEXT_PRIMARY), f * a);
       }
       if (aberto && a > 0.5f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroCtxOpcao, NULL, i, 0);

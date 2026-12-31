@@ -190,7 +190,7 @@ static inline GfxRect plrAcaoDesenhar(PlrAcaoTV b, float x, float y, float a) {
     // So a caixa respira: o texto fica no lugar e nao perde nitidez.
     float ew = r.w * 0.007f * b.pulso * f, eh = r.h * 0.007f * b.pulso * f;
     gfx_cor((GfxRect){r.x - ew, r.y - eh, r.w + ew * 2, r.h + eh * 2}, 0.5f,
-            GFX_TOK_RGB(NV_C_AC_GRAFITE), f * a);
+            GFX_TOK_RGB(foco_papel_cor(NV_C_AC_GRAFITE)), f * a);
   }
   // Quando a fila aperta a caixa, ceda primeiro a margem interna.
   float extra = b.extra ? (b.marcada ? anim_mistura(24, 44, f) : 12) + txt_largura(TXT_G18M, b.extra) : 0;

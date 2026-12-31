@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Hvordan plakaten i fokus reagerer: udvidelse, forsinkelse og kontekstmenu."),
   T("Como o celular se conecta", "Sådan forbinder telefonen"),
   T("Como o guia mostra canais e prévias.", "Sådan viser guiden kanaler og forhåndsvisninger."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Sådan ser det markerede punkt ud i Indstillinger, paneler og på tastaturet. Lys: hvidt og synligt i alle rum. Diskret: ingen farveændring, det bliver bare større."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Sådan ser det markerede punkt ud i Indstillinger, paneler og på tastaturet. Lys: hvidt og synligt i alle rum. Diskret: ingen farveændring, det bliver bare større. Dynamisk farve: punktet får fremhævningsfarven."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Sådan ser det valgte element ud. Lys: hvid, synlig i alle rum. Diskret: ingen farveændring, kun større."),
   T("Como o jogo andou", "Sådan gik kampen"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Hvordan logoet forsvinder, når appen åbner. Standard holder en pause, zoomer ind og toner ud; Kun udtoning zoomer ikke; Direkte åbner Hjem uden pause. Gælder kun dette tv."),

@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "تفاعل الملصق مع التركيز: التوسيع والتأخير وقائمة السياق."),
   T("Como o celular se conecta", "طريقة اتصال الهاتف"),
   T("Como o guia mostra canais e prévias.", "كيف يعرض الدليل القنوات والمعاينات."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "كيف يظهر العنصر المحدد في الإعدادات والنوافذ المنبثقة ولوحة المفاتيح. فاتح: أبيض وواضح في أي غرفة. هادئ: لا يتغير لونه، بل يكبر فقط."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "كيف يظهر العنصر المحدد في الإعدادات والنوافذ المنبثقة ولوحة المفاتيح. فاتح: أبيض وواضح في أي غرفة. هادئ: لا يتغير لونه، بل يكبر فقط. لون متطابق: يأخذ العنصر لون التمييز."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "شكل العنصر المحدد. فاتح: أبيض وواضح في أي غرفة. هادئ: لا يتغير اللون، يكبر فقط."),
   T("Como o jogo andou", "كيف سارت المباراة"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "كيف يختفي الشعار عند فتح التطبيق. الافتراضي يتوقف لحظة، ثم يكبّر ويتلاشى؛ تلاشٍ فقط لا يكبّر؛ فوري يفتح الرئيسية دون توقف. ينطبق على هذا التلفاز فقط."),

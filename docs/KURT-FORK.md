@@ -692,6 +692,23 @@ What it is: our 2.1 (build 219, `f3ed81b0d`) and iqui27's `integracao/2.1` at `f
 - **Settings:** our rows and keys first, then the three new ones of iqui27 (`AJ_CW_RETOMAR_AUTO`, `AJ_TMDB_POSTER`, `AJ_TRAD_FLUXO`).
 - **Languages:** iqui27 has 31 of our 33 languages. Every new text of theirs needs Filipino (`fil`) and Korean (`ko`) from us.
 
+### Third round: iqui27's 2.1 of 31 December 2026, evening
+
+`d3be8a8ef` (36 changes after `1eaf07ea2`) is joined too.
+
+**New from iqui27:** when the internet drops, the player waits and reopens the same source at the same point; a debrid "please wait" clip no longer counts as watched; AI subtitle lines are kept per episode; Home can run from right to left (Settings > Home > Style > Layout, off by default); the side menu opens more smoothly.
+
+**Where both had the same thing:** there were two functions called `player_fonte_url`. Ours stays (the address without our relay prefix); iqui27's code calls `player_fonte_rota()` when it needs the address as it is played. The new Home rows follow our rule that rows of the V2 player look only show with that look.
+
+### Kurt's twelve picks
+
+Kurt accepted all twelve pieces of advice. Ten needed no work. Two were built:
+
+- **Focus style > Matching color** (`AJ_FOCO_VIVA` in `src/ajustes.h`): the coloured focus of 2.0.9. It is the "Light" style with the plate in the accent or live colour. `ajustes_foco_papel()` lightens the colour until the dark text reads at about 6:1, so no page needs its own text colour. **Every focused plate asks `foco_papel_cor(<its white>)` from `src/gfx.h`**; a new page must do the same or it stays white. `ajustes_foco_branco()` now means "a light plate with dark text" and is true for both styles.
+- **Profile:** the hours of the month are first in the line under the month, and **Most watched** is a row below the three cards (`pmDestaques` in `src/perfilmes.inc`). Its heading shows at the bottom of the screen; Down scrolls to it, OK opens the title. The children's page has no such row.
+
+**A line of 2.0.9 that was missing:** the loading artwork stays until the converted sound really starts (`video_iniciando()` in `player_desenhar`). `merge/2.1` misses it as well.
+
 ## 4. Bugs fixed
 
 | Bug | Cause | Fix (files) |

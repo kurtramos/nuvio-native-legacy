@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Реакція постера на фокус: збільшення, затримка й меню."),
   T("Como o celular se conecta", "Як підключається телефон"),
   T("Como o guia mostra canais e prévias.", "Як телегід показує канали й попередній перегляд."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Як елемент у фокусі виглядає в Налаштуваннях, панелях і клавіатурі. Світлий: білий, його видно в будь-якій кімнаті. Стриманий: колір не змінюється, лише збільшується."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Як елемент у фокусі виглядає в Налаштуваннях, панелях і клавіатурі. Світлий: білий, його видно в будь-якій кімнаті. Стриманий: колір не змінюється, лише збільшується. Живий колір: елемент набуває кольору акценту."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Вигляд вибраного елемента. Світлий: білий, видимий у будь-якій кімнаті. Стриманий: колір не змінюється, лише збільшується."),
   T("Como o jogo andou", "Як ішла гра"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Як зникає логотип під час відкриття застосунку. Типово — зупиняється на мить, наближається й згасає; Лише згасання — без наближення; Одразу — відкриває Головну без зупинки. Діє лише на цьому телевізорі."),

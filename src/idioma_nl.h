@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Hoe de geselecteerde poster reageert: vergroten, vertraging en contextmenu."),
   T("Como o celular se conecta", "Hoe de telefoon verbindt"),
   T("Como o guia mostra canais e prévias.", "Hoe de gids kanalen en voorbeelden laat zien."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Hoe het geselecteerde item eruitziet in Instellingen, vensters en op het toetsenbord. Licht: wit en zichtbaar in elke kamer. Subtiel: de kleur verandert niet, het item wordt alleen groter."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Hoe het geselecteerde item eruitziet in Instellingen, vensters en op het toetsenbord. Licht: wit en zichtbaar in elke kamer. Subtiel: de kleur verandert niet, het item wordt alleen groter. Bijpassende kleur: het item krijgt de accentkleur."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Hoe het geselecteerde item eruitziet. Licht: wit, zichtbaar in elke kamer. Subtiel: geen andere kleur, alleen groter."),
   T("Como o jogo andou", "Hoe de wedstrijd verliep"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Hoe het logo verdwijnt als de app opent. Standaard pauzeert even, zoomt in en vervaagt; Alleen vervagen zoomt niet; Direct opent Home zonder pauze. Geldt alleen voor deze tv."),

@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Kaip plakatas reaguoja į žymeklį: išplėtimas, delsa ir kontekstinis meniu."),
   T("Como o celular se conecta", "Kaip prisijungia telefonas"),
   T("Como o guia mostra canais e prévias.", "Kaip vadove rodomi kanalai ir peržiūros."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Kaip paryškintas elementas rodomas nustatymuose, skydeliuose ir klaviatūroje. Šviesus: baltas, matomas bet kuriame kambaryje. Santūrus: nekeičia spalvos, tik padidėja."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Kaip paryškintas elementas rodomas nustatymuose, skydeliuose ir klaviatūroje. Šviesus: baltas, matomas bet kuriame kambaryje. Santūrus: nekeičia spalvos, tik padidėja. Suderinama spalva: elementas įgauna paryškinimo spalvą."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Kaip pažymėtas elementas atrodo. Šviesus: baltas, matomas bet kuriame kambaryje. Santūrus: spalva nesikeičia, tik padidėja."),
   T("Como o jogo andou", "Kaip klostėsi rungtynės"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Kaip logotipas išnyksta atidarant programą. Numatytasis trumpai sustoja, priartėja ir išblunka; Tik išblukimas nepriartėja; Tiesiogiai atidaro pradžią be pauzės. Galioja tik šiam televizoriui."),

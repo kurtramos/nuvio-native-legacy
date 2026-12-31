@@ -859,7 +859,7 @@ void diarioui_desenhar_foco_trava(void) {
   float blur = NV_TXT_LABEL_SIZE, dy = NV_SP_BUTTONS * .5f;
   gfx_rect((GfxRect){ r.x - blur, r.y + dy - blur, r.w + 2 * blur, r.h + 2 * blur },
            0, GFX_SOMBRA, 1.f, 0, 0, .5f, 0, 0, 0, .36f);
-  corTok(r, .5f, NV_C_HOME21_C_F4F5F7FF, 1.f);
+  corTok(r, .5f, foco_papel_cor(NV_C_HOME21_C_F4F5F7FF), 1.f);
   TxtLinha rot = txt_linha_corta_bruta(TXT_VOD_22B, i18n("Opções"),
                                        GFX_TOK_BYTES(NV_C_GLASS_BG), 255,
                                        r.w - DU_CHIP_ICON - DU_CHIP_GAP - 2 * NV_R_COMPACT);

@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "フォーカス時のポスターの動き: 拡大、遅延、コンテキストメニュー。"),
   T("Como o celular se conecta", "スマホの接続方法"),
   T("Como o guia mostra canais e prévias.", "ガイドにチャンネルとプレビューが表示される仕組みです。"),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "設定、シート、キーボードでフォーカス中の項目を表示する方法です。明るい：白く表示し、どの部屋でも見やすくします。控えめ：色は変えず、少し大きくします。"),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "設定、シート、キーボードでフォーカス中の項目を表示する方法です。明るい：白く表示し、どの部屋でも見やすくします。控えめ：色は変えず、少し大きくします。作品連動カラー：項目にアクセントカラーを使います。"),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "選択中の項目の見え方。明るい色：白で、どの部屋でも見やすい。控えめ：色は変わらず、大きくなるだけ。"),
   T("Como o jogo andou", "試合の流れ"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "アプリを開くときのロゴの消え方です。「標準」は少し止まってから近づいてフェードし、「フェードのみ」は近づかず、「即時」は止まらずにホームを開きます。このテレビだけに適用されます。"),

@@ -15,7 +15,7 @@
 #define TV_CLARO  NV_C_GLASS_FG_2
 #define TV_APOIO  NV_C_GLASS_FG_3
 #define TV_ROTULO NV_C_GLASS_FG_45
-#define TV_CTA    NV_C_HOME21_C_F4F5F7FF   // $cta-focus-base
+#define TV_CTA    foco_papel_cor(NV_C_HOME21_C_F4F5F7FF)   // $cta-focus-base
 #define TV_TINTA  NV_C_GLASS_TINTA
 // O $glass-solid da prancha de 22/12 e #1F2127; o de nv_tokens.h ainda e o
 // #15161A antigo. $solid-key (#202127) e o token existente que da o mesmo tom.

@@ -466,7 +466,7 @@ static void ajcCenaFocoEstilo(int op) {
   ajc_ret(120, 70, 400, 220, 22, 0.08f, 0.085f, 0.10f, 0.9f);
   for (i = 0; i < 3; i++) {
     float y = 92 + i * 62, m = i == 1, k = m && !d ? .05f : 1.0f, z = m && d ? 1.16f : 1.0f, a = d && !m ? 0.45f : 1.0f;
-    if (m && !d) { ajc_ret(131, y + 3, 378, 60, 30, 0, 0, 0, 0.35f); ajc_ret(131, y - 5, 378, 60, 30, .965f, .969f, .976f, 1); }
+    if (m && !d) { ajc_ret(131, y + 3, 378, 60, 30, 0, 0, 0, 0.35f); unsigned p = op == AJ_VIDRO ? 0xF6F7F9FFu : foco_papel_cor(0xF6F7F9FFu); ajc_ret(131, y - 5, 378, 60, 30, GFX_TOK_RGB(p), 1); }
     ajc_ret(170 - 12 * z, y + 25 - 12 * z, 24 * z, 24 * z, 12 * z, k, k, k, 0.75f * a);
     ajc_ret(196 + 4 * (z - 1) * 10, y + 25 - 5 * z, (m ? 190 : 140) * z, 10 * z, 5 * z, k, k, k, (m ? 0.9f : 0.5f) * a);
   }

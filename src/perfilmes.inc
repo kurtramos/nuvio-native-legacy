@@ -20,13 +20,17 @@ __attribute__((weak)) const char *nota_decada(int ano) { (void)ano; return 0; }
 #define PM_CARTAO_Y 640.0f
 #define PM_CARTAO_H 360.0f
 #define PM_BTN_H     PN_ACAO_H
+// "Mais vistos", a fileira debaixo dos cartoes: o titulo espia no pe da tela e a pagina sobe ate ela.
+#define PM_DEST_Y   984.0f
+#define PM_DEST_SOBE 490.0f
+static int destIdx;
 
 static struct {
   Fita f;
   unsigned ger;
   int perfil;
   NvMola ergue[FITA_MAX];                 // 0 na fita, 1 com a fita em foco
-  NvMola chega;
+  NvMola chega, rola;                     // rola: 0 no alto, 1 em Mais vistos
   F07Cena cena;
   char cenaUrl[NV_ARTE_URL_MAX], cenaId[64];
   int fam[3], nivel[3], nCristais;
@@ -41,6 +45,11 @@ static int pmSoNumeros(void) {
   return !PM.f.n && temDados && dados.ano == mesSelAno && dados.mes == mesSelMes && (dados.filmes > 0 || dados.episodios > 0);
 }
 static int pmVazio(void) { return !PM.f.n && !pmSoNumeros() && estado != PERFIL_ESTADO_CARREGANDO && !errosBloqueantesEstado(estado); }
+
+static int pmDestN(void) {
+  if (!temDados || dados.ano != mesSelAno || dados.mes != mesSelMes || errosBloqueantesEstado(estado)) return 0;
+  return dados.nDestaques < 0 ? 0 : dados.nDestaques < 4 ? dados.nDestaques : 4;
+}
 
 static void pmDados(void) {
   unsigned g = diario_geracao(0) ^ (diario_dono_geracao() << 16);
@@ -135,6 +144,8 @@ static void pmVazioAgir(int i) {
 static void ptrPmTopo(int i, int b) { (void)b; focoZ1 = Z1_TOPO; topoIdx = i; pmTopoAgir(i); }
 static void ptrPmCartao(int i, int b) { (void)b; focoZ1 = Z1_CARTAO; cartaoIdx = i; pmCartaoAgir(i); }
 static void ptrPmFita(int i, int b) { (void)i; (void)b; focoZ1 = Z1_FITA; pedirDiario = 1; ponteiro_ocultar(); }
+static void ptrPmDest(int i, int b) { (void)b; focoZ1 = Z1_DEST; destIdx = i; escolhido = i; ponteiro_ocultar(); }
+static void ptrPmDestTitulo(int i, int b) { (void)i; (void)b; focoZ1 = Z1_DEST; }
 static void ptrPmVazio(int i, int b) { (void)b; focoZ1 = Z1_VAZIO; vazioIdx = i; pmVazioAgir(i); }
 static void ptrPmMes(int d, int b) {
   (void)b;
@@ -180,7 +191,13 @@ static void eventoVisaoGeral(SDL_Keycode k, int ok, int voltar) {
     case Z1_CARTAO:
       if (dx) { if (cartaoIdx + dx < 0) sair = 1; else if (cartaoIdx + dx < 3) cartaoIdx += dx; }
       else if (k == SDLK_UP) focoZ1 = PM.f.n ? Z1_FITA : temTentar ? Z1_TENTAR : vazio ? Z1_VAZIO : Z1_MES;
+      else if (k == SDLK_DOWN) { if (pmDestN()) focoZ1 = Z1_DEST; }
       else if (ok) pmCartaoAgir(cartaoIdx);
+      break;
+    case Z1_DEST:
+      if (dx) { if (destIdx + dx < 0) sair = 1; else if (destIdx + dx < pmDestN()) destIdx += dx; }
+      else if (k == SDLK_UP) focoZ1 = Z1_CARTAO;
+      else if (ok) ptrPmDest(destIdx, 0);
       break;
   }
 }
@@ -191,6 +208,9 @@ static void pmPasso(float dt, int red) {
   PM.dt = dt;
   if (!PM.chega.w) { PM.chega = nv_mola(0, NV_MV_CHEGAR); nv_mola_vai(&PM.chega, 1, NV_MV_CHEGAR); }
   nv_mola_anda(&PM.chega, dt, red);
+  if (!PM.rola.w) PM.rola = nv_mola(0, NV_MV_FOCO);
+  nv_mola_vai(&PM.rola, pagAtual == 0 && focoZ1 == Z1_DEST, NV_MV_FOCO);
+  nv_mola_anda(&PM.rola, dt, red);
   // A fita sobe em onda, do lado de onde a pessoa costuma olhar: o mais novo.
   for (int i = PM.f.n - 1, k = 0; i >= 0; i--, k++) {
     NvMola *m = &PM.ergue[i];
@@ -203,9 +223,11 @@ static void pmPasso(float dt, int red) {
 }
 
 // --------------------------------------------------------------------- desenho
+static float pmSobe(void) { return pagAtual == 0 ? PM_DEST_SOBE * anim_clamp(PM.rola.x, 0, 1.02f) : 0; }
+static float pmSome(void) { return pagAtual == 0 ? 1 - anim_clamp(PM.rola.x * 1.6f, 0, 1) : 1; }   // o alto da pagina nao passa por baixo do relogio
 static float pmChega(int ordem, float *dy) {
   float u = anim_clamp((PM.chega.x - .1f * (float)ordem) / (1 - .1f * (float)ordem), 0, 1);
-  *dy = NV_MV_ENTRA_Y * (1 - u);
+  *dy = NV_MV_ENTRA_Y * (1 - u) - pmSobe();
   return u;
 }
 
@@ -214,19 +236,22 @@ static void pmCabecalho(float a) {
   const char *nm = cp && cp->nome[0] ? cp->nome : dados.nome[0] ? dados.nome : i18n("Perfil");
   float x = PF_PAGE_X + 96.0f, nomeW = 420.0f;
   char num[64];
-  desenharAvatarDisco((GfxRect){ PF_PAGE_X, 56.0f, 72.0f, 72.0f }, perfis_ativo(), cp && cp->avatarUrl[0] ? cp->avatarUrl : dados.avatar, nm, 1, a);
+  float sy = pmSobe();
+  a *= pmSome();
+  if (a <= .004f) return;
+  desenharAvatarDisco((GfxRect){ PF_PAGE_X, 56.0f - sy, 72.0f, 72.0f }, perfis_ativo(), cp && cp->avatarUrl[0] ? cp->avatarUrl : dados.avatar, nm, 1, a);
   // A musica tocando fora da aba dela mora ao lado do relogio: o nome cede a largura que faltar aos botoes.
   if (lmilha_vaga() > 0.0f) {
     float fila = 44.0f + 12.0f * (PM_TOPO_N - 1);
     for (int i = 0; i < PM_TOPO_N; i++) { const char *rot, *ico; pmTopoRotulo(i, &rot, &ico, num, sizeof num); fila += pmBotaoW(rot, ico, num); }
     nomeW = anim_clamp(lmilha_vaga() / fmaxf(gfx_escala_ui(), 0.01f) - 20.0f - x - fila, 96.0f, 420.0f);
   }
-  x += escreverTokBruta(papelDisplay(), nm, NV_C_GLASS_FG, x, 69.0f, nomeW, a) + 44.0f;
+  x += escreverTokBruta(papelDisplay(), nm, NV_C_GLASS_FG, x, 69.0f - sy, nomeW, a) + 44.0f;
   int topo = focoZ1 == Z1_TOPO && hubComFoco() ? topoIdx : -1;
   for (int i = 0; i < PM_TOPO_N; i++) {
     const char *rot, *ico;
     pmTopoRotulo(i, &rot, &ico, num, sizeof num);
-    GfxRect r = { x, 64.0f, pmBotaoW(rot, ico, num), PM_BTN_H };
+    GfxRect r = { x, 64.0f - sy, pmBotaoW(rot, ico, num), PM_BTN_H };
     r.x += pn_lado(&topoIdx, 0, PM_TOPO_N, i, topo);
     pmBotao(r, rot, ico, num, pn_vivo(&topoIdx, i, topo == i), a);
     r.x = x;
@@ -237,6 +262,8 @@ static void pmCabecalho(float a) {
 
 static void pmMes(Uint32 agora, float a) {
   char s[200], e[80];
+  a *= pmSome();
+  if (a <= .004f) return;
   float dy, u = pmChega(0, &dy), f = pn_vivo(&mesSelMes, 0, focoZ1 == Z1_MES && hubComFoco());
   const char *mes = mesCapNome(mesSelMes);
   int carrega = loadingMenos200ms(agora) || skeletonAtivo(agora) || estado == PERFIL_ESTADO_CARREGANDO, ano = 0, m0 = 0;
@@ -251,8 +278,8 @@ static void pmMes(Uint32 agora, float a) {
     gfx_icone((GfxRect){ r.x + r.w - 68.0f, r.y + 38.0f, 36.0f, 36.0f }, "pl_chevron-right", t, t, t, a * f * (mesNoLimite(mesSelAno, mesSelMes) ? .3f : 1));
   }
   escreverTokBruta(papelMetric(), mes, f > .5f ? pn_tinta_botao(NV_C_GLASS_FG, 1) : NV_C_GLASS_FG, x - 5.0f, 150.0f + dy, 0, a * u);
-  alvoHub(x, 150.0f, w * .5f, 112.0f, NULL, ptrPmMes, -1, 0);
-  alvoHub(x + w * .5f, 150.0f, w * .5f + 100.0f, 112.0f, NULL, ptrPmMes, 1, 0);
+  alvoHub(x, 150.0f - pmSobe(), w * .5f, 112.0f, NULL, ptrPmMes, -1, 0);
+  alvoHub(x + w * .5f, 150.0f - pmSobe(), w * .5f + 100.0f, 112.0f, NULL, ptrPmMes, 1, 0);
   if (mesSelAno != ano) {
     snprintf(s, sizeof s, "%d", mesSelAno);
     escreverTokBruta(papelTitle(), s, NV_C_GLASS_FG_66, x + w + 24.0f + 130.0f * f, 208.0f + dy, 0, a * u);
@@ -277,14 +304,19 @@ static void pmMes(Uint32 agora, float a) {
     int filmes = PM.f.n ? PM.f.filmes : dados.filmes, eps = PM.f.n ? PM.f.episodios : dados.episodios;
     int dias = PM.f.n ? PM.f.diasAtivos : dados.diasAtivosMes;
     s[0] = 0;
-    if (filmes == 1) snprintf(s, sizeof s, i18n("%d filme"), 1);
-    else if (filmes) snprintf(s, sizeof s, i18n("%d filmes"), filmes);
+    // As horas vem da conta: so valem quando ela respondeu por este mes.
+    if (temDados && dados.ano == mesSelAno && dados.mes == mesSelMes && dados.minutos > 0) {
+      formatarDuracaoMeta(dados.minutos, s, sizeof s);
+      if (filmes || eps || dias) snprintf(s + strlen(s), sizeof s - strlen(s), " · ");
+    }
+    if (filmes == 1) snprintf(s + strlen(s), sizeof s - strlen(s), i18n("%d filme"), 1);
+    else if (filmes) snprintf(s + strlen(s), sizeof s - strlen(s), i18n("%d filmes"), filmes);
     if (eps == 1) snprintf(e, sizeof e, i18n("%d episódio"), 1);
     else snprintf(e, sizeof e, i18n("%d episódios"), eps);
-    if (eps) snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", s[0] ? " · " : "", e);
+    if (eps) snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", filmes ? " · " : "", e);
     if (dias == 1) snprintf(e, sizeof e, "%s", i18n("1 dia"));
     else snprintf(e, sizeof e, i18n("%d dias"), dias);
-    if (dias) snprintf(s + strlen(s), sizeof s - strlen(s), " · %s", e);
+    if (dias) snprintf(s + strlen(s), sizeof s - strlen(s), "%s%s", filmes || eps ? " · " : "", e);
   }
   escreverTokBruta(papelTitle(), s, NV_C_GLASS_FG_88, x, 262.0f + dy, 1400.0f, a * u);
 }
@@ -294,7 +326,8 @@ static void pmFita(Uint32 agora, float a) {
   float riscos[31], dy, u = pmChega(2, &dy), pe, w, ultimo = -100;
   int nr, em = focoZ1 == Z1_FITA && hubComFoco();
   float f = pn_vivo(&PM.f, 0, em), x = PF_PAGE_X;
-  a *= u;
+  a *= u * pmSome();
+  if (a <= .004f) return;
   float tw = escreverTokBruta(papelDisplay(), i18n("Diário"), NV_C_GLASS_FG, x, 322.0f + dy, 0, a);
   if (PM.f.n) escreverTokBruta(papelBodyL(), i18n("OK anda pelo mês"), NV_C_GLASS_FG_88, x + tw + 22.0f, 336.0f + dy, 0, a * f);
   if (!PM.f.n) {
@@ -337,7 +370,7 @@ static void pmFita(Uint32 agora, float a) {
     ultimo = cx + tn * .5f;
     escreverTokBruta(papelBody(), s, NV_C_GLASS_FG_66, cx - tn * .5f, pe + 16.0f + dy, 0, a);
   }
-  alvoHub(PF_PAGE_X, FITA_HUB_Y, FITA_W, FITA_HUB_PW * 1.5f, NULL, ptrPmFita, 0, 0);
+  alvoHub(PF_PAGE_X, FITA_HUB_Y - pmSobe(), FITA_W, FITA_HUB_PW * 1.5f, NULL, ptrPmFita, 0, 0);
 }
 
 // O cartaz de um filme da jornada, mesmo antes de o TMDB responder.
@@ -503,7 +536,7 @@ static void pmCartoes(float a) {
   for (int k = 0; k < 3; k++) {
     int i = cart < 0 ? k : k == 2 ? cart : k < cart ? k : k + 1;    // o cartao em foco cobre os vizinhos
     float dy, u = pmChega(3 + i, &dy), f = pn_vivo(&cartaoIdx, i, cart == i), ka = a * u;
-    GfxRect r = { (vazio ? XV[i] : X[i]) + pn_lado(&cartaoIdx, 0, 3, i, cart), (vazio ? 740.0f : PM_CARTAO_Y) + dy, vazio ? 556.0f : W[i], vazio ? 230.0f : PM_CARTAO_H };
+    GfxRect r = { (vazio ? XV[i] : X[i]) + pn_lado(&cartaoIdx, 0, 3, i, cart), (vazio ? 740.0f : PM_CARTAO_Y - (pmDestN() ? 36.0f : 0)) + dy, vazio ? 556.0f : W[i], vazio ? 230.0f : PM_CARTAO_H };
     CacaInfo ci = {0};
     alvoHub(r.x, r.y, r.w, r.h, NULL, ptrPmCartao, i, 0);
     pn_pose(r, 0, f);
@@ -526,6 +559,42 @@ static void pmCartoes(float a) {
   }
 }
 
+// ---- MAIS VISTOS: os quatro titulos do mes. OK abre a pagina do titulo.
+static void pmDestaques(Uint32 agora, float a) {
+  char tit[120], sub[120];
+  int n = pmDestN(), em = focoZ1 == Z1_DEST && hubComFoco() ? destIdx : -1;
+  float dy, u = pmChega(6, &dy), w = (PF_PAGE_R - PF_PAGE_X - 72.0f) / 4, h, y = PM_DEST_Y;
+  if (!n) return;
+  a *= u;
+  if (dados.destaquesRecentes) {
+    snprintf(tit, sizeof tit, i18n("Recentes antes de %s"), mesCapNome(mesSelMes));
+    snprintf(sub, sizeof sub, i18n("Nada tocado em %s"), mesCapNome(mesSelMes));
+  } else {
+    snprintf(tit, sizeof tit, "%s", i18n("Mais vistos"));
+    snprintf(sub, sizeof sub, i18n("em %s"), mesCapNome(mesSelMes));
+  }
+  float tw = escreverTokBruta(papelDisplay(), tit, NV_C_GLASS_FG, PF_PAGE_X, y + dy, 900.0f, a);
+  escreverTokBruta(papelBodyL(), sub, NV_C_GLASS_FG_88, PF_PAGE_X + tw + 22.0f, y + 14.0f + dy, 600.0f, a);
+  if (y + dy > PF_LIM_Y - 60.0f) alvoHub(PF_PAGE_X, y + dy, 900.0f, 48.0f, NULL, ptrPmDestTitulo, 0, 0);
+  y += 68.0f + dy;
+  if (y > PF_LIM_Y) return;
+  h = (w - 20.0f) * 9 / 16;
+  for (int k = 0; k < n; k++) {
+    int i = em < 0 ? k : k == n - 1 ? em : k < em ? k : k + 1;
+    float f = pn_vivo(&destIdx, i, em == i);
+    GfxRect r = { PF_PAGE_X + (w + 24.0f) * (float)i + pn_lado(&destIdx, 0, n, i, em), y, w, h + 104.0f };
+    const DestCache *dc = destResolver(i, &dados.destaques[i], (unsigned)(agora >> 8));
+    alvoHub(r.x, r.y, r.w, r.h, NULL, ptrPmDest, i, 0);
+    pn_pose(r, 0, f);
+    GfxRect g = pmCartaoFundo(r, f, a), arte = { g.x + 10, g.y + 10, g.w - 20, (g.w - 20) * 9 / 16 };
+    corTok(arte, (PN_CARTAO_R - 8) / arte.h, ajustes_vidro() ? NV_C_GLASS_CHIP : NV_C_SOLID_CHIP, a);
+    pmArte(arte, PN_CARTAO_R - 8, dc->art, a * (.86f + .14f * pn_luz(f)));
+    escreverTokBruta(pn_estilo(22, 600), dc->tit, NV_C_GLASS_FG, r.x + 24, r.y + h + 28, r.w - 48, a);
+    escreverTokBruta(papelBodyL(), dc->meta, NV_C_GLASS_FG_66, r.x + 24, r.y + h + 60, r.w - 48, a);
+    gfx_sem_transformar();
+  }
+}
+
 static void pmBotoesVazio(float a) {
   float x = PF_PAGE_X, dy, u = pmChega(3, &dy);
   for (int i = 0; i < pmVazios(); i++) {
@@ -544,7 +613,7 @@ static void pmHub(Uint32 agora, float a) {
   pmMes(agora, a);
   pmFita(agora, a);
   if (pmVazio()) pmBotoesVazio(a);
-  if (!skeletonAtivo(agora)) pmCartoes(a);
+  if (!skeletonAtivo(agora)) { pmCartoes(a); pmDestaques(agora, a); }
 }
 
 // ------------------------------------------------------------------ sobre voce

@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Hur affischen i fokus reagerar: förstoring, fördröjning och snabbmeny."),
   T("Como o celular se conecta", "Hur telefonen ansluter"),
   T("Como o guia mostra canais e prévias.", "Hur guiden visar kanaler och förhandsvisningar."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Hur det fokuserade objektet ser ut i Inställningar, paneler och tangentbordet. Ljust: vitt och synligt i alla rum. Diskret: ingen färgändring, det blir bara större."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Hur det fokuserade objektet ser ut i Inställningar, paneler och tangentbordet. Ljust: vitt och synligt i alla rum. Diskret: ingen färgändring, det blir bara större. Dynamisk färg: objektet får accentfärgen."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Så ser det markerade objektet ut. Ljus: vit, syns i alla rum. Diskret: ingen färgändring, bara större."),
   T("Como o jogo andou", "Så gick matchen"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Hur logotypen försvinner när appen öppnas. Standard stannar ett ögonblick, zoomar in och tonas ut; Bara toning zoomar inte; Direkt öppnar Hem utan paus. Gäller bara den här tv:n."),

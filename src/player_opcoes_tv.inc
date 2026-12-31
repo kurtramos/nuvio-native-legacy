@@ -312,7 +312,7 @@ static void opnDesenhar(Uint32 agora, const Modal21P5 *m, float dx, float ac) {
       if (id == OP_ESTAT) snprintf(b, sizeof b, "%s", i18n(estatvivo_aberto() || estatvivo_fixado() ? "Ligado" : "Desligado"));
       else if (id == OP_MAIS) snprintf(b, sizeof b, "%s", i18n("Dolby Vision, Atmos, temporizador"));
 #ifdef NV_PLAYER_DEBUG
-      else if (id == OP_T_FOCO) snprintf(b, sizeof b, "%s", i18n(ajustes_foco_estilo() ? "Discreto" : "Claro"));
+      else if (id == OP_T_FOCO) snprintf(b, sizeof b, "%s", i18n(AJ_FOCO_ESTILO_NOME[ajustes_foco_estilo()]));
       else if (id == OP_T_BOTOES || id == OP_T_VEU) snprintf(b, sizeof b, "%s", osdnTesteValor(id == OP_T_VEU));
 #endif
       { int seta = id == OP_PLAYINFO || id == OP_MAIS;

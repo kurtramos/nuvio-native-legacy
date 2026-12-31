@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Reakcija postera na fokus: uvećanje, odlaganje i meni."),
   T("Como o celular se conecta", "Kako se telefon povezuje"),
   T("Como o guia mostra canais e prévias.", "Kako vodič prikazuje kanale i preglede."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Kako fokusirana stavka izgleda u Postavkama, panelima i na tastaturi. Svijetlo: bijelo, vidljivo u svakoj prostoriji. Diskretno: bez promjene boje, samo se uveća."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Kako fokusirana stavka izgleda u Postavkama, panelima i na tastaturi. Svijetlo: bijelo, vidljivo u svakoj prostoriji. Diskretno: bez promjene boje, samo se uveća. Usklađena boja: stavka dobija boju isticanja."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Izgled odabrane stavke. Svijetao: bijel, vidljiv u svakoj sobi. Diskretan: ne mijenja boju, samo se poveća."),
   T("Como o jogo andou", "Kako je utakmica tekla"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Kako logo nestaje kad se aplikacija otvori. Podrazumijevano se na trenutak zaustavi, približi i izblijedi; Samo blijeđenje se ne približava; Direktno otvara Početnu bez pauze. Važi samo za ovaj TV."),

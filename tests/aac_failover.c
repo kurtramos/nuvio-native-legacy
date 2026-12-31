@@ -9,6 +9,9 @@ typedef struct { char *url, *rotulo, *cabecalhos; int dolbyVision; } Stream;
 static Stream next = {"https://example.invalid/next.mp4", "next", "", 0};
 static int aguardandoFonte, fonteEscolhida, antAberta = -1, fonteFalha;
 static int fonteVODAutomatica, fonteVODTentativas, fonteVODDesde, autoEsperaN;
+static int fonteConferiuN, fonteConferiuCand;
+static unsigned autoEsperaLista, fonteConferiuLista;
+static int stream_n_candidatas(void) { return 3; }
 static int folhaParaTocar, canalFonteIdx, canalFonteDesde, opened, sheet, message;
 static int fonteNextManualIdx = -1, stalkerRenovando, canalTentativas;
 static Uint32 fonteManualDesde;
@@ -28,6 +31,7 @@ static const char *player_id_canal(void) { return ""; }
 static int primeira;
 static int ajustes_fonte_primeira(void) { return primeira; }
 static int addons_busca_parcial(void) { return 0; }
+static int esperarOutrosAddons(int i) { (void)i; return 0; }
 static int podeVirFonte(void) { return 0; }   // every add-on has answered
 // A validade real da sessão e a publicação de cabeçalhos têm cobertura em
 // fontesmortas_orcamento. Aqui controlamos o veredito no último passo do Next.

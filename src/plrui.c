@@ -97,10 +97,21 @@ void plrui_amostra(GfxRect r, float raioPx, unsigned rgb, float a) {
   c[0] = c[1] = ((unsigned)(R * 255.0f + .5f) << 24) | ((unsigned)(G * 255.0f + .5f) << 16) | ((unsigned)(B * 255.0f + .5f) << 8) | (unsigned)(anim_clamp(A, 0, 1) * 255.0f);
   gfx_degrade(r, raioPx, 0, 2, p, c);
 }
+void plrui_papel(GfxRect r, float raioPx, float a) {
+  static const float p[] = { 0.0f, 1.0f };
+  unsigned c[2] = { foco_papel_cor(0xFFFFFFFFu), foco_papel_cor(0xECEEF2FFu) };
+  if (c[0] == 0xFFFFFFFFu) { plrui_superficie(r, raioPx, 1.0f, a, 0.925f, a); return; }
+  for (int i = 0; i < 2; i++) {
+    float R = GFX_TOK_R(c[i]), G = GFX_TOK_G(c[i]), B = GFX_TOK_B(c[i]), A = a;
+    if (gfx_hdr_ui < 0.999f) esmaecer_cor_hdr(gfx_hdr_ui, &R, &G, &B, &A);
+    c[i] = ((unsigned)(R * 255.0f + .5f) << 24) | ((unsigned)(G * 255.0f + .5f) << 16) | ((unsigned)(B * 255.0f + .5f) << 8) | (unsigned)(anim_clamp(A, 0, 1) * 255.0f);
+  }
+  gfx_degrade(r, raioPx, 0, 2, p, c);
+}
 void plrui_foco_claro(GfxRect r, float raioPx, float a) {
   if (a <= 0.002f) return;
   gfx_sombra_caixa(r, raioPx, 0, 12, 30, (unsigned)(0.42f * a * 255.0f));
-  plrui_superficie(r, raioPx, 1.0f, a, 0.925f, a);
+  plrui_papel(r, raioPx, a);
 }
 void plrui_foco_cinza(GfxRect r, float raioPx, float a) {
   if (a <= 0.002f) return;

@@ -112,3 +112,10 @@ __attribute__((weak)) void assperf_tizen_definir(int maior) { (void)maior; }
 __attribute__((weak)) void mkvass_rede_uso(long long *b, int *v, int *p) { if (b) *b = 0; if (v) *v = 0; if (p) *p = 0; }
 __attribute__((weak)) long long legref_rede_bytes(void) { return 0; }
 __attribute__((weak)) void tba_marcar_busca(void) {}
+// The remembered relay mode of video_tpk.c lives in the app's folder: none here.
+#include "dados.h"
+#include "mkvfix.h"
+__attribute__((weak)) char *dados_ler(const char *nome) { (void)nome; return 0; }
+__attribute__((weak)) int  dados_gravar_leve(const char *nome, const char *texto) { (void)nome; (void)texto; return 1; }
+__attribute__((weak)) void mkvfix_modo_ass(int m) { (void)m; }
+__attribute__((weak)) int  mkvfix_modo_ass_atual(void) { return MKVFIX_ASS_ESCONDER; }

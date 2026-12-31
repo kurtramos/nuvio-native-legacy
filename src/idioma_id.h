@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "Reaksi poster saat fokus: membesar, jeda, dan menu konteks."),
   T("Como o celular se conecta", "Cara ponsel terhubung"),
   T("Como o guia mostra canais e prévias.", "Cara panduan menampilkan kanal dan pratinjau."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Cara item yang dipilih terlihat di Pengaturan, lembar pilihan, dan keyboard. Terang: putih dan terlihat di ruangan mana pun. Samar: warnanya tidak berubah, hanya membesar."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Cara item yang dipilih terlihat di Pengaturan, lembar pilihan, dan keyboard. Terang: putih dan terlihat di ruangan mana pun. Samar: warnanya tidak berubah, hanya membesar. Warna yang serasi: item memakai warna sorotan."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Tampilan item terfokus. Terang: putih, terlihat di ruangan mana pun. Halus: warna tetap, hanya membesar."),
   T("Como o jogo andou", "Jalannya pertandingan"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Cara logo menghilang saat aplikasi dibuka. Default berhenti sejenak, mendekat, lalu memudar; Hanya memudar tidak mendekat; Langsung membuka Beranda tanpa jeda. Hanya berlaku untuk TV ini."),

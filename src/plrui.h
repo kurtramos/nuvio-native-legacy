@@ -35,6 +35,7 @@ void plrui_superficie(GfxRect r, float raioPx, float c0, float a0, float c1, flo
 #define PLRUI_TINTA_CLARO 11
 // Amostra de cor: sai com a cor exata, sem o esmaecer das pecas do OSD.
 void plrui_amostra(GfxRect r, float raioPx, unsigned rgb, float a);
+void plrui_papel(GfxRect r, float raioPx, float a);   // so a placa clara do foco, sem sombra
 void plrui_foco_claro(GfxRect r, float raioPx, float a);
 void plrui_foco_cinza(GfxRect r, float raioPx, float a);
 // O foco de LISTA no estilo escolhido. Quem usa abre PLRUI_SOBRE_FOCO(sel) antes de montar o

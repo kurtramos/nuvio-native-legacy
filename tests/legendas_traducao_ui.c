@@ -5,6 +5,8 @@
 #include "faixas_audioext_tv.c"
 #undef main
 #include <assert.h>
+// The donor's own audio tracks (dts/doador_*.c is not linked here).
+__attribute__((weak)) int doa_rendicoes(DoaRendicao *o, int max) { (void)o; (void)max; return 0; }
 
 static int disponibilidade, geral, falas, falharGravacao, traducoes, paradas, lista, intervalo;
 static uint64_t sessao = 1, identidade = 1;

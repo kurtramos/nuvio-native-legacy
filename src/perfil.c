@@ -66,7 +66,7 @@ __attribute__((weak)) int ilha_modal_visivel(void) { return 0; }
 #define PF_T9_LIMIAR_MS  200u
 #define PF_CACHE_SLOTS    12
 
-typedef enum { Z1_FITA = 0, Z1_MES, Z1_TOPO, Z1_TENTAR, Z1_VAZIO, Z1_CARTAO } FocoZ1;
+typedef enum { Z1_FITA = 0, Z1_MES, Z1_TOPO, Z1_TENTAR, Z1_VAZIO, Z1_CARTAO, Z1_DEST } FocoZ1;
 typedef enum { Z2_HORA = 0, Z2_SONO, Z2_MAPA } FocoZ2;
 
 typedef struct {
@@ -1059,6 +1059,7 @@ void perfil_focar_chave(const char *chave) {
     if (!strcmp(chave, "perfil:mes")) focoZ1 = Z1_MES;
     else if (!strcmp(chave, "perfil:tentar")) focoZ1 = Z1_TENTAR;
     else if (!strcmp(chave, "porta:diario")) focoZ1 = PM.f.n ? Z1_FITA : focoZ1;
+    else if (!strncmp(chave, "perfil:visto:", 13) && pmDestN()) { focoZ1 = Z1_DEST; destIdx = atoi(chave + 13); if (destIdx < 0 || destIdx >= pmDestN()) destIdx = 0; }
     for (int i = 0; i < PM_TOPO_N; i++) if (!strcmp(chave, TOPO[i])) { focoZ1 = Z1_TOPO; topoIdx = i; }
     for (int i = 0; i < 3; i++) if (!strcmp(chave, CARTAO[i])) { focoZ1 = Z1_CARTAO; cartaoIdx = i; }
   }
@@ -1080,6 +1081,7 @@ const char *perfil_foco_chave(void) {
     case Z1_CARTAO: return CARTAO[cartaoIdx];
     case Z1_VAZIO: return vazioIdx ? "perfil:trakt" : "perfil:escolher";
     case Z1_FITA: return "porta:diario";
+    case Z1_DEST: snprintf(chaveFocoBuf, sizeof chaveFocoBuf, "perfil:visto:%d", destIdx); break;
   }
   return chaveFocoBuf;
 }
@@ -1159,6 +1161,8 @@ void perfil_atualizar(float dt, Uint32 agora) {
     else if (focoZ1 == Z1_VAZIO && PM.f.n) focoZ1 = Z1_FITA;
     else if (focoZ1 == Z1_VAZIO && pmSoNumeros()) focoZ1 = Z1_CARTAO;
     else if (focoZ1 == Z1_TENTAR && !errosBloqueantesEstado(estado) && estado != PERFIL_ESTADO_STALE) focoZ1 = PM.f.n ? Z1_FITA : Z1_MES;
+    if (focoZ1 == Z1_DEST && !pmDestN()) focoZ1 = Z1_CARTAO;
+    if (destIdx >= pmDestN()) destIdx = 0;
     // O roteador processa a resposta antes deste timer. No empate nenhum
     // esqueleto entra, nem por um quadro. O alvo de Tentar nasce opaco em M.
     if (estado == PERFIL_ESTADO_CARREGANDO) t9.esqueleto = t9AlfaEsq(atualMs(agora));

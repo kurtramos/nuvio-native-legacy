@@ -4583,7 +4583,7 @@
   T("Como o cartaz reage ao foco: expansão, atraso e menu de contexto.", "How the poster reacts to focus: expansion, delay and context menu."),
   T("Como o celular se conecta", "Paano kumokonekta ang phone"),
   T("Como o guia mostra canais e prévias.", "Paano ipinapakita ng guide ang mga channel at preview."),
-  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Ang itsura ng naka-focus na item sa Settings, sa mga sheet at sa keyboard. Maliwanag: puti, kita sa kahit anong kuwarto. Simple: hindi nagbabago ang kulay, lumalaki lang."),
+  T("Como o item em foco aparece nos Ajustes, nas folhas e no teclado. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce. Cor viva: a placa usa a cor de destaque.", "Ang itsura ng naka-focus na item sa Settings, sa mga sheet at sa keyboard. Maliwanag: puti, kita sa kahit anong kuwarto. Simple: hindi nagbabago ang kulay, lumalaki lang. Tugmang kulay: kinukuha ng item ang kulay ng highlight."),
   T("Como o item em foco aparece. Claro: branco, visível em qualquer sala. Discreto: não muda de cor, só cresce.", "Ang itsura ng naka-focus na item. Maliwanag: puti, kita sa kahit anong kuwarto. Simple: hindi nagbabago ang kulay, lumalaki lang."),
   T("Como o jogo andou", "Takbo ng laro"),
   T("Como o logo some quando o app abre. Padrão para um instante, aproxima e esmaece; Só esmaece não aproxima; Direto abre a Home sem parar. Vale só nesta TV.", "Paano nawawala ang logo kapag bumukas ang app. Saglit na humihinto ang Default, nagzo-zoom in at naglalaho; hindi nagzo-zoom ang Fade lang; binubuksan agad ng Instant ang Home nang walang hinto. Sa TV na ito lang."),
