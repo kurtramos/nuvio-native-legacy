@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Wo das Menü sitzt und was es zeigt."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Wo das Menü sitzt: links oder oben am Bildschirm."),
   T("Onde ficam as estatísticas", "Wo sind die Statistiken?"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Wo die nächsten Live-TV-Aufnahmen gespeichert werden. Vorhandene Aufnahmen bleiben, wo sie sind. Wenn der USB-Stick entfernt wird oder voll ist, wird auf diesem TV weiter aufgenommen."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Wo die nächsten Live-TV-Aufnahmen gespeichert werden. Aufnahmen mit der Taste „Aufnehmen“ im Player bleiben immer auf diesem TV. Vorhandene Aufnahmen bleiben, wo sie sind. Wenn der USB-Stick entfernt wird oder voll ist, wird auf diesem TV weiter aufgenommen."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Wo die Ergebnisse des Nuvio-Katalogs stehen (die Gruppen Filme und Serien in der Suche). Zuerst (Standard): vor deinen Add-ons. Zuletzt: danach, damit deine eigenen Ergebnisse vorn stehen. Aus: Die Suche fragt den Nuvio-Katalog nicht ab. Weiterschauen bleibt unverändert."),
   T("Onde isso vale", "Wo zählt das?"),
   T("Onde marcar o que você assiste", "Wo markiert wird, was Sie sehen"),

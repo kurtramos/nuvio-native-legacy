@@ -98,6 +98,10 @@ int main(int argc, char **argv) {
 
   // sem celular: o teclado de sempre
   ABRIR(); grade(); assert(!PAINEL.modo && !chamadas);
+#ifdef SPOT
+  // e o botao do celular do Spotlight abre o QR da rede de casa, sem pedir para parear
+  if (celb_digitar_disponivel()) { digitarcel_ok(CELB_SPOT, "Spotlight", "Buscar"); assert(celb_aberto() && celb_dono() == CELB_SPOT && !companionui_aberta()); celb_fechar(); }
+#endif
   // pareou agora: a pergunta entra no lugar das teclas
   pares = 1; NOVO(); espera(800); assert(PAINEL.modo == DC_PERGUNTA && !chamadas); foto("pergunta");
   // "Teclado da TV": as teclas voltam e a TV nao pergunta de novo

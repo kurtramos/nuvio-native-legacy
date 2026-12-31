@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "موضع القائمة وما تعرضه."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "أين تقع القائمة: على اليسار أو في أعلى الشاشة."),
   T("Onde ficam as estatísticas", "أين الإحصائيات"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "مكان حفظ تسجيلات التلفاز المباشر التالية. تبقى التسجيلات الموجودة في مكانها. إذا أُزيلت وحدة USB أو امتلأت، يستمر التسجيل على هذا التلفاز."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "مكان حفظ تسجيلات التلفاز المباشر التالية. تبقى التسجيلات التي تتم بزر «تسجيل» في المشغّل دائمًا على هذا التلفاز. تبقى التسجيلات الموجودة في مكانها. إذا أُزيلت وحدة USB أو امتلأت، يستمر التسجيل على هذا التلفاز."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "أين تذهب نتائج كتالوج Nuvio (مجموعتا الأفلام والمسلسلات في البحث). أولًا (الافتراضي): قبل إضافاتك. أخيرًا: بعدها، فتأتي نتائجك أولًا. متوقف: لا يستعلم البحث من كتالوج Nuvio. متابعة المشاهدة لا تتغير."),
   T("Onde isso vale", "أين يحسب هذا؟"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

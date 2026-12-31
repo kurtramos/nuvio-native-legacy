@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Vị trí menu và nội dung của nó."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Vị trí menu: bên trái hoặc ở đầu màn hình."),
   T("Onde ficam as estatísticas", "Số liệu thống kê ở đâu"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Nơi lưu các bản ghi TV trực tiếp tiếp theo. Các bản ghi hiện có vẫn ở nguyên chỗ cũ. Nếu USB bị rút ra hoặc đầy, bản ghi sẽ tiếp tục trên TV này."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Nơi lưu các bản ghi TV trực tiếp tiếp theo. Bản ghi tạo bằng nút Ghi trong trình phát luôn nằm trên TV này. Các bản ghi hiện có vẫn ở nguyên chỗ cũ. Nếu USB bị rút ra hoặc đầy, bản ghi sẽ tiếp tục trên TV này."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Kết quả danh mục Nuvio nằm ở đâu (nhóm Phim và Phim bộ trong tìm kiếm). Trước (mặc định): trước các add-on của bạn. Sau cùng: sau chúng, để kết quả của bạn lên đầu. Tắt: tìm kiếm không hỏi danh mục Nuvio. Xem tiếp không thay đổi."),
   T("Onde isso vale", "Điều này được tính ở đâu?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

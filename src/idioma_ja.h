@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "メニューの位置と表示内容。"),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "メニューの位置: 左側または画面上部。"),
   T("Onde ficam as estatísticas", "統計はどこにありますか"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "次のライブTV録画の保存先です。既存の録画はそのまま残ります。USBメモリを外したり容量がいっぱいになったりすると、このテレビで録画を続けます。"),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "次のライブTV録画の保存先です。プレーヤーの「録画」ボタンで録画したものは、常にこのテレビに保存されます。既存の録画はそのまま残ります。USBメモリを外したり容量がいっぱいになったりすると、このテレビで録画を続けます。"),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Nuvioカタログの結果の位置(検索の映画・シリーズのグループ)。先頭(既定): あなたのアドオンより前。最後: アドオンの後ろで、あなたの結果が先に出ます。オフ: 検索でNuvioカタログに問い合わせません。「続きを見る」は変わりません。"),
   T("Onde isso vale", "これはどこにカウントされますか?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

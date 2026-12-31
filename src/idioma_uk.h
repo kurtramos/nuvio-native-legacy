@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Де меню та що в ньому."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Де розташоване меню: ліворуч чи вгорі екрана."),
   T("Onde ficam as estatísticas", "Де статистика"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Куди потрапляють наступні записи прямого ТБ. Уже записане залишається на місці. Якщо флешку вийняти або вона заповниться, запис триває на цьому ТБ."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Куди потрапляють наступні записи прямого ТБ. Записи, зроблені кнопкою «Записати» у плеєрі, завжди залишаються на цьому ТБ. Уже записане залишається на місці. Якщо флешку вийняти або вона заповниться, запис триває на цьому ТБ."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Де показувати результати каталогу Nuvio (групи Фільми та Серіали в пошуку). Першими (типово): перед вашими додатками. Останніми: після них, щоб ваші результати були першими. Вимкнено: пошук не звертається до каталогу Nuvio. Продовжити перегляд не змінюється."),
   T("Onde isso vale", "Де це враховується?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

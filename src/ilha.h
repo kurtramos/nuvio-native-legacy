@@ -250,6 +250,8 @@ void ilha_relogio_visivel(int visivel);
 // Uma folha da pagina cresceu da Ilha e ja e o fundo da hora: `k` de 0 a 1 tira o fundo da
 // capsula em repouso, neste quadro. A hora e o avatar ficam onde estao.
 void ilha_relogio_nu(float k);
+// 1 com essa folha na tela (neste quadro ou no anterior): a pilula da musica sai de cima dela.
+int  ilha_sob_folha(void);
 // 0 = desenhar a pilula sob um véu sem registrar o clique dela; a camada da
 // frente recebe o toque e se fecha, em vez de o painel abrir por cima dela.
 void ilha_relogio_clicavel(int clicavel);

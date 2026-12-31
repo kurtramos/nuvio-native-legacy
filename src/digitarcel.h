@@ -1,6 +1,7 @@
 // OK NO BOTAO DO CELULAR (Busca e Spotlight), um caminho so:
 //   1. ja ha celular pareado: chama ele e a ilha diz o que fazer;
-//   2. nao ha: a folha de conectar (companionui_digitar.inc). Ao conectar, volta ao 1;
+//   2. nao ha: na Busca, a folha de conectar (companionui_digitar.inc) e ao conectar volta ao 1;
+//      no Spotlight, o cartao com o QR da rede local, que nao pede para parear nada;
 //   3. sem o servico de pareamento: o cartao com o QR da rede local, como antes.
 // OK de novo logo depois do aviso abre a folha: e a saida de quem quer outro celular
 // ou esta com o pareado longe.
@@ -64,9 +65,12 @@ static inline void digitarcel_avisar(void) {
   e.ms = 8000u; e.modal = &m; e.comHora = 1;
   ilha_avisar_ex(&e);
 }
-static inline int digitarcel_chamar(void) {
+static inline int digitarcel_tem(void) {
   CompDispositivo d[COMP_MAX_DISPOSITIVOS];
-  if (companion_dispositivos(d, COMP_MAX_DISPOSITIVOS) <= 0 && companion_conectado_n() <= 0) return 0;
+  return companion_conectado_n() > 0 || companion_dispositivos(d, COMP_MAX_DISPOSITIVOS) > 0;
+}
+static inline int digitarcel_chamar(void) {
+  if (!digitarcel_tem()) return 0;
   if (!companion_chamar_celular("", COMP_MOTIVO_BUSCA)) return 0;
   digitarcel_avisar();
   return 1;
@@ -76,6 +80,7 @@ static inline void digitarcel_ok(int dono, const char *onde, const char *tituloQ
   Uint32 agora = SDL_GetTicks();
   if (!(chamou && agora - chamou < DIGITARCEL_DENOVO_MS) && digitarcel_chamar()) { chamou = agora ? agora : 1u; return; }
   chamou = 0;
+  if (dono == CELB_SPOT && !digitarcel_tem() && celb_digitar_disponivel()) { celb_abrir(dono, tituloQr); return; }
   if (companion_disponivel()) {
     if (layout_tv_ativo()) companionui_abrir_digitar(i18n(onde)); else companionui_abrir_parear();
   } else if (celb_digitar_disponivel()) celb_abrir(dono, tituloQr);

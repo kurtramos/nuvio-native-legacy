@@ -12645,7 +12645,7 @@
   { "Onde fica o menu e o que ele mostra.", "Where the menu sits and what it shows." },
   { "Onde fica o menu: na esquerda ou no alto da tela.", "Where the menu sits: on the left or at the top of the screen." },
   { "Onde ficam as estatísticas", "Where are the statistics" },
-  { "Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Where the next live TV recordings go. Existing recordings stay put. If the drive is removed or fills up, recording continues on this TV." },
+  { "Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Where the next live TV recordings go. Recordings made with the player's Record button always stay on this TV. Existing recordings stay put. If the drive is removed or fills up, recording continues on this TV." },
   { "Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Where the Nuvio catalog results go (the Movies and Series groups in search). First (default): before your add-ons. Last: after them, so your own results come first. Off: search does not query the Nuvio catalog. Continue Watching does not change." },
   { "Onde isso vale", "Where does this count?" },
   { "Onde marcar o que você assiste", "Where to mark what you watch" },

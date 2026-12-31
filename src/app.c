@@ -11896,7 +11896,9 @@ static struct {
 } guiaTrava;
 // Guardar do arquivo usa uma conexao: com uma so na conta, espera a TV parar o canal.
 static int dvrContaEmUso(const char *canalId) {
-  return player_id_canal()[0] && (player_aberto() || player_mini_no_guia_ativo()) && dvrregra_conexoes(canalId) == 1;
+  // A nossa gravacao em andamento (dvrl_*, o botao Gravar do player) tambem ocupa a conexao.
+  const int emUso = dvrl_n_gravando() > 0 || (player_id_canal()[0] && (player_aberto() || player_mini_no_guia_ativo()));
+  return emUso && dvrregra_conexoes(canalId) == 1;
 }
 static void guiaTocarVod(const CatItem *origem, const char *url) {
   CatItem item = *origem;
@@ -16520,6 +16522,12 @@ static int lmIlhaCoberta(void) {
   // O menu no alto aberto por cima de uma tela que nao a Home: embaixo dele ela taparia a tela.
   if (menu_aberto() && ajustes_menu_topo() && (tela != TELA_HOME || detail_aberto() || vertudo_aberta())) return 1;
   if (!menu_relogio_cabe() || (detail_aberto() && detail_relogio_oculto())) return 1;
+  // O que cobre o canto do relogio cobre a pilula: as folhas que crescem dele (pagina do titulo,
+  // filtros da pessoa, guia), o cartao do Sense e a pagina dele.
+  if (ilha_sob_folha() || (detail_aberto() && detail_cobre_ilha()) || home_cobre_ilha() || g5ui_canto_ocupado() ||
+      ctx_cobre_ilha() || juntosui_cobre_ilha() || sensecard_aberta() || sensepag_aberta()) return 1;
+  // Os cartoes que ocupam o lugar da hora.
+  if (atualizacao_aberta() || agendaviso_aberto() || avisos_cartao_aberto() || glem_cartao_aberto()) return 1;
   return lmIlhaFolha();
 }
 static void lmIlhaMedir(Uint32 agora) {
@@ -16540,9 +16548,9 @@ static void lmIlhaMedir(Uint32 agora) {
     if (tela == TELA_HOME && ajustes_menu_topo() && !detail_aberto() && !vertudo_aberta())
       fim = NV_CHROME_TOP + NV_CHROME_H;
     // Telas da 2.1 com controles na linha do relogio, ate ele.
-    lmilha_curta(!detail_aberto() && (vertudo_aberta() ? vertudo_alto_no_relogio() :
+    lmilha_curta(conquistas_aberto() || detail_pessoa_estado() == 1 || (!detail_aberto() && (vertudo_aberta() ? vertudo_alto_no_relogio() :
                  (tela == TELA_AGENDA || tela == TELA_AJUSTES || tela == TELA_BIBLIOTECA || tela == TELA_EXPLORAR || tela == TELA_SOCIAL ||
-                  tela == TELA_PERFIL || (tela == TELA_BUSCA && busca_alto_no_relogio()))));
+                  tela == TELA_PERFIL || (tela == TELA_BUSCA && busca_alto_no_relogio())))));
     lmilha_definir(ocupa, lmIlhaCoberta(), fim, agora); }
   menu_ha_musica(lmilha_visivel());
   if (!lmNaAba()) lmilha_abrindo(0);   // the page did not stay open: the request is over

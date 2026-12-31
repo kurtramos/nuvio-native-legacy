@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Letak menu dan isinya."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Letak menu: di kiri atau di bagian atas layar."),
   T("Onde ficam as estatísticas", "Dimana statistiknya"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Tempat penyimpanan rekaman TV langsung berikutnya. Rekaman yang sudah ada tetap di tempatnya. Jika flash drive dicabut atau penuh, rekaman dilanjutkan di TV ini."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Tempat penyimpanan rekaman TV langsung berikutnya. Rekaman dari tombol Rekam di pemutar selalu tetap di TV ini. Rekaman yang sudah ada tetap di tempatnya. Jika flash drive dicabut atau penuh, rekaman dilanjutkan di TV ini."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Di mana hasil katalog Nuvio berada (grup Film dan Serial TV di pencarian). Pertama (bawaan): sebelum add-on Anda. Terakhir: setelahnya, agar hasil Anda sendiri muncul lebih dulu. Mati: pencarian tidak menanyakan katalog Nuvio. Lanjutkan Menonton tidak berubah."),
   T("Onde isso vale", "Dimana hal ini diperhitungkan?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

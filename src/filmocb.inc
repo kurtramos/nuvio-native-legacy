@@ -445,6 +445,8 @@ static void fcBarra(float a) {
     float esq = (NV_LAYOUT_REAL_W - REL_MARGEM_D - ilha_relogio_largura()) * NV_TELA_W / NV_LAYOUT_REAL_W;
     if (esq - 16.0f < 1701.0f) xC = esq - 16.0f - wC;
   }
+  // A pilula da musica, curta nesta pagina, fica entre Cacar e a hora.
+  if (lmilha_vaga() > 0.0f) xC = fminf(xC, lmilha_vaga() * NV_TELA_W / NV_LAYOUT_REAL_W - 16.0f - wC);
   xS = xC - 6.0f - wS;
   for (int i = 0; i < 4; i++) total += fcPilW(i18n(abas[i]), NULL);
   tabX = (NV_TELA_W - total) * 0.5f;

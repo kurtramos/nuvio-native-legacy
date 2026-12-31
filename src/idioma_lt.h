@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Kur yra meniu ir ką jis rodo."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Kur yra meniu: kairėje ar ekrano viršuje."),
   T("Onde ficam as estatísticas", "Kur statistika"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Kur bus saugomi kiti tiesioginės TV įrašai. Esami įrašai lieka savo vietoje. Jei USB atmintinė išimama arba prisipildo, įrašymas tęsiamas šiame televizoriuje."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Kur bus saugomi kiti tiesioginės TV įrašai. Įrašai, padaryti grotuvo mygtuku „Įrašyti“, visada lieka šiame televizoriuje. Esami įrašai lieka savo vietoje. Jei USB atmintinė išimama arba prisipildo, įrašymas tęsiamas šiame televizoriuje."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Kur patenka Nuvio katalogo rezultatai (paieškos grupės Filmai ir Serialai). Pirmi (numatyta): prieš jūsų papildinius. Paskutiniai: po jų, kad jūsų rezultatai būtų pirmi. Išjungta: paieška neklausia Nuvio katalogo. Tęsti žiūrėjimą nesikeičia."),
   T("Onde isso vale", "Kur tai skaičiuojama?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

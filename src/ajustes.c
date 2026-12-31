@@ -13020,7 +13020,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_SENSE_BYOK_APAGAR:
       return FT_SENSE_BYOK_SO_NESTA_TV;
     case AJ_DICASCONTROLE: return "Dicas do controle";
-    case AJ_GRAV_LUGAR: return "Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.";
+    case AJ_GRAV_LUGAR: return "Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.";
     case AJ_CACHE_AUTO: return "Quando restar menos de 10% livre, apaga o cache de filmes. Gravações e arquivos seus nunca saem.";
     case AJ_COPIA_AJUSTES: return "Guarda no pendrive uma cópia por semana dos ajustes desta TV, com as quatro últimas. Senhas, chaves e contas não entram.";
     case AJ_TAILNET: return "Abre o NAS e o Jellyfin da sua casa de qualquer lugar, pela sua conta do Tailscale. Só o Nuvio entra nessa rede.";

@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Var menyn finns och vad den visar."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Var menyn ligger: till vänster eller högst upp på skärmen."),
   T("Onde ficam as estatísticas", "Var är statistiken"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Var nästa inspelningar av live-tv sparas. Befintliga inspelningar ligger kvar där de är. Om USB-minnet tas bort eller blir fullt fortsätter inspelningen på den här TV:n."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Var nästa inspelningar av live-tv sparas. Inspelningar med knappen Spela in i spelaren sparas alltid på den här TV:n. Befintliga inspelningar ligger kvar där de är. Om USB-minnet tas bort eller blir fullt fortsätter inspelningen på den här TV:n."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Var resultaten från Nuvio-katalogen hamnar (grupperna Filmer och Serier i sökningen). Först (standard): före dina tillägg. Sist: efter dem, så att dina egna resultat kommer först. Av: sökningen frågar inte Nuvio-katalogen. Fortsätt titta ändras inte."),
   T("Onde isso vale", "Var räknas detta?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

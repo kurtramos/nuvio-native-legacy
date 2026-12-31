@@ -70,6 +70,9 @@ static int menuTopo, menuAberto, detalhe, colecao, pilula;
 int ajustes_menu_topo(void) { return menuTopo; }
 int menu_aberto(void) { return menuAberto; }
 int detail_aberto(void) { return detalhe; }
+static int jornada, pessoa;   // a pagina das conquistas e a da pessoa (que e do titulo)
+int conquistas_aberto(void) { return jornada; }
+int detail_pessoa_estado(void) { return detalhe && pessoa; }
 int vertudo_aberta(void) { return colecao; }
 // A pilula do menu Dinamico, no alto a esquerda, empurra o topo da Busca e do Perfil.
 int menu_pilula_rect(float *x, float *y, float *w, float *h) { *x = 32.0f; *y = 32.0f; *w = 260.0f; *h = 60.0f; return pilula; }
@@ -195,6 +198,13 @@ static void telaCurta(void) {
     PROVA(fabsf(lmilha_vaga() - x) < 0.5f, "%s: com um painel a vaga pulou para %.0f", onde, lmilha_vaga());
     lmilha_definir(0, 0, telaFim(), 0);
     PROVA(lmilha_vaga() == 0.0f, "%s: sem musica o cabecalho ficou apertado", onde);
+  }
+  // As conquistas e a pagina da pessoa tambem tem texto e botoes ate o relogio.
+  for (int j = 0; j < 2; j++) {
+    jornada = !j; detalhe = pessoa = j;
+    poe(TELA_HOME); canto(j ? "pagina da pessoa" : "conquistas"); inteira(j ? "pagina da pessoa" : "conquistas");
+    PROVA(ilha.w < cheia && ilha.w < 240.0f, "%s: %s, a ilha tem %.0f", onde, j ? "pagina da pessoa" : "conquistas", ilha.w);
+    jornada = detalhe = pessoa = 0;
   }
 }
 

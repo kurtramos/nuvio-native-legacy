@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Menünün yeri ve gösterdikleri."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Menünün yeri: solda ya da ekranın üstünde."),
   T("Onde ficam as estatísticas", "İstatistikler nerede"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Canlı TV kayıtlarının bundan sonra nereye kaydedileceği. Mevcut kayıtlar yerinde kalır. USB bellek çıkarılırsa veya dolarsa kayıt bu TV’ye devam eder."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Canlı TV kayıtlarının bundan sonra nereye kaydedileceği. Oynatıcıdaki Kaydet düğmesiyle yapılan kayıtlar her zaman bu TV’de kalır. Mevcut kayıtlar yerinde kalır. USB bellek çıkarılırsa veya dolarsa kayıt bu TV’ye devam eder."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Nuvio kataloğu sonuçlarının yeri (aramadaki Filmler ve Diziler grupları). Önce (varsayılan): eklentilerinizden önce. Sonra: onlardan sonra, böylece kendi sonuçlarınız öne geçer. Kapalı: arama Nuvio kataloğunu sormaz. İzlemeye devam et değişmez."),
   T("Onde isso vale", "Bu nerede sayılıyor?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Waar het menu staat en wat het toont."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Waar het menu staat: links of boven in het scherm."),
   T("Onde ficam as estatísticas", "Waar zijn de statistieken"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Waar toekomstige live-tv-opnamen worden opgeslagen. Bestaande opnamen blijven staan. Als de USB-stick wordt verwijderd of vol raakt, gaat de opname verder op deze tv."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Waar toekomstige live-tv-opnamen worden opgeslagen. Opnamen met de knop Opnemen in de speler blijven altijd op deze tv. Bestaande opnamen blijven staan. Als de USB-stick wordt verwijderd of vol raakt, gaat de opname verder op deze tv."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Waar de resultaten van de Nuvio-catalogus komen (de groepen Films en Series in zoeken). Eerst (standaard): vóór je add-ons. Laatst: erna, zodat je eigen resultaten vooraan staan. Uit: zoeken raadpleegt de Nuvio-catalogus niet. Verder kijken verandert niet."),
   T("Onde isso vale", "Waar telt dit?"),
   T("Onde marcar o que você assiste", "Waar je kijkt wordt bijgehouden"),

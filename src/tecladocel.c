@@ -106,7 +106,11 @@ static void chamar(void) {
 }
 static void conectar(void) { memset(&C.par, 0, sizeof C.par); ir(F_CONECTAR); coParear(); C.pareando = 1; }
 
-static int pode(void) { return coPode(); }
+// O BOTAO SO VIRA ESTA FOLHA COM UM CELULAR JA PAREADO. Sem nenhum ele continua o nosso codigo
+// rapido, dentro do teclado (QR, endereco e PIN; celb_abrir_embutido): serve em qualquer telefone
+// da casa, sem parear nada, e o foco do campo novo comeca nas letras. Parear fica em Ajustes, na
+// Busca e em "Outro celular" desta folha.
+static int pode(void) { char nome[COMP_NOME_MAX] = ""; return coPode() && coPares(nome, sizeof nome) > 0; }
 static int abrir(const char *ctx, const char *campo, int senha) {
   if (!coPode() || !teclado_campo_id()) return 0;
   memset(&C, 0, sizeof C);

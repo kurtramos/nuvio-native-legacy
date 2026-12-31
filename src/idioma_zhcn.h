@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "菜单的位置和显示内容。"),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "菜单位置：左侧或屏幕顶部。"),
   T("Onde ficam as estatísticas", "统计数据在哪里"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "下一次直播电视录制保存的位置。现有录制保持原位置不变。如果移除U盘或U盘已满，录制会继续在这台电视上进行。"),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "下一次直播电视录制保存的位置。用播放器的“录制”按钮录制的内容始终保存在这台电视上。现有录制保持原位置不变。如果移除U盘或U盘已满，录制会继续在这台电视上进行。"),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Nuvio目录结果的位置(搜索中的电影和剧集分组)。最前(默认):排在你的插件之前。最后:排在插件之后,让你自己的结果靠前。关闭:搜索不再查询Nuvio目录。“继续观看”不变。"),
   T("Onde isso vale", "这算什么？"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

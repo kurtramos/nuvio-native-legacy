@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Hol van a menü, és mit mutat."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Hol van a menü: bal oldalon vagy a képernyő tetején."),
   T("Onde ficam as estatísticas", "Hol vannak a statisztikák"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "A következő élő TV-felvételek helye. A meglévő felvételek a helyükön maradnak. Ha a pendrive-ot kihúzzák vagy megtelik, a felvétel ezen a TV-n folytatódik."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "A következő élő TV-felvételek helye. A lejátszó Felvétel gombjával készült felvételek mindig ezen a TV-n maradnak. A meglévő felvételek a helyükön maradnak. Ha a pendrive-ot kihúzzák vagy megtelik, a felvétel ezen a TV-n folytatódik."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Hol jelennek meg a Nuvio-katalógus találatai (a keresés Filmek és Sorozatok csoportjai). Elöl (alapértelmezett): a bővítményeid előtt. Hátul: utánuk, hogy a saját találataid legyenek elöl. Ki: a keresés nem kérdezi a Nuvio-katalógust. A Folytatás nem változik."),
   T("Onde isso vale", "Ez hol számít?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

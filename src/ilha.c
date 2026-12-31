@@ -648,6 +648,7 @@ int ilha_atividade_expansivel(void) { return atvDetalhes[0] && atvVisto && SDL_G
 static float relogioNu;
 static unsigned relogioNuQ;
 void ilha_relogio_nu(float k) { relogioNu = anim_clamp(k, 0.0f, 1.0f); relogioNuQ = anim_quadro_id; }
+int ilha_sob_folha(void) { return relogioNu > 0.02f && anim_quadro_id - relogioNuQ <= 1u; }
 void ilha_relogio_visivel(int visivel) {
   relogioQuer = visivel;
   if (visivel) return;

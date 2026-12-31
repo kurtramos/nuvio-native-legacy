@@ -193,3 +193,5 @@ static int gt_seta(SDL_Keycode k) {
   focus = base + at - gs_page;
   return 1;
 }
+/* O canto do relogio ocupado: as Ilhas do guia e a lista de Meus times, que nasce dele. */
+int g5ui_canto_ocupado(void){return g5ui_cobre_ilha()||(layout_tv_ativo()&&g5ui_active()&&gt_pagina());}

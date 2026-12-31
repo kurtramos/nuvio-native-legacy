@@ -13,6 +13,7 @@
 #include "conquistas.h"
 #include "caca.h"
 #include "ilha.h"
+#include "lmilha.h"
 #include "ilhaacao.h"
 #include "cacafolha.h"
 #include "salvos.h"

@@ -22,9 +22,11 @@ int main(void) {
   // Sem companion: o teclado da TV continua como era.
   FK.pode = 0; campoNovo(0, NULL); assert(teclado_teste_fileira() == 0);
   teclado_celular_abrir(); assert(!tecladocel_aberta() && fase("fora")); teclado_esquecer(); tecla(SDLK_ESCAPE); teclado_resultado();
+  // Sem celular pareado o botao continua o nosso QR dentro do teclado, e o foco comeca nas letras.
+  FK.pode = 1; campoNovo(0, NULL); assert(teclado_teste_fileira() == 0 && !pode());
+  teclado_celular_abrir(); assert(!tecladocel_aberta() && fase("fora")); teclado_esquecer(); tecla(SDLK_ESCAPE); teclado_resultado();
   // Primeira vez: convite, codigo, permissao (foco em Agora nao), escrevendo, voo, chegou, salvar.
-  FK.pode = 1; campoNovo(0, NULL);
-  assert(teclado_teste_fileira() < 0); tecla(SDLK_RETURN);   // o foco ja comeca no botao do celular
+  campoNovo(0, NULL); assert(abrir("", "Servidor da conta Xtream", 0));
   assert(tecladocel_aberta() && fase("convite") && tecladocel_teste_acao() == A_CONECTAR); monta();
   tecla(SDLK_RETURN); assert(fase("conectar") && FK.iniciou == 1); anda(0.1f); monta();
   assert(!strcmp(C.par.codigo, "482917"));
@@ -43,7 +45,8 @@ int main(void) {
   assert(fase("chegou")); tecla(SDLK_RETURN);
   assert(!teclado_aberto() && !tecladocel_aberta() && teclado_resultado() == TECLADO_PRONTO && !strcmp(teclado_texto(), "http://outro.exemplo.com"));
   // Ja pareado: chama sozinho; o celular abre; senha so mostra o fim.
-  campoNovo(1, NULL); teclado_celular_abrir(); assert(fase("chamando")); monta();
+  campoNovo(1, NULL); assert(pode() && teclado_teste_fileira() < 0);   // o foco ja comeca no botao do celular
+  teclado_celular_abrir(); assert(fase("chamando")); monta();
   FK.abertos++; anda(0.05f); assert(fase("escrevendo"));
   assert(teclado_campo_receber(teclado_campo_id(), "segredoABCD", 1)); anda(1.0f);
   assert(fase("chegou") && !strstr(mostra(), "segredo") && !strcmp(mostra() + strlen(mostra()) - 4, "ABCD"));
@@ -61,7 +64,7 @@ int main(void) {
   FK.alcanca = 0; teclado_celular_abrir(); assert(fase("timeout")); tecla(SDLK_ESCAPE);
   FK.alcanca = 1; n = FK.cancelou; teclado_celular_abrir(); assert(fase("chamando")); tecla(SDLK_ESCAPE); assert(FK.cancelou == n + 1);
   // O teclado fechou por outro motivo: a folha vai junto e o pareamento para.
-  FK.pares = 0; teclado_celular_abrir(); tecla(SDLK_RETURN); assert(fase("conectar") && FK.estado == COMP_PAR_PRONTO);
+  FK.pares = 0; assert(abrir("", "Servidor", 0)); tecla(SDLK_RETURN); assert(fase("conectar") && FK.estado == COMP_PAR_PRONTO);
   teclado_teste_concluir(); assert(fase("fora") && FK.estado == COMP_PAR_NENHUM);
   // PIN nunca vai para o celular.
   FK.pares = 1; teclado_apresentacao(TECLADO_FOLHA_TV); teclado_abrir_com("PIN", "", 8, "0123456789", NULL); teclado_tipo(TECLADO_TIPO_SENHA); anda(0.05f);

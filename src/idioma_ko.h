@@ -12646,7 +12646,7 @@
   T("Onde fica o menu e o que ele mostra.", "Where the menu sits and what it shows."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "메뉴 위치: 화면 왼쪽 또는 상단."),
   T("Onde ficam as estatísticas", "Where are the statistics"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "다음 실시간 TV 녹화를 저장할 위치입니다. 기존 녹화는 그대로 있습니다. 드라이브를 빼거나 공간이 가득 차면 이 TV에서 녹화를 계속합니다."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "다음 실시간 TV 녹화를 저장할 위치입니다. 플레이어의 녹화 버튼으로 녹화한 것은 항상 이 TV에 저장됩니다. 기존 녹화는 그대로 있습니다. 드라이브를 빼거나 공간이 가득 차면 이 TV에서 녹화를 계속합니다."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Nuvio 카탈로그 결과가 표시되는 위치(검색의 영화 및 시리즈 그룹). 처음(기본): 애드온보다 앞. 마지막: 애드온 뒤로, 내 결과가 먼저 옵니다. 끔: 검색에서 Nuvio 카탈로그를 조회하지 않습니다. 이어 보기는 바뀌지 않습니다."),
   T("Onde isso vale", "Where does this count?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Onde fica o menu e o que mostra."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Onde fica o menu: à esquerda ou no cimo do ecrã."),
   T("Onde ficam as estatísticas", "Onde estão as estatísticas"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do leitor ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da pesquisa). Primeiro (predefinição): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem à frente. Desligado: a pesquisa não consulta o catálogo do Nuvio. Continuar a ver não muda."),
   T("Onde isso vale", "Onde isso vale"),
   T("Onde marcar o que você assiste", "Onde marcar o que vê"),

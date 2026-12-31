@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Gdje je meni i šta prikazuje."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Gdje je meni: lijevo ili na vrhu ekrana."),
   T("Onde ficam as estatísticas", "Gdje je statistika"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Mjesto za naredna snimanja TV programa uživo. Postojeća snimanja ostaju gdje jesu. Ako se USB memorija ukloni ili napuni, snimanje se nastavlja na ovom TV-u."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Mjesto za naredna snimanja TV programa uživo. Snimci napravljeni dugmetom Snimi u plejeru uvijek ostaju na ovom TV-u. Postojeća snimanja ostaju gdje jesu. Ako se USB memorija ukloni ili napuni, snimanje se nastavlja na ovom TV-u."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Gdje idu rezultati kataloga Nuvio (grupe Filmovi i Serije u pretrazi). Prvi (zadano): prije vaših dodataka. Posljednji: poslije njih, da vaši rezultati budu prvi. Isključeno: pretraga ne pita katalog Nuvio. Nastavi gledanje se ne mijenja."),
   T("Onde isso vale", "Gdje se ovo računa?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

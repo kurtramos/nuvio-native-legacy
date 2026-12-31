@@ -12645,7 +12645,7 @@
   T("Onde fica o menu e o que ele mostra.", "Kde je nabídka a co ukazuje."),
   T("Onde fica o menu: na esquerda ou no alto da tela.", "Kde je menu: vlevo nebo v horní části obrazovky."),
   T("Onde ficam as estatísticas", "Kde jsou statistiky"),
-  T("Onde ficam as próximas gravações da TV ao vivo. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Kam se ukládají další nahrávky živého vysílání. Stávající nahrávky zůstanou tam, kde jsou. Pokud se flash disk odpojí nebo zaplní, nahrávání bude pokračovat v tomto televizoru."),
+  T("Onde ficam as próximas gravações da TV ao vivo. As gravações feitas com o botão Gravar do player ficam sempre nesta TV. O que já foi gravado fica onde está. Se o pendrive sair ou encher, a gravação continua nesta TV.", "Kam se ukládají další nahrávky živého vysílání. Nahrávky pořízené tlačítkem Nahrát v přehrávači zůstávají vždy v tomto televizoru. Stávající nahrávky zůstanou tam, kde jsou. Pokud se flash disk odpojí nebo zaplní, nahrávání bude pokračovat v tomto televizoru."),
   T("Onde ficam os resultados do catálogo do Nuvio (os grupos Filmes e Séries da busca). Primeiro (padrão): antes dos seus add-ons. Por último: depois deles, para os seus resultados virem na frente. Desligado: a busca não consulta o catálogo do Nuvio. O Continuar assistindo não muda.", "Kde jsou výsledky katalogu Nuvio (skupiny Filmy a Seriály ve vyhledávání). Nejdřív (výchozí): před vašimi doplňky. Nakonec: za nimi, aby vaše výsledky byly první. Vypnuto: vyhledávání se katalogu Nuvio neptá. Pokračovat ve sledování se nemění."),
   T("Onde isso vale", "Kde se to počítá?"),
   T("Onde marcar o que você assiste", "Where to mark what you watch"),

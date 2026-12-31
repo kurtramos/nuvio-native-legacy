@@ -194,7 +194,8 @@ Branches in our repo:
 - There is no warning. Lists that were only on that device (LegaSync off) are lost.
 - The YouTube accounts linked on this device go too (`lgd_esquecer_youtube()` and `ytconta_esquecer()`), with the copy of their subscriptions and playlists. Nothing is revoked at Google. A YouTube sign-in still waiting for its code does not link afterwards.
 - So do the keys typed on this device: debrid, fanart.tv, Seekr, Anime-Skip and API-Sports. Before this, the first person's keys were also sent up inside the next person's per-device settings backup.
-- When the first person signs in again, their account's per-device backup gives back the debrid, fanart.tv and Seekr keys. The Anime-Skip and API-Sports keys are not in that backup and have to be typed again, and YouTube and Drive have to be linked again.
+- When the first person signs in again, the typed keys (debrid, fanart.tv, Seekr, Anime-Skip, API-Sports, and the Jellyfin, Emby, Plex and Discord sign-ins) have to be typed or linked again, and so do YouTube and Drive. Until the catch-up of 30 December 2026 the account's per-device backup gave the debrid, fanart.tv and Seekr keys back; iqui27 took every secret out of that backup on purpose (`ajusteDeviceSecreto` in `src/ajustes_device.inc`, `ajustes_limpar_segredos` removes old copies), and we kept that.
+- The files that iqui27's newer version writes for one person go too: "always record" rules, seen, pinned and exchanged channels, Sense requests and refusals, goal alerts, and the home network (Tailscale) sign-in.
 - These stay: settings, the P2P server and curation addresses (they belong to the home, and are not keys), the device's name, paired devices and finished recordings.
 - Many modules keep one profile's data in memory and know it only by the profile number. When you add a file that belongs to a person, delete it in `contadona_apagar_arquivos()` (unless LegaSync carries it) and make its module read again in `outraLimpar()`.
 
@@ -221,7 +222,7 @@ Branches in our repo:
 
 ## DVR (ours, pre-2.1)
 
-Branch `feat/dvr` (from `test/combined`), 2026-12-22. iqui27 is building a DVR for upstream 2.1; this one is OURS, made before theirs, and must be reconciled when their 2.1 is merged. Every piece is marked "DVR (nosso, pre-2.1)" in comments. Android only (`dvrl_disponivel()`); on other platforms `src/dvrlegacy.c` compiles to no-op stubs and the UI hides.
+Branch `feat/dvr` (from `test/combined`), 2026-12-22. This one is OURS, made before iqui27's. Since their 2.1 was joined there are TWO recorders side by side, each with its own list: ours (`src/dvrlegacy.c`, the player's Record button, F11 and the guide's channel options; list in Settings > Live TV > "Gravações") and theirs (`src/dvr.c`, recording and "always record" from the TV Guide; list in the guide). "Guardar gravações" (USB stick or this TV, `AJ_GRAV_LUGAR`) only steers theirs; ours always saves on the TV, and the help text says so. One list for both is still to be made. Every piece is marked "DVR (nosso, pre-2.1)" in comments. Android only (`dvrl_disponivel()`); on other platforms `src/dvrlegacy.c` compiles to no-op stubs and the UI hides.
 
 **What it does**
 - **Record a live channel from the player:** channel OSD button "Gravar" / "Parar gravação" (`AV_B_GRAVAR`), the remote's REC key (`KEYCODE_MEDIA_RECORD` -> F11 in `NuvioActivity.dispatchKeyEvent`) or `r`. It records the source the player opened, with its headers (User-Agent, Referer...), until the end of the current EPG programme + margin, or until stopped (cap 4 h) when there is no guide. A red "Gravando" line shows in the OSD status column. Xtream accounts limited to one connection refuse (the second connection would kill the channel).
@@ -638,6 +639,35 @@ Tests: `tests/arcena.sh`, `tests/ltcanais.sh`, `tests/ltteatro.sh`, shots in `te
 ## Android 8: texts cut at the first accent
 
 `setlocale(LC_NUMERIC,"C")` makes Android 8 refuse a pattern with an accent, a cross or a dot in it, so the text came out cut or empty. `merge/2.1` skips that line on Android (`src/main.c`). The 2.0.9 code still has it.
+
+## Joined with iqui27's 2.1 of 30 December 2026 (branch `catchup/2.1`)
+
+What it is: our 2.1 (build 219, `f3ed81b0d`) and iqui27's `integracao/2.1` at `f816c92aa` (967 commits after `efbf3b0cd`, the version ours grew from) in one app. It is built as its own test app, "Nuvio Legacy+ 2.1 Catch-up" (`.v21c`, orange "2.1+" badge), beside the 2.1 test app.
+
+**Which design each page has.** Where only one side had redrawn a page, that one. Where both had:
+
+| Page | In the joined app |
+|---|---|
+| Player for films and series | Ours, called V1, stays the default. iqui27's new one is V2: Settings > Playback > player look (`AJ_PLAYER_DESIGN`). LegacyTube videos always keep ours. The jump label ("+10 s") is only in V1. |
+| Live TV player | iqui27's new controls with our Record, Send to TV and going back, our touch sizes and the arrows for channel up and down |
+| Quick guide over the picture | iqui27's, with our bell, our dot, going back in time and replay. Replay works on M3U lists that say they keep an archive, not only on Xtream |
+| Movie and series page | iqui27's layout with our source line and quality badges |
+| Home, Dynamic layout | iqui27's wide colour background plus our glow around the card |
+| Settings | iqui27's three columns with our Legacy+ page and all our rows |
+| TV Guide, Sports sheets, Search, See all, collections, Profile | iqui27's newer design; our tabs, add-ons, road maps and LegacyMusic entries are inside |
+| Menu, Legacy Arena, LegacyTube, LegacyMusic, multiview, our recorder, Boost, road maps, remote buttons | Ours, unchanged |
+
+**Rules that came with it**
+- **Focus.** On a TV iqui27 marks the focus with a light instead of a ring, and switches rings off for the whole app (`ajustes_player_foco`, read in `gfx_anel`). Our own pages still use the ring and the live colour, so every call that draws one of them is wrapped in `GFX_FOCO_NOSSO(...)` (`src/gfx.h`). A new page of ours that marks the focus with `gfx_anel` or `anel()` needs the same, else nobody sees what is chosen. `tests/foco_das_paginas.py` checks it.
+- **Live channels go through a local relay** (`src/liveturbo.c`): the player's address of an HLS channel is `http://127.0.0.1:...`. Never keep or hand out `video_url_atual()` for a live channel; `player_fonte_url()` and `player_fonte_rota()` give the provider's address. Locked channels (`#KODIPROP`) always go the direct way.
+- **Names of films, episodes, people, lists and add-ons** are drawn with the raw functions (`txt_*_cru`, `txt_*_bruta`, `ftv_texto_cru`). `ftv_texto`, `osdnTexto`, `TT` and the plain `txt_linha*` translate.
+- **Type on your phone**: without a paired phone our quick code (QR, address, PIN) opens, in the TV keyboard and in Spotlight; iqui27's sheet that calls the phone comes in once a phone is paired (`pode()` in `src/tecladocel.c`, `digitarcel_ok` in `src/digitarcel.h`).
+- **The clean-up of profile files** (iqui27's #1399) is off: `NV_PERFIL_VAGA_LIMPA 0` in `src/perfilvaga.h`. It deletes the files of a profile number when the list of profiles changes, and our lists live there.
+- The screensaver keeps our Catalogue as its default; iqui27's "Sense picks" is a choice.
+- LegaSync does not carry the calibration of a TV or its disk choices to other TVs.
+- When a function of ours and one of iqui27's have the same name, rename OURS.
+
+**Tests.** `.github/workflows/catchup-tests.yml` runs every shell test of the join and of both versions it came from, in parts, plus the Python and Node checks no shell test starts (part `x`), and writes which ones fail only in the join. Many of iqui27's tests were written on a Mac and fail everywhere on Linux; only "fails in the join, not in both old versions" counts.
 
 ## 4. Bugs fixed
 
