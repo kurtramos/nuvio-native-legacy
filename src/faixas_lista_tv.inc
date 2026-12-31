@@ -5,7 +5,7 @@ static struct { FtvViva l; float rol, vrol; Uint32 t; FtvMola ep, fx[AUDIOEXT_FA
 static int auvLigada(void) { return hubDeOnde() == HB_AUDIO && !hub.regua; }
 static float auvDt(void) { Uint32 t = SDL_GetTicks(); float d = auv.t && t - auv.t < 200 ? (t - auv.t) / 1000.0f : .016f; auv.t = t; return d > .05f ? .05f : d; }
 static float auvListaH(void) { float h = nLinhas(0) * 92.0f - 4; if (h < 60) h = 60; return h < 824 ? h : 824; }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
 static float auvTopo(void) { return 0; }
 #else
 static float auvTopo(void) { return (exPag == EXP_LISTA && exEpVisivel() ? 112.0f : 0) + (exPag == EXP_LISTA && exBalN > 1 ? 72.0f : 0); }
@@ -46,7 +46,7 @@ static void auvFaixa(int i, GfxRect r, float dt, float a) {
   } else if (tipo == FXA_SINC) {
     int o = audioext_offset_ms(); seta = 1; ic = "aj_move-horizontal"; snprintf(nome, sizeof nome, "%s", i18n("Audio sync")); snprintf(sub, sizeof sub, "%s", i18n(o > 0 ? "Audio later" : o < 0 ? "Audio earlier" : "In sync with the file"));
     audioext_formatar_offset(o, val, sizeof val, i18n("%c%u.%03u s"), i18n("%c%u min %u.%03u s"));
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   } else if (tipo == FXA_IDIOMA && k >= 0 && k < auGN) {
     const AuGrupo *g = &auG[k]; const VideoFaixa *fa = video_audio(video_audio_atual()); char q[96]; seta = 1; ic = "aj_languages"; snprintf(nome, sizeof nome, "%s", extNomeIdioma(g->cod));
     if (fa && auMesmo(fa->idioma, g->cod)) { char n2[64], s2[96]; partirRotulo(fa->rotulo, n2, sizeof n2, s2, sizeof s2); snprintf(sub, sizeof sub, i18n("Now: %s"), n2[0] ? n2 : fa->rotulo); ativo = 1; }
@@ -82,11 +82,11 @@ static void auvFaixa(int i, GfxRect r, float dt, float a) {
 }
 static void auvSinc(GfxRect c, float a) {
   static FtvMola m[SED_MAXL]; static float pos; static int posPasso = -1; float X = c.x + c.w - HB_W + 28, y = c.y + 12, dt = auvDt(); int tipo[SED_MAXL], arg[SED_MAXL], n, o = audioext_offset_ms(), km[3], kp[3], passo; char v[48]; GfxRect scan = { 0 };
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   sincSeguirAuto();
 #endif
   n = sincLinhas(tipo, arg); passo = SED_PASSOS[sincPasso]; audioext_kandydatos(km, kp, 3);
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   if (scanPag) sincFoco = n - 2;
 #endif
   if (sincFoco >= n) sincFoco = n - 1;
@@ -107,7 +107,7 @@ static void auvSinc(GfxRect c, float a) {
       case SED_KAND: sincFmt(km[arg[i]], v, sizeof v); snprintf(nome, sizeof nome, i18n("Candidate %d"), arg[i] + 1); snprintf(val, sizeof val, i18n("%s \xc2\xb7 %d%% sure"), v, kp[arg[i]]); ic = "aj_sparkles"; marca = km[arg[i]] == o; break;
       case SED_DICA: sincFmt(audioext_dica_ms(), val, sizeof val); snprintf(nome, sizeof nome, "%s", i18n("From the lengths")); ic = "aj_wand"; marca = audioext_dica_ms() == o; break;
       case SED_AQUI: snprintf(nome, sizeof nome, "%s", i18n("Match here")); ic = "aj_zap"; break;
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
       case SED_SCAN: { char l[16], cd[24]; int ch = 0; snprintf(nome, sizeof nome, "%s", i18n("Scan again")); ic = "aj_rotate-cw"; seta = !audioext_dopasuj_ativo(); scan = r;
         if (audioext_dopasuj_ativo()) snprintf(val, sizeof val, "%s", i18n("Escaneando\xe2\x80\xa6 OK para parar")); else if (audioext_match_faixa(l, sizeof l, cd, sizeof cd, &ch)) snprintf(val, sizeof val, i18n("Against: %s"), i18n(ling_nome(l))); else snprintf(val, sizeof val, "%s", i18n("Subtitles + audio")); break; }
 #endif
@@ -122,7 +122,7 @@ static void auvSinc(GfxRect c, float a) {
     ftv_texto(TXT_V2_LN, nome, r.x + 70, yc, dir - r.x - 80, 0, f, 1, a);
     ftv_item_fim();
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   if (scanPag && scan.w > 0) overlayScan(c, scan, a);
 #else
   (void)scan;
@@ -143,12 +143,12 @@ static void auvLista(GfxRect c, float a) {
 static void auvVersao(int i, GfxRect r, float f, float a) {
   const AudioExtCand *c = exCandDaLinha(i); const Stream *st = c ? extFonteIdx(c->indice) : NULL; char sub[224], b[200], q[48]; int dim = 0, at; float cur, com, fc = f > .5f ? 1.0f : 0.0f, z, dir = r.x + r.w - 22;
   if (!c) {
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
     if (exFaixaDaLinha(i) >= 0) exLinhaFaixa(exFaixaDaLinha(i), r.x, r.y - 8, r.w, i == exFoco, a);
 #endif
     return;
   }
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   at = st && (audioext_tocando() || audioext_carregando()) && audioext_marcada(st->url);
 #else
   at = st && (audioext_tocando() || audioext_carregando()) && audioext_marcada_nome(st->url, st->rotulo);
@@ -179,7 +179,7 @@ static void auvExt(GfxRect c, float a) {
       ftv_item_ini(r, f); ftv_linha(r, 24, f, a); ftv_icone(exFxN > 0 || exFxN == -2 ? "pl_audio-lines" : "pl_triangle-alert", r.x + 22, r.y + 32, 28, f, 1, a); ftv_texto(TXT_V2_LN, exFxN > 0 ? exFxRot[i] : s, r.x + 72, r.y + 32, 600, 0, f, 1, a); ftv_item_fim(); }
     return;
   }
-#if !defined(NV_TPK) && !defined(NV_WEBOS)
+#ifndef NV_DOADOR
   if (exEpVisivel()) { exLinhaEp(X, y, 704, a); y += 112; }
   if (exBalN > 1) { const char *rot[4]; char b[4][64]; int q = exBalN < 4 ? exBalN : 4, i0 = exLingua - q / 2; if (i0 > exBalN - q) i0 = exBalN - q; if (i0 < 0) i0 = 0;
     for (int i = 0; i < q; i++) { snprintf(b[i], 64, "%s  %d", exNomeBalde(i0 + i), exBal[i0 + i].cont); rot[i] = b[i]; }

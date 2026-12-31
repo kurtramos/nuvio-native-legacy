@@ -54,7 +54,7 @@ static void hubConfirmarAudio(void) {
   if (audioext_tocando()) video_escolher_audio(i); else escolherAudioLembrando(i);
 }
 static int hubMaisAudio(void) {
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   return extMenu() || tbaVis();
 #else
   return nExtras() > 0;
@@ -63,7 +63,7 @@ static int hubMaisAudio(void) {
 
 // Ha audio de outra versao para oferecer (a mesma regra da lista, que difere por plataforma).
 static int hubTemOutra(void) {
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
   return extAllN > 0 || audioOutraVersao();
 #else
   return extEntradaVisivel() || audioOutraVersao();
@@ -254,7 +254,7 @@ static void hubAgir(int id) {
     case HI_VOL: hub.regua = id; hub.antes = hubRegI(); hub.reg = (float)hub.antes; break;
     case HI_NOITE: { int max = modonoite_capacidade() == MN_CAP_PROCESSA ? 2 : 1; if (ajustes_modo_noite() >= max) passoNoite(-2); else passoNoite(1); break; }
     case HI_OUTRA: hubSair();
-#if defined(NV_TPK) || defined(NV_WEBOS)
+#ifdef NV_DOADOR
       exAbrir(-1);
 #else
       exAbrir();
