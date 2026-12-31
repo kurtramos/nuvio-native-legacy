@@ -492,41 +492,6 @@ namespace NuvioTpk
             try { NvVid.Voltou(); } catch (EntryPointNotFoundException) { }
         }
 
-        // #resume (Home/sono e volta): ANTES do Parar, o C fica sabendo que o
-        // player vai ser parado e em que ms ele estava. A amostra do Tique pode
-        // ser velha (consulta lenta), entao soma o tempo desde ela se tocava
-        // (teto 5 s). Nenhuma chamada no player: o #412 segue intacto.
-        public void AvisarFundo()
-        {
-            int ms; string como;
-            lock (trocaTrava)
-            {
-                ms = posMs;
-                long ts = Volatile.Read(ref posAmostraTs);
-                if (player == null) { ms = -1; como = "no player"; }
-                else if (acabou) como = "ended";
-                else if (ts != 0)
-                {
-                    long dt = (Stopwatch.GetTimestamp() - ts) * 1000 / Stopwatch.Frequency;
-                    if (dt < 0) dt = 0;
-                    if (dt > 5000) dt = 5000;
-                    ms += (int)dt;
-                    como = "sample + " + dt + " ms";
-                }
-                else if (posParadoMs >= 0) { ms = posParadoMs; como = "paused at"; }
-                else como = "last position (no running sample)";
-            }
-            Log("[fundo] host stops the player for background at " + ms + " ms (" + como + ")");
-            try { NvVid.Suspenso(ms); } catch (EntryPointNotFoundException) { }
-        }
-
-        // O app voltou a tela: o C reabre o que AvisarFundo marcou.
-        public void Voltou(string deOnde)
-        {
-            Log("[fundo] app back on screen (" + deOnde + ")");
-            try { NvVid.Voltou(); } catch (EntryPointNotFoundException) { }
-        }
-
         // VOLUME DO TRAILER (#281: S90C, Tizen 9, trailer sem som com o ajuste
         // de som ligado). So o trailer pede volume (trailer.c); o filme nunca
         // pede e segue intocado. O pedido chega logo depois do Abrir, com o

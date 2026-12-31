@@ -3902,8 +3902,9 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
     if (c.nBaldes == 0)
       for (i = 0; i < c.nOrigens; i++) {
         const AddonPedido *o = &c.origens[i];
+        // Ninguem mais para perguntar: quem ficou mudo tambem volta. Pular aqui
+        // deixava a busca sem addon nenhum por 10 min depois de uma queda da rede.
         if (!candidatoStream(o, tipo, id)) continue;
-        if (o->pularAte && (int)(o->pularAte - SDL_GetTicks()) > 0) continue;
         c.baldes[c.nBaldes++].idx = i;
       }
   }

@@ -1138,7 +1138,7 @@ static int atender(int c, void *ssl, int *erros) {
     ok = strlen(p) == 4 && ((p[0] ^ pin[0]) | (p[1] ^ pin[1]) | (p[2] ^ pin[2]) | (p[3] ^ pin[3])) == 0;
     memset(p, 0, sizeof p);
     if (!ok) {
-      char av[200];
+      char av[384];
       memset(corpo, 0, temCorpo);
       if (++tentativas >= CEL_PIN_TENTATIVAS) {
         pthread_mutex_lock(&trava);
@@ -1340,7 +1340,7 @@ int celular_abrir_filme(const char *titulo, const char *destino) {
     "$('q').onpointerup=$('q').onpointercancel=function(){p0=0};"
     "$('k').onclick=function(){show('n',0);show('o',0);show('b',1);$('k').disabled=true;var r=new XMLHttpRequest();"
     "function fim(ok){show('b',0);$('k').disabled=false;show(ok?'o':'n',1);if(ok)show('k',0)}"
-    "r.open('POST',location.pathname.replace(/\/$/,'')+'/f?i='+Math.round(+$('r').value)+'&d='+Math.round(L)+'&x='+Math.round(X*1000)+'&y='+Math.round(Y*1000));"
+    "r.open('POST',location.pathname.replace(/\\/$/,'')+'/f?i='+Math.round(+$('r').value)+'&d='+Math.round(L)+'&x='+Math.round(X*1000)+'&y='+Math.round(Y*1000));"
     "r.setRequestHeader('Content-Type','application/octet-stream');"
     "r.upload.onprogress=function(e){$('b').firstChild.style.width=100*e.loaded/e.total+'%'};"
     "r.onload=function(){fim(r.status==200)};r.onerror=function(){fim(0)};r.send(F)}</script></body></html>", sizeof h - strlen(h) - 1);

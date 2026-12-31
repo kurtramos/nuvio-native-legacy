@@ -128,11 +128,8 @@ int moviebuffer_url(const char *s,const char *h,int m,char *o,size_t n) {
 int moviebuffer_url_inicio(const char *s,const char *h,int m,char *o,size_t n,int d) {
   (void)s;(void)h;(void)m;(void)o;(void)n;movie_direct=d;return 0;
 }
-static int movie_ready;
-int moviebuffer_ready(void) { return movie_ready; }
 int moviebuffer_info(DtsBufferInfo *out) { *out=movie_snapshot;return movie_active; }
 void moviebuffer_stop(void) { movie_stops++;movie_stop_session=sessao;movie_active=0; }
-void dts_playback_next_seamless(int on) { (void)on; }
 static DtsPlaybackStatus pump_status;
 static const char *pump_events[8];
 static int pump_read, pump_count;
@@ -425,36 +422,24 @@ int main(void) {
   };
   eventoPayload("{\"error\":{\"errorCode\":200,\"errorText\":\"Audio Codec Not Supported\"}}",sessao);
   assert(audioNaoSup && !video_faixa_dts(video_audio(audioAtual)));
-  completarAudioMkv(tracks,3,audioMkvEpoch);
-  assert(nAudio == 0 && audioMkvPending); /* probe publishes metadata only */
-  audioMkvAplicar();
+  completarAudioMkv(tracks,3);
   assert(nAudio == 1 && audioAtual == 0 && video_faixa_dts(video_audio(0)) > 0);
   assert(audioNaoSup && video_faixa_dts(video_audio(audioAtual))); /* fallback trigger */
   assert(!strcmp(faixaAudio[0].codec,"dts") && faixaAudio[0].canais == 6);
-  assert(faixaAudio[0].numero == -1 && faixaAudio[0].stream_index == -1 &&
-         faixaAudio[0].stream_id == 2 && faixaAudio[0].ordinalMkv == 0);
-  /* Distinct file TrackNumbers recover multiple omitted DTS tracks safely. */
-  audioMkvNovaFonte();
+  assert(faixaAudio[0].stream_index == -1 && faixaAudio[0].stream_id == -1);
+  /* Empty arrays also stay empty; multiple hidden tracks are ambiguous. */
   eventoPayload("{\"sourceInfo\":{\"audioTrackInfo\":[],\"videoTrackInfo\":[{\"codec\":\"H264\"}],\"subtitleTrackInfo\":[]}}",sessao);
   assert(nAudio == 0 && nLeg == 0);
-  tracks[2] = (MkvFaixa){.numero=3,.tipo=2,.codec="A_DTS"};
-  completarAudioMkv(tracks,3,audioMkvEpoch);assert(nAudio == 0);
-  audioMkvAplicar();assert(nAudio == 2);
-  assert(faixaAudio[0].stream_id == 2 && faixaAudio[1].stream_id == 3);
-  assert(faixaAudio[0].numero == -1 && faixaAudio[1].numero == -1);
+  tracks[2] = (MkvFaixa){.tipo=2,.codec="A_DTS"};
+  completarAudioMkv(tracks,3);assert(nAudio == 0);
   /* Error 200 also covers TrueHD; it must not trigger a DTS conversion. */
-  audioMkvNovaFonte();nAudio=0;
   snprintf(tracks[1].codec,sizeof tracks[1].codec,"A_TRUEHD");
   snprintf(tracks[1].nome,sizeof tracks[1].nome,"TrueHD");
-  completarAudioMkv(tracks,2,audioMkvEpoch);audioMkvAplicar();
-  assert(nAudio == 1 && !video_faixa_dts(video_audio(0)));
-  assert(!strcmp(faixaAudio[0].codec,"A_TRUEHD"));
+  completarAudioMkv(tracks,2);assert(nAudio == 1 && !video_faixa_dts(video_audio(0)));
   /* Real native audio remains authoritative; iteration stops at the array. */
   eventoPayload("{\"sourceInfo\":{\"audioTrackInfo\":[{\"codec\":\"aac\",\"channels\":2}],\"videoTrackInfo\":[{\"codec\":\"H264\"}],\"subtitleTrackInfo\":[]}}",sessao);
   assert(nAudio == 1 && !strcmp(faixaAudio[0].codec,"aac"));
-  completarAudioMkv(tracks,2,audioMkvEpoch);audioMkvAplicar();
-  assert(!strcmp(faixaAudio[0].codec,"aac"));
-  audioMkvNovaFonte();
+  completarAudioMkv(tracks,2);assert(!strcmp(faixaAudio[0].codec,"aac"));
   nAudio = nLeg = 0; audioNaoSup = 0;
 
   /* Native DTS is preferred even with fallback enabled. An unsupported error
@@ -557,7 +542,6 @@ int main(void) {
   pump_count=3;pump_read=0;
   bombearDts();assert(pump_read==0 && !video_pronto() && !video_decoder_anunciou());
   pump_status.prepared=pump_status.native_loaded=pump_status.revision=1;
-  pump_status.load_revision=1;
   pump_status.info.width=1920;pump_status.info.height=1080;
   snprintf(pump_status.media_id,sizeof pump_status.media_id,"exported-dts-media");
   bombearDts();
@@ -574,7 +558,6 @@ int main(void) {
   int old_windows=exported_windows;
   bombearDts();assert(pump_read==0 && exported_windows==old_windows);
   pump_status.prepared=pump_status.native_loaded=1;pump_status.revision=2;
-  pump_status.load_revision=2;
   snprintf(pump_status.media_id,sizeof pump_status.media_id,"recovered-dts-media");
   bombearDts();
   assert(pump_read==3 && dtsRevisao==2 && !strcmp(midia,"recovered-dts-media"));

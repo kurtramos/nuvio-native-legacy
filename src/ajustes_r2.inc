@@ -460,15 +460,21 @@ static void r2Linha(int i, GfxRect r, int foco, int aberta, float a) {
     return;
   }
   if (inativa(it->op) || ajLinhaAviso(i)) a *= 0.5f;
+  const char *rot = i18n(rotuloOpcao(it->op));
+  float nome = (float)txt_largura(AJ_TEXTO(TXT_G23B), rot), novo = AJ_NOSSA(it->op) ? pgNovo(0, 0, 0, 0) : 0;
   { // O valor tem ate 216. Se o nome nao cabe ao lado, ele quebra em duas linhas
     // (uns 60% da largura) e o valor fica com o resto, nunca menos de 120.
-    float nome = (float)txt_largura(AJ_TEXTO(TXT_G23B), i18n(rotuloOpcao(it->op))), larg = xd - 32.0f - 16.0f - tx - nome;
+    float larg = xd - 32.0f - 16.0f - tx - nome;
     if (larg < 216.0f && larg < (float)txt_largura(AJ_TEXTO(TXT_AJ_ITEM), textoValor(it->op))) larg += nome * 0.4f;
     if (larg < 120.0f) larg = 120.0f;
     if (larg > 216.0f && ajTipo(it->op) != AJL_LER) larg = 216.0f;
     w = r2Valor(it->op, xd, yc, larg, foco, a); }
   ajIcone(r2Icone(it->op), r.x + 20.0f, yc - 13.0f, 26.0f, (foco ? 1.0f : 0.88f) * a);
-  r2Rotulo(i18n(rotuloOpcao(it->op)), foco, tx, yc, xd - w - 16.0f - tx, (foco ? 1.0f : 0.88f) * a);
+  r2Rotulo(rot, foco, tx, yc, xd - w - 16.0f - tx, (foco ? 1.0f : 0.88f) * a);
+  // O selo "Novo" do que o Legacy+ acrescentou, como nas outras listas. So ao lado
+  // de um nome de uma linha; medido em negrito, para nao sumir quando o foco chega.
+  if (novo > 0 && tx + nome + novo <= xd - w - 16.0f)
+    pgNovo(tx + (float)txt_largura(AJ_TEXTO(foco ? TXT_G23B : TXT_AJ_ITEM), rot), yc, r2Tinta, (foco ? 1.0f : 0.88f) * a);
 }
 
 // --- COLUNAS DE LISTA ---------------------------------------------------------------

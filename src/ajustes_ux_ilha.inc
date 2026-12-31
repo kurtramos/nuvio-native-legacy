@@ -1444,7 +1444,7 @@ static void ajPontEdPasso(int d, int b) {
   uxRodape = 0; uxPendente = limita(uxOp, uxPendente + d * OPCOES[uxOp].passo);
 }
 static void aj2RodapeEditor(GfxRect m, float colW, const AjDica *d, int n) {
-  float y = m.y + m.h - 40 - 64;
+  float y = m.y + m.h - 40 - 64, pil = 0;
   if(uxMulti(uxOp) && ajPontEditor)
     ajToqueBotoes(m.x+m.w-52.0f,y+32.0f,1.0f);
 #ifdef NV_TOUCH_UI
@@ -1458,6 +1458,7 @@ static void aj2RodapeEditor(GfxRect m, float colW, const AjDica *d, int n) {
     int foco=uxRodape==1;
     TxtLinha t = foco ? ajTxtT(TXT_V2_SEG, "Restaurar padrão") : ajTxt(TXT_V2_SEG, "Restaurar padrão");
     float w = 24 + 24 + 10 + t.w + 24;
+    pil = w + 24;
     if (ajPontEditor) ponteiro_alvo(m.x + 52, y, w, 64, ajPontEdRodape, NULL, 0, 0);
     if (foco) ajPilulaAcento((GfxRect){ m.x + 52, y, w, 64 }, 32, 1);
     else ajNeutro((GfxRect){ m.x + 52, y, w, 64 }, 32, 0.08f, AJ_CHIP_SOL, 1);
@@ -1469,6 +1470,8 @@ static void aj2RodapeEditor(GfxRect m, float colW, const AjDica *d, int n) {
   if (ajPontEditor && (ajTelaCheia() || uxOp == AJ_INTERFACE_MODO)) return;
 #endif
   { float w = aj2DicasLinha(d, n, 0, 0, TXT_V2_KBD18, 36, 40, 11, TXT_V2_24, 10, 24, 0, 1);
+    // Painel estreito: a primeira dica (as setas) cede o lugar ao botao, em vez de ficar por baixo dele.
+    while (n > 1 && w > colW - pil) { d++; n--; w = aj2DicasLinha(d, n, 0, 0, TXT_V2_KBD18, 36, 40, 11, TXT_V2_24, 10, 24, 0, 1); }
     aj2DicasLinha(d, n, m.x + 52 + colW - w, y + 32, TXT_V2_KBD18, 36, 40, 11, TXT_V2_24, 10, 24, 1, 1); }
 }
 // A ordem real da Home ao lado do limite (gr-wrap: padding 20 24, linhas de

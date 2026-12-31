@@ -23,7 +23,7 @@ static void cabecalho(const E21Quadro *q) {
     curva(0, 310, m ? t * 1000 : q->tempoTela);
   float dy = (1 - entrada) * 16, a = entrada;
   login_logo_desenhar_em((GfxRect){64, 51, 64, 64}, 1);
-  texto("Nuvio Legacy", TXT_VOD_30S, .95f, 145, 84, 320, ESQ, NV_E21_BRANCO, 1);
+  texto("Nuvio Legacy+", TXT_VOD_30S, .95f, 145, 84, 320, ESQ, NV_E21_BRANCO, 1);
   texto(q->selo, TXT_VOD_21M, 1, 1010, 85, 795, DIR,
         q->atualizacao ? NV_E21_SELO : NV_E21_APOIO, 1);
   estreia21_ui_titulo(q->titulo, p ? 117 : 119, (p ? 178 : m ? 188 : 212) + dy, p ? 65 : 72,

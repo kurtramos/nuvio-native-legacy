@@ -797,7 +797,9 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   // O CARTAO EM FOCO, sem `discard`, sem contain e sem os veus dos perfis: o miolo
   // opaco (varMiolo) sai sem mistura e a GPU nem sombreia o fundo e a sombra que
   // ele esconde. O mesmo pixel do corpo inteiro.
-  "#elif defined(NV_VAR_FOCO)\n"
+  // #else + #ifdef and not #elif: the YaGL driver (Samsung's emulator) crashes on it.
+  "#else\n"
+  "#ifdef NV_VAR_FOCO\n"
   "void main(){\n"
   "  float d = sdf(vUv, uRaio, uAspect);\n"
   "  vec3 cor = texture2D(uTex, clamp(cover(vUv), 0.0, 1.0), NV_NIT).rgb;\n"
@@ -906,6 +908,7 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  }\n"
   "  gl_FragColor = uVeu.x < 0.0 ? nv_dither(cor, m * uCor.a) : vec4(cor, m * uCor.a);\n"
   "}\n"
+  "#endif\n"
   "#endif\n",
 
   // GFX_SOMBRA — mancha difusa atras do item em foco

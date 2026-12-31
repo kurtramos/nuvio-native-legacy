@@ -2713,6 +2713,7 @@ static void desenhaRodape(float dy, float a) {
   float x = SP_LISTA_X0 + 16.0f, y = SP_CORPO_Y + corpoH - SP_RODAPE_H + 14.0f + dy;
   int recente = painel == P_LISTA && focoL >= 0 && focoL < nLin && lin[focoL].tipo == L_RECENTE;
   if (layout_tv_ativo()) {   // no pe da tela; some se o texto grande encostar a ilha nele
+    if (celb_aberto() && celb_dono() == CELB_SPOT) return;   // o cartao do celular diz as proprias teclas
     x = SP_BX;
     y = NV_TELA_H - SP_R(71) - 14.0f + dy;
     if (SP_CORPO_Y + corpoH > y - SP_R(8)) return;

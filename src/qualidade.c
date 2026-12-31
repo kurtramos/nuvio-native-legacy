@@ -411,7 +411,15 @@ static void linhaTexto(char *t, size_t nt, char *d, size_t nd, const char **ic, 
 }
 static void roda(const char *ic, float x, float yc, float l, unsigned cor, float a) {
   int gira = !strcmp(ic, "aj_loader-circle") && !ajustes_animacoes_reduzidas();
-  if (gira) gfx_girar((float)(SDL_GetTicks() % 1100u) / 1100.0f * 6.2831853f, x + l * 0.5f, yc);
+  if (gira) {
+    // The pivot is in screen units: the group transform moves the icon but not
+    // the pivot (as in movfoco_icone), and the circle left its pill while the
+    // title page was still a card.
+    GfxTransforma t = gfx_transforma_ler();
+    float cx = x + l * 0.5f, cy = yc;
+    if (t.on) { cx = t.ox + (cx - t.ox) * t.s + t.dx; cy = t.oy + (cy - t.oy) * t.s + t.dy; }
+    gfx_girar((float)(SDL_GetTicks() % 1100u) / 1100.0f * 6.2831853f, cx, cy);
+  }
   icone(ic, x, yc, l, cor, a);
   if (gira) gfx_sem_girar();
 }

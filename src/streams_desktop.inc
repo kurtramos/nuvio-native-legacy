@@ -76,8 +76,11 @@ static void folhaDesktopLinha(const Stream *s,int i,GfxRect r,int sel,float a,Ui
   }
   float expanded=sel?abreFoco:0;
   if(ajustes_fonte_texto_addon()) {
-    float top=blocoAddon(s,x,cy,cw,sel?235:215,a);
-    cy+=top;
+    // Same heights as alturaLinha: the desktop row always shows the whole text.
+    float bt,bf,bc;
+    addonAlturas(i,cw,&bt,&bf,&bc);
+    blocoAddon(i,x,cy,cw,sel,s->naoVideo || (!canalFolha && stream_vod_falhou_ha(i)>=0),1.0f,a);
+    cy+=fmaxf(bt+8,72)+bf;
     float fitH=expanded>.02f ? fitLinhas(i)*FOLHA_FIT_H : 0;
     float fH=desenharFaixas(s,x,cy,cw,sel,a);
     cy+=fH;
