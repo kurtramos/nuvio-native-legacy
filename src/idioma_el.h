@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Άνοιγμα λίστας"),
   T("Abrir na TV", "Άνοιγμα στην τηλεόραση"),
   T("Abrir no Comparar", "Άνοιγμα στη Σύγκριση"),
+  T("Abrir no SmartTube", "Άνοιγμα στο SmartTube"),
   T("Abrir no YouTube", "Άνοιγμα στο YouTube"),
   T("Abrir no app", "Άνοιγμα στην εφαρμογή"),
   T("Abrir no celular", "Άνοιγμα στο κινητό"),

@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Lista megnyitása"),
   T("Abrir na TV", "Megnyitás a tévén"),
   T("Abrir no Comparar", "Nyitás: Összehasonlítás"),
+  T("Abrir no SmartTube", "Megnyitás a SmartTube-ban"),
   T("Abrir no YouTube", "Megnyitás a YouTube-ban"),
   T("Abrir no app", "Megnyitás az appban"),
   T("Abrir no celular", "Megnyitás a telefonon"),

@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Llista oberta"),
   T("Abrir na TV", "Obre a la televisió"),
   T("Abrir no Comparar", "Obre a Compara"),
+  T("Abrir no SmartTube", "Obre a SmartTube"),
   T("Abrir no YouTube", "Obre a YouTube"),
   T("Abrir no app", "Open in app"),
   T("Abrir no celular", "Obre al teu telèfon"),

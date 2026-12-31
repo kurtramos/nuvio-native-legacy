@@ -103,6 +103,8 @@ static inline int legacytube_bloqueio(const char *e) {
 int  legacytube_recusado(LtItem *it);
 // The video in the YouTube app of this device (its page in the store when there is none). 0 = nothing opened.
 int  legacytube_abrir_fora(const LtItem *it);
+// The same in SmartTube. NULL only asks: 1 = it is installed.
+int  legacytube_abrir_smarttube(const LtItem *it);
 // A fileira de parada (kiosk de musica/filmes) veio de OUTRO pais, porque o
 // YouTube Charts nao tem parada do pais pedido (PH, SG, MY, TH, VN...): 1 e o
 // codigo dele em `dst` ("US"); a tela mostra "Em alta · US". 0 = pais pedido.

@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Ouvrir la liste"),
   T("Abrir na TV", "Ouvrir sur la TV"),
   T("Abrir no Comparar", "Ouvrir dans Comparer"),
+  T("Abrir no SmartTube", "Ouvrir dans SmartTube"),
   T("Abrir no YouTube", "Ouvrir dans YouTube"),
   T("Abrir no app", "Ouvrir dans l'app"),
   T("Abrir no celular", "Ouvrir sur le téléphone"),

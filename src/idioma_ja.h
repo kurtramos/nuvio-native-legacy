@@ -1639,6 +1639,7 @@
   T("Abrir lista", "リストを開く"),
   T("Abrir na TV", "テレビで開く"),
   T("Abrir no Comparar", "比較で開く"),
+  T("Abrir no SmartTube", "SmartTubeで開く"),
   T("Abrir no YouTube", "YouTubeで開く"),
   T("Abrir no app", "アプリで開く"),
   T("Abrir no celular", "スマートフォンで開く"),

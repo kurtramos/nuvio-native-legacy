@@ -1639,6 +1639,7 @@
   T("Abrir lista", "فتح القائمة"),
   T("Abrir na TV", "فتح على التلفاز"),
   T("Abrir no Comparar", "فتح في المقارنة"),
+  T("Abrir no SmartTube", "فتح في SmartTube"),
   T("Abrir no YouTube", "فتح في YouTube"),
   T("Abrir no app", "فتح في التطبيق"),
   T("Abrir no celular", "افتح على هاتفك"),

@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Отвори списъка"),
   T("Abrir na TV", "Отвори на телевизора"),
   T("Abrir no Comparar", "Отвори в Сравнение"),
+  T("Abrir no SmartTube", "Отвори в SmartTube"),
   T("Abrir no YouTube", "Отвори в YouTube"),
   T("Abrir no app", "Отвори в приложението"),
   T("Abrir no celular", "Отвори на телефона"),

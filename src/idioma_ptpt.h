@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Abrir lista"),
   T("Abrir na TV", "Abrir na TV"),
   T("Abrir no Comparar", "Abrir no Comparar"),
+  T("Abrir no SmartTube", "Abrir no SmartTube"),
   T("Abrir no YouTube", "Abrir no YouTube"),
   T("Abrir no app", "Abrir na app"),
   T("Abrir no celular", "Abrir no telemóvel"),

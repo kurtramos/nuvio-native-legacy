@@ -1639,6 +1639,7 @@
   { "Abrir lista", "Open list" },
   { "Abrir na TV", "Open on TV" },
   { "Abrir no Comparar", "Open in Compare" },
+  { "Abrir no SmartTube", "Open in SmartTube" },
   { "Abrir no YouTube", "Open in YouTube" },
   { "Abrir no app", "Open in app" },
   { "Abrir no celular", "Open on your phone" },

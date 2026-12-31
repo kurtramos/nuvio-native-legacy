@@ -83,6 +83,7 @@ int  android_volumes_externos(char *dst, size_t n);
 // pelo chamador), NULL se falhou. Abrir/loja: 1 = abriu.
 char *android_listar_apps(void);
 int android_abrir_app(const char *pacote);
+int android_abrir_smarttube(const char *id);             // the same in SmartTube; "" only asks whether it is installed
 int android_abrir_youtube(const char *id);               // a video in the YouTube app; without it, its page in the store
 int android_botao(char *d, size_t n);                    // the next line about a remote button (ctlbotoes.h), 0 = none
 int android_botoes_definir(const char *lista);           // "0|1\n" + bt_presos()

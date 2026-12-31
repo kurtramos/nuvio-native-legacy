@@ -1640,6 +1640,7 @@
   T("Abrir lista", "목록 열기"),
   T("Abrir na TV", "Open on TV"),
   T("Abrir no Comparar", "Open in Compare"),
+  T("Abrir no SmartTube", "SmartTube에서 열기"),
   T("Abrir no YouTube", "YouTube에서 열기"),
   T("Abrir no app", "앱에서 열기"),
   T("Abrir no celular", "휴대폰에서 열기"),

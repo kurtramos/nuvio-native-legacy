@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Mở danh sách"),
   T("Abrir na TV", "Mở trên TV"),
   T("Abrir no Comparar", "Mở trong So sánh"),
+  T("Abrir no SmartTube", "Mở trong SmartTube"),
   T("Abrir no YouTube", "Mở trong YouTube"),
   T("Abrir no app", "Mở trong ứng dụng"),
   T("Abrir no celular", "Mở trên điện thoại"),

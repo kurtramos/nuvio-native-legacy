@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Deschide lista"),
   T("Abrir na TV", "Deschide pe televizor"),
   T("Abrir no Comparar", "Deschide în Compară"),
+  T("Abrir no SmartTube", "Deschide în SmartTube"),
   T("Abrir no YouTube", "Deschide în YouTube"),
   T("Abrir no app", "Deschide în aplicație"),
   T("Abrir no celular", "Deschide pe telefon"),

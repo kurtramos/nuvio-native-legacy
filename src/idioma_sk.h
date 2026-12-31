@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Otvoriť zoznam"),
   T("Abrir na TV", "Otvoriť na TV"),
   T("Abrir no Comparar", "Otvoriť v Porovnaní"),
+  T("Abrir no SmartTube", "Otvoriť v SmartTube"),
   T("Abrir no YouTube", "Otvoriť v YouTube"),
   T("Abrir no app", "Otvoriť v aplikácii"),
   T("Abrir no celular", "Otvoriť v telefóne"),

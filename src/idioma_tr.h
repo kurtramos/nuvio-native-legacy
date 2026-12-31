@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Listeyi aç"),
   T("Abrir na TV", "TV'de aç"),
   T("Abrir no Comparar", "Karşılaştır'da aç"),
+  T("Abrir no SmartTube", "SmartTube'da aç"),
   T("Abrir no YouTube", "YouTube'da aç"),
   T("Abrir no app", "Uygulamada aç"),
   T("Abrir no celular", "Telefonda aç"),

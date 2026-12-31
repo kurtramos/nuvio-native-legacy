@@ -1639,6 +1639,7 @@
   T("Abrir lista", "開啟清單"),
   T("Abrir na TV", "在電視上開啟"),
   T("Abrir no Comparar", "在比較中開啟"),
+  T("Abrir no SmartTube", "在 SmartTube 中開啟"),
   T("Abrir no YouTube", "在 YouTube 中開啟"),
   T("Abrir no app", "在應用程式中開啟"),
   T("Abrir no celular", "在手機上開啟"),

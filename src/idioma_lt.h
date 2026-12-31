@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Atidaryti sąrašą"),
   T("Abrir na TV", "Atidaryti televizoriuje"),
   T("Abrir no Comparar", "Atverti palyginime"),
+  T("Abrir no SmartTube", "Atidaryti „SmartTube“"),
   T("Abrir no YouTube", "Atidaryti „YouTube“"),
   T("Abrir no app", "Atidaryti programėlėje"),
   T("Abrir no celular", "Atidaryti telefone"),

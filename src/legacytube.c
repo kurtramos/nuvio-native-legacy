@@ -377,6 +377,14 @@ int legacytube_recusado(LtItem *it) {
   pthread_mutex_unlock(&trava);
   return r;
 }
+int legacytube_abrir_smarttube(const LtItem *it) {
+#ifdef NV_ANDROID
+  return (!it || it->id[0]) && android_abrir_smarttube(it ? it->id : "");
+#else
+  (void)it;
+  return 0;
+#endif
+}
 int legacytube_abrir_fora(const LtItem *it) {
 #ifdef NV_ANDROID
   return it && it->id[0] && android_abrir_youtube(it->id);

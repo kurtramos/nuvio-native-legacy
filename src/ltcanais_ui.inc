@@ -509,14 +509,15 @@ static int canProgEm(int ch, const CanLista *l, long long t, LtcnProg *o) {
 
 // --- o menu do OK ---------------------------------------------------------------------------
 static void canMenu(void) {
-  static const int ordem[] = { AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_YOUTUBE, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA };
+  static const int ordem[] = { AC_C_PAUSA, AC_C_GUIA, AC_C_PLAYER, AC_C_PAGINA, AC_C_VIDEO, AC_YOUTUBE, AC_SMARTTUBE, AC_C_INICIO, AC_C_BUSCA, AC_C_BIB, AC_C_AJUSTES, AC_C_CONTA };
   menuDaPagina = menuRecusado = 0; menuN = 0; menuFoco = 0; menuAberto = 1;
   memset(&menuItem, 0, sizeof menuItem);
   if (can.it.id[0]) menuItem = can.it;
   else snprintf(menuItem.titulo, sizeof menuItem.titulo, "%s", canNome(can.sel));
   for (size_t i = 0; i < sizeof ordem / sizeof ordem[0]; i++) {
     int a = ordem[i];
-    if (!can.it.id[0] && (a == AC_C_PAUSA || a == AC_C_PAGINA || a == AC_C_VIDEO || a == AC_YOUTUBE)) continue;
+    if (!can.it.id[0] && (a == AC_C_PAUSA || a == AC_C_PAGINA || a == AC_C_VIDEO || a == AC_YOUTUBE || a == AC_SMARTTUBE)) continue;
+    if (a == AC_SMARTTUBE && !legacytube_abrir_smarttube(NULL)) continue;
     if (a == AC_C_PLAYER && (faixaSegura() || !(noAr(&can.it) && player_mini_pagina_ativo()))) continue;
     menuAcoes[menuN++] = a;
   }

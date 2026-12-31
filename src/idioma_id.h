@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Buka daftar"),
   T("Abrir na TV", "Buka di TV"),
   T("Abrir no Comparar", "Buka di Bandingkan"),
+  T("Abrir no SmartTube", "Buka di SmartTube"),
   T("Abrir no YouTube", "Buka di YouTube"),
   T("Abrir no app", "Buka di aplikasi"),
   T("Abrir no celular", "Buka di ponsel"),

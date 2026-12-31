@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Otvori listu"),
   T("Abrir na TV", "Otvori na TV-u"),
   T("Abrir no Comparar", "Otvori u Poređenju"),
+  T("Abrir no SmartTube", "Otvori u SmartTubeu"),
   T("Abrir no YouTube", "Otvori u YouTubeu"),
   T("Abrir no app", "Otvori u aplikaciji"),
   T("Abrir no celular", "Otvori na telefonu"),

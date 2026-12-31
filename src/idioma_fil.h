@@ -1639,6 +1639,7 @@
   T("Abrir lista", "Buksan ang listahan"),
   T("Abrir na TV", "Open on TV"),
   T("Abrir no Comparar", "Open in Compare"),
+  T("Abrir no SmartTube", "Buksan sa SmartTube"),
   T("Abrir no YouTube", "Buksan sa YouTube"),
   T("Abrir no app", "Buksan sa app"),
   T("Abrir no celular", "Buksan sa phone mo"),
