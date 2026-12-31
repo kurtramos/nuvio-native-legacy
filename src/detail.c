@@ -7629,7 +7629,7 @@ static int mostrarNomeLogo(const CatItem *ci, const char *url, int loaded,
 static void retTxtCentro(TxtEstilo e, const char *s, int r, int g, int b,
                          float cxEh, float ycEh, float fator, float maxwEh, float a) {
   float eh = gfx_escala(), f = retFator(fator), k = retEm(f, eh);
-  TxtLinha l = txt_linha_corta(e, s, r, g, b, 255, maxwEh * k);
+  TxtLinha l = txt_linha_corta_cru(e, s, r, g, b, 255, maxwEh * k);
   txt_desenhar_alpha(l, cxEh * k - l.w * 0.5f, ycEh * k - l.h * 0.5f, a);
   gfx_escala_sair(eh);
 }

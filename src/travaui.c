@@ -1952,7 +1952,7 @@ static void acentoRGB(float *r, float *g, float *b) { ajustes_acento(r, g, b); }
 
 static void linhaTrava(TxtEstilo estilo, const char *texto, float x, float cy,
                        float largura, unsigned cor, float a) {
-  TxtLinha l = txt_linha_corta(estilo, texto, GFX_TOK_BYTES(cor), 255, largura);
+  TxtLinha l = txt_linha_corta_cru(estilo, texto, GFX_TOK_BYTES(cor), 255, largura);
   txt_desenhar_alpha(l, x, cy - l.h * .5f, GFX_TOK_A(cor) * a);
 }
 

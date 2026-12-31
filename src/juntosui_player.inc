@@ -1713,7 +1713,7 @@ static void f10p_desenhar_painel(F10UiCtx *ctx, const JsMotor *m) {
                                    avUrl, avNome, eu ? "nuvio:eu" : it->member_id, eu ? 0 : i,
                                    (p && !p->on) ? itemA * 0.48f : itemA);
       {
-        const F10Rotulo ln = f10_rotulo(TXT_PAPEL_BODY_L, TXT_PAPEL_LABEL, nomeExib, bw - 90.0f, f);
+        i18n_pausar(1); const F10Rotulo ln = f10_rotulo(TXT_PAPEL_BODY_L, TXT_PAPEL_LABEL, nomeExib, bw - 90.0f, f); i18n_pausar(0);
         TxtLinha ls = txt_linha_corta(TXT_PAPEL_CAPTION, subBuf, 255, 255, 255, 255, bw - 90.0f);
         f10_rotulo_desenhar(&ln, bx + 74.0f, y + nameOffY, ink, f, itemA);
         txt_desenhar_tom(ls, bx + 74.0f, y + subOffY - (float)ls.h * 0.5f, GFX_TOK_RGB(det), itemA * GFX_TOK_A(det));

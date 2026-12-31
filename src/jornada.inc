@@ -465,7 +465,7 @@ static void jor_filmes(float a, int so) {
         gfx_cor(ponto, .5f, cr, cg, cb, a);
         gfx_icone((GfxRect){cx - 8, 729, 16, 16}, "aj_check", GFX_TOK_RGB(NV_C_GLASS_TINTA), a);
       } else cor(ponto, 13, NV_C_GLASS_SEG_ON, a);
-      centro(PAPEL(BODY_L_STRONG), f.titulo, (GfxRect){cx - w * .5f, 762, w, 36}, PRI, alfa);
+      i18n_pausar(1); centro(PAPEL(BODY_L_STRONG), f.titulo, (GfxRect){cx - w * .5f, 762, w, 36}, PRI, alfa); i18n_pausar(0);
       jor_premio(&ci, e.nivel, &f, s, sizeof s);
       if (f.visto) jor_data(f.quando, s, sizeof s);
       if (!s[0] && f.data > 10000000) snprintf(s, sizeof s, "%ld", f.data / 10000);
@@ -475,7 +475,7 @@ static void jor_filmes(float a, int so) {
   CacaFilme f;
   if (so < 0 && !jorNotas && modo != F07_JOR_PALCO && jor_filme(jorAtual, &f)) {
     char premio[96], onde[64];
-    texto(PAPEL(DISPLAY), f.titulo, F07_JOR_X, 702, F07_JOR_W, PRI, a);
+    i18n_pausar(1); texto(PAPEL(DISPLAY), f.titulo, F07_JOR_X, 702, F07_JOR_W, PRI, a); i18n_pausar(0);
     jor_premio(&ci, e.nivel, &f, premio, sizeof premio);
     snprintf(onde, sizeof onde, i18n("Filme %d de %d"), jdetMap[jorAtual] + 1, caca_n_filmes(jorIdx));
     if (f.data > 10000000) snprintf(s, sizeof s, "%ld · %s%s%s", f.data / 10000, onde, premio[0] ? " · " : "", premio);

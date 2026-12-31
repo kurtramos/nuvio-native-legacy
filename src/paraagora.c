@@ -1400,7 +1400,7 @@ static void motivo(XpEstado *s, float y, float a) {
     u = modal21_bezier(0.2f, 0.8f, 0.2f, 1.0f, u); a *= u; y += 8.0f * (1.0f - u); }
   icone("aj_link", XP_X, y + 13.0f, 24.0f, NV_C_HOME21_C_BDD0FF, a);
   linhaCorta(TXT_PA_KICK, rot, XP_X + 36.0f, y + 13.0f, 464.0f, NV_C_HOME21_C_DCE4F6, a);
-  linhaCorta(TXT_PA_FIO, val, XP_X, y + 55.0f, 500.0f, NV_C_GLASS_FG, a);
+  nomeCorta(TXT_PA_FIO, val, XP_X, y + 55.0f, 500.0f, NV_C_GLASS_FG, a);
   y += 101.0f;
   float w1 = nomeCorta(TXT_PA_CAP, s->obra.titulo, XP_X, y + 14.0f, 205.0f, NV_C_GLASS_FG, a);
   TxtLinha l2 = txt_linha_corta_cru(TXT_PA_CAP, it->o.titulo, 255, 255, 255, 255, 205.0f);
@@ -1550,7 +1550,7 @@ static void fichaDesenhar(float a) {
       snprintf(m, sizeof m, "%.*sx", (int)(q - f), f);
       *q = 0;
       if (f[0]) { linha(TXT_PA_TRILHA, f, dx, cy, NV_C_HOME21_C_CED4DE, al); dx += larg(TXT_PA_TRILHA, m) - larg(TXT_PA_TRILHA, "x"); }
-      dx += linhaCorta(TXT_PA_ESC, dir, dx, cy, 620.0f, NV_C_HOME21_C_FFFFFFFF, al);
+      dx += nomeCorta(TXT_PA_ESC, dir, dx, cy, 620.0f, NV_C_HOME21_C_FFFFFFFF, al);
       if (q[1]) linha(TXT_PA_TRILHA, q + 1, dx, cy, NV_C_HOME21_C_CED4DE, al);
     }
     y += 50.0f;
@@ -1566,7 +1566,7 @@ static void fichaDesenhar(float a) {
     snprintf(n1, sizeof n1, "%s", lig.it[0].o.titulo); snprintf(n2, sizeof n2, "%s", lig.n > 1 ? lig.it[1].o.titulo : "");
     if (lig.total > 2) snprintf(t, sizeof t, i18n("%s, %s e mais %d"), n1, n2, lig.total - 2);
     else snprintf(t, sizeof t, "%s%s%s", n1, n2[0] ? ", " : "", n2);
-    linhaCorta(TXT_PA_KICK2, t, tx, 773.0f + dy, 760.0f, NV_C_HOME21_C_CED4DE, al);
+    nomeCorta(TXT_PA_KICK2, t, tx, 773.0f + dy, 760.0f, NV_C_HOME21_C_CED4DE, al);
   }
 }
 // A capa que viaja: 480 ms na ida, 360 na volta. Um comando novo parte de onde ela estiver.

@@ -451,7 +451,7 @@ static void conquistas(const FdFicha *d){FmConquista cq[4];int n=fm_conquistas(d
   float x=tr>1?1250:680;material((GfxRect){x,465,580,520},28,0,alpha);texto("Como conta",x+28,495,510,TXT_V2_GRUPO,235);bloco("Vale o histórico do Nuvio, do Trakt e do Simkl.",x+28,550,510,3);bloco("Já vi manual só conta se você passou nas perguntas.",x+28,650,510,3);bloco("Série conta quando você viu todos os episódios em que a pessoa aparece.",x+28,750,510,3);bloco("Em ordem pede datas reais. Participações e lançamentos futuros ficam fora.",x+28,860,510,3);}
 static void overlay(const FdFicha *d){drawZona=5;drawItem=0;float x=1130,w=690;const FmCredito *c=selecionado>=0?d->c+selecionado:NULL;
   if(camada==1)plrui_kicker("Opções do título",px(x),py(84),175,178,190,alpha);
-  texto(camada==5?pessoa_nome():c?c->titulo:"",x,108,w,T21_SHEET_TITLE,245);
+  i18n_pausar(1); texto(camada==5?pessoa_nome():c?c->titulo:"",x,108,w,T21_SHEET_TITLE,245); i18n_pausar(0);
   if(camada==5){char *bio=pessoa_bio();if(!bio)return;float height=txt_bloco_cru(TXT_ILHA_SUB,bio,190,195,205,px(x),py(180),w*colunaK(),29,0,0);int pages=(int)(height/(696*linhaK()));if(bioPagina>pages)bioPagina=pages;GfxRect clip=area((GfxRect){x,180,w,696});gfx_recorte(clip.x,clip.y,clip.w,clip.h);txt_bloco_cru(TXT_ILHA_SUB,bio,190,195,205,clip.x,clip.y-bioPagina*clip.h,clip.w,29,alpha,0);gfx_sem_recorte();free(bio);acao("Fechar",NULL,x,935,w);return;}
   if(camada==1){const FmEstado *s=d->st+selecionado;char b[180],e[80],p[240];snprintf(e,sizeof e,i18n("%d de %d episódios"),s->epsVistos,c->eps);
     snprintf(b,sizeof b,"%d",c->ano);snprintf(p,sizeof p,"%s%s%s%s%s",c->personagem,c->personagem[0]?" · ":"",c->ano?b:"",c->ano?" · ":"",c->tv?e:i18n(s->estado==FM_VISTO?"Visto":"Ainda não visto"));

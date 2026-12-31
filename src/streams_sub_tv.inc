@@ -233,7 +233,7 @@ static void fonTvSubPartes(GfxRect c, float X, float dt, int pt, Uint32 agora, f
       snprintf(t, sizeof t, i18n("%d arquivos"), q->nArq); MAIS(t);
       if (q->porque[0]) MAIS(q->porque);
 #undef MAIS
-      ftv_texto(TXT_G23B, q->nome, r.x + 22, r.y + 25, 640 - w, 0, f, 1, a);
+      ftv_texto_cru(TXT_G23B, q->nome, r.x + 22, r.y + 25, 640 - w, 0, f, 1, a);
       ftv_texto(TXT_G18M, b, r.x + 22, r.y + 54, 640 - w, 0, f, .66f, a);
     } else {
       const ParteArq *q = &ptL.arq[ln->idx]; int toca = ln->idx == ptTocando(), num = q->episodio > 0 ? q->episodio : partes_numero(&ptL, ln->idx); float dir = r.x + 682, tx = r.x + 22;
@@ -242,7 +242,7 @@ static void fonTvSubPartes(GfxRect c, float X, float dt, int pt, Uint32 agora, f
       if (toca) { float t = ftv_tinta(f) / 255.0f; for (int j2 = 0; j2 < 4; j2++) { float hb = tocandoAlt(j2, agora); gfx_cor((GfxRect){ dir - 24 + j2 * 6, cy + 9 - hb, 3.5f, hb }, 1.75f / hb, t, t, t, a); } dir -= 40; }
       else if (ln->idx == ptL.atual) { ftv_icone("pl_check", dir - 22, cy, 22, f, .74f, a); dir -= 38; }
       if (num > 0) { snprintf(b, sizeof b, "%d", num); ftv_texto(TXT_G23B, b, tx, cy, 50, 0, f, .74f, a); tx += num > 9 ? 46 : 34; }
-      ftv_texto(TXT_V2_LN, fonTvArqNome(q), tx, cy, dir - tx, 0, f, 1, a);
+      ftv_texto_cru(TXT_V2_LN, fonTvArqNome(q), tx, cy, dir - tx, 0, f, 1, a);
     }
     ftv_item_fim();
   }
@@ -260,7 +260,7 @@ static void fonTvSubDet(GfxRect c, float X, float dt, int pt, float a) {
   rec = gfx_recorte_dentro(c.x, topo - 2, c.w, base - pil - topo + 2);
   y = topo - detRol;
   if (detTit[0]) y += txt_addon_bloco(TXT_V2_LN_B, detTit, x, y, w, 243, a, NULL, topo, base - pil) + 6;
-  if (detProv[0]) { ftv_texto(TXT_G22M, detProv, x, y + 14, w, 0, 0, .66f, a); y += 46; }
+  if (detProv[0]) { ftv_texto_cru(TXT_G22M, detProv, x, y + 14, w, 0, 0, .66f, a); y += 46; }
   y += fonTvBloco("Motivo", detPorque, x, y, w, 1, topo, base - pil, a);
   y += fonTvBloco("StreamFit", detFit, x, y, w, 0, topo, base - pil, a);
   y += fonTvBloco("Áudio", detAudio, x, y, w, 0, topo, base - pil, a);

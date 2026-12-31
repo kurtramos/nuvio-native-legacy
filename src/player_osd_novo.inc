@@ -95,7 +95,7 @@ static int osdnEsquerda(int i) { return i == PLR_PLAY || i == PLR_PROXIMO || i =
 // Texto claro direto sobre o video: sombra curta de 1 px para a cena clara.
 static void osdnTexto(TxtEstilo e, const char *s, float x, float y, float max, int dir, float a) {
   if (!s || !s[0] || a < 0.004f) return;
-  { TxtLinha n = txt_linha_corta(e, s, 0, 0, 0, 255, max), l = txt_linha_corta(e, s, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, max);
+  { TxtLinha n = txt_linha_corta_cru(e, s, 0, 0, 0, 255, max), l = txt_linha_corta_cru(e, s, GFX_TOK_BYTES(NV_C_GLASS_FG), 255, max);
     float xx = dir ? x - (float)l.w : x, yy = y - (float)l.h * 0.5f;
     txt_desenhar_alpha(n, xx, yy + 1.5f, a * 0.45f);
     txt_desenhar_alpha(l, xx, yy, a); }

@@ -81,11 +81,11 @@ static void fonTvLinha(int i, GfxRect r, float f, float luz, float forca, float 
     float k = q * cur, y1 = r.y + 24, y2 = r.y + 53, wg;
     wg = ftv_texto(TXT_V2_LN_B, gb, tr, nota[0] ? y1 : r.y + 36, 200, 1, 0, 1, k);
     if (nota[0]) { float wn = ftv_texto(TXT_G18M, nota, tr, y2, 300, 1, 0, .74f, k); if (wn > wg) wg = wn; }
-    if (fonTvTexto(s)) { snprintf(b, sizeof b, "%s", s->rotulo[0] ? s->rotulo : arquivoDa(s)); for (char *p = b; *p; p++) if ((unsigned char)*p < 32) *p = ' '; ftv_texto(TXT_G22M, b, tx, y1, r.w - 70 - wg, 0, 0, 1, k); }
+    if (fonTvTexto(s)) { snprintf(b, sizeof b, "%s", s->rotulo[0] ? s->rotulo : arquivoDa(s)); for (char *p = b; *p; p++) if ((unsigned char)*p < 32) *p = ' '; ftv_texto_cru(TXT_G22M, b, tx, y1, r.w - 70 - wg, 0, 0, 1, k); }
     else fonTvSelos(s, tx, y1, 24, r.w - 70 - wg, 1, 0, k);
     fonTvEstado(s, i, tx, y2, 0, k);
     snprintf(b, sizeof b, "%s%s%s", prov, idi[0] && prov[0] ? " \xc2\xb7 " : "", idi);
-    ftv_texto(TXT_G20M, b, tx + 24, y2, r.w - 92 - wg, 0, 0, .66f, k);
+    ftv_texto_cru(TXT_G20M, b, tx + 24, y2, r.w - 92 - wg, 0, 0, .66f, k);
   }
   if (com > .01f) {
     float k = q * com, y = r.y + 10 * (1 - com), x; char nome[96], ep[64] = "", rs[16], fx[16], f1[160], f2[128]; int hd; StreamfitResultado fr; StreamfitClasse cl;
@@ -95,7 +95,7 @@ static void fonTvLinha(int i, GfxRect r, float f, float luz, float forca, float 
     if (i == atual) { gfx_sobre_claro = 0; for (int j = 0; j < 4; j++) { float hb = tocandoAlt(j, agora), t = ftv_tinta(fc) / 255.0f; gfx_cor((GfxRect){ x + j * 6, y + 36 - hb, 3.5f, hb }, 1.75f / hb, t, t, t, k); } x += 34; }
     if (nota[0]) { int mel = i == melhorFolha && nOrdem > 1 && (i == atual || i == preferida) && !fitPesada(i); snprintf(b, sizeof b, "%s%s%s", nota, mel ? " \xc2\xb7 " : "", mel ? i18n("Melhor para esta TV") : ""); }
     else { tituloConteudo(s, nome, sizeof nome, ep, sizeof ep); snprintf(b, sizeof b, "%s%s%s", nome, ep[0] ? " \xc2\xb7 " : "", ep); }
-    ftv_texto(TXT_G22M, b, x, y + 28, tr - x, 0, fc, .66f, k);
+    ftv_texto_cru(TXT_G22M, b, x, y + 28, tr - x, 0, fc, .66f, k);
     // 2. a qualidade por extenso e o tamanho
     w = ftv_texto(TXT_PAPEL_DISPLAY, gb, tr, y + 66, 260, 1, fc, 1, k);
     rotuloQualidade(s, rs, sizeof rs, fx, sizeof fx, &hd);
@@ -103,9 +103,9 @@ static void fonTvLinha(int i, GfxRect r, float f, float luz, float forca, float 
     else { int m = badges_fonte_hdr_marca(s->badges); snprintf(b, sizeof b, "%s %s", rs, m >= 0 ? marca_formato_nome((FormatoMarca)m) : fx); }
     if (!strcmp(rs, "?")) snprintf(b, sizeof b, "%s", s->rotulo[0] ? s->rotulo : prov);
     for (char *p = b; *p; p++) if ((unsigned char)*p < 32) *p = ' ';
-    ftv_texto(TXT_PAPEL_DISPLAY, b, tx, y + 66, r.w - 70 - w, 0, fc, 1, k);
+    ftv_texto_cru(TXT_PAPEL_DISPLAY, b, tx, y + 66, r.w - 70 - w, 0, fc, 1, k);
     // 3. as marcas, o idioma, e de onde vem
-    w = ftv_texto(TXT_G22M, prov, tr, y + 114, 240, 1, fc, .74f, k);
+    w = ftv_texto_cru(TXT_G22M, prov, tr, y + 114, 240, 1, fc, .74f, k);
     if (cacheConfirmado(s)) ftv_icone("aj_zap", tr - w - 28, y + 114, 20, fc, 1, k); else fonTvEstado(s, i, tr - w - 24, y + 114, fc, k);
     { float resto = r.w - 44 - w - 48, u = fonTvSelos(s, tx, y + 114, 28, resto, 0, fc, k);
       if (resto - u > 90) ftv_texto(TXT_G22M, idi, tx + u + (u > 0 ? 24 : 0), y + 114, resto - u - 24, 0, fc, .74f, k); }
@@ -126,7 +126,7 @@ static void fonTvLinha(int i, GfxRect r, float f, float luz, float forca, float 
 }
 // Cabecalho de grupo: "4K HDR" a esquerda, quantas fontes a direita.
 static void fonTvGrupo(GfxRect r, const char *nome, const char *sub, int n, float a) {
-  char b[48]; float w = ftv_texto(TXT_V2_LN_B, nome, r.x + 22, r.y + 26, 400, 0, 0, 1, a);
+  char b[48]; float w = (sub ? ftv_texto : ftv_texto_cru)(TXT_V2_LN_B, nome, r.x + 22, r.y + 26, 400, 0, 0, 1, a);
   if (sub) ftv_texto(TXT_G20M, sub, r.x + 34 + w, r.y + 26, 200, 0, 0, .66f, a);
   snprintf(b, sizeof b, i18n(n == 1 ? "%d fonte" : "%d fontes"), n); ftv_texto(TXT_G20M, b, r.x + r.w - 22, r.y + 26, 200, 1, 0, .66f, a);
 }
@@ -185,7 +185,7 @@ static void fonTvAddon(int i, GfxRect r, float f, float forca, float a, Uint32 a
   fonTvProvedor(s, prov, sizeof prov);
   c = fc > .5f && ajustes_player_foco != 2 ? 11 : 243; cd = c == 11 ? 62 : 186;
   if (cur > .01f) {   // duas linhas: o que passa delas fica para o foco
-    float k = q * cur, w = ftv_texto(TXT_V2_LN_B, gb, tr, r.y + 24, 200, 1, 0, 1, k), w2 = ftv_texto(TXT_G18M, nota[0] ? nota : prov, tr, r.y + 53, 280, 1, 0, .74f, k), m = r.w - 70 - fmaxf(w, w2);
+    float k = q * cur, w = ftv_texto(TXT_V2_LN_B, gb, tr, r.y + 24, 200, 1, 0, 1, k), w2 = ftv_texto_cru(TXT_G18M, nota[0] ? nota : prov, tr, r.y + 53, 280, 1, 0, .74f, k), m = r.w - 70 - fmaxf(w, w2);
     if (ajustes_fonte_texto_selos() && fonTvAddonSelos(s)) {
       char rs[300]; int baixo = ajustes_selos_embaixo();
       fonTvAddonResumo(s, rs, sizeof rs);
@@ -202,7 +202,7 @@ static void fonTvAddon(int i, GfxRect r, float f, float forca, float a, Uint32 a
     }
     if (selos && !baixo) { fonTvSelos(s, tx, y + 14, 28, r.w - 230, 1, fc, k); y += 38; }
     w = ftv_texto(TXT_V2_LN_B, gb, tr, y + 16, 200, 1, fc, 1, k); (void)w;
-    ftv_texto(TXT_G18M, prov, tr, y + 46, 180, 1, fc, .70f, k);
+    ftv_texto_cru(TXT_G18M, prov, tr, y + 46, 180, 1, fc, .70f, k);
     y += fmaxf(txt_addon_bloco(TXT_V2_LN_B, s->rotulo, tx, y, FTV_ADDON_W - 190, c, k, NULL, topo, folhaBase), 60.0f) + 6;
     y += txt_addon_bloco(TXT_PG_FIM, s->descricao, tx, y, FTV_ADDON_W, cd, k, NULL, topo, folhaBase);
     if (selos && baixo) fonTvSelos(s, tx, y + 24, 28, r.w - 44, 1, fc, k);
@@ -215,7 +215,7 @@ static void fonTvOnde(GfxRect r, const OndeVer *o, float f, float a) {
   const char *ac = st == ONDE_ABRIR ? "Abrir app" : st == ONDE_LOJA ? "Ver na loja" : st == ONDE_PROCURAR ? "Procurar na loja" : "Disponível neste serviço";
   ftv_linha(r, 24, f, a);
   if (logo) { gfx_rect((GfxRect){ r.x + 14, r.y + 10, 56, 56 }, logo, GFX_CARD, 0, 0, 0, .22f, 1, 1, 1, a); x += 66; }
-  ftv_texto(TXT_V2_LN_B, o->nome, x, r.y + 25, 360, 0, f, 1, a);
+  ftv_texto_cru(TXT_V2_LN_B, o->nome, x, r.y + 25, 360, 0, f, 1, a);
   ftv_texto(TXT_G18M, i18n(o->gratis ? "Grátis / com anúncios" : "Na assinatura"), x, r.y + 54, 360, 0, f, .66f, a);
   ftv_texto(TXT_G22M, i18n(ac), r.x + r.w - 22, r.y + 38, 260, 1, f, .74f, a);
 }

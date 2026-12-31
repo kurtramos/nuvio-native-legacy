@@ -11567,7 +11567,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
     if (f10 && !vodGuia && y + FOLHA_SEC_H + 100.0f > folhaBase + 4.0f) continue;
     if (nv) { if (y + FOLHA_SEC_H >= FOLHA_TOPO - 8 && y <= NV_TELA_H) fonTvGrupo((GfxRect){ lx, y, rw, FOLHA_SEC_H }, lista[serverGroupIndex[group]].provedor, NULL, serverGroupN[group], anim); }
     else if (y + FOLHA_SEC_H >= FOLHA_TOPO - 8 && y <= NV_TELA_H) {
-      txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM,lista[serverGroupIndex[group]].provedor,242,242,240,255,tr-tx-120),tx,y+8,anim);
+      txt_desenhar_alpha(txt_linha_corta_cru(TXT_PAINEL_ITEM,lista[serverGroupIndex[group]].provedor,242,242,240,255,tr-tx-120),tx,y+8,anim);
       char count[48]; snprintf(count,sizeof count,i18n(serverGroupN[group]==1?"%d fonte":"%d fontes"),serverGroupN[group]);
       TxtLinha c=txt_linha(TXT_PG_FIM,count,110,110,108,255); txt_desenhar_alpha(c,tr-c.w,y+12,anim);
     }

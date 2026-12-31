@@ -234,6 +234,10 @@ static TxtEstilo E(float px, int forte) {
   for (int i = 0; i < n; i++) if ((float)(forte ? B[i].c : R[i].c) <= q) k = i;
   return forte ? B[k].e : R[k].e;
 }
+#define txt_linha txt_linha_cru
+#define txt_linha_corta txt_linha_corta_cru
+#define txt_largura txt_largura_cru
+#define txt_bloco_corta txt_bloco_corta_cru
 static float altE(TxtEstilo e) { return (float)txt_linha(e, "Ag", 255, 255, 255, 255).h; }
 static float largE(TxtEstilo e, const char *s) { return (float)txt_largura(e, s); }
 static float T(TxtEstilo e, const char *s, float x, float y, float lim, Cor c, float a) {

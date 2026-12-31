@@ -94,13 +94,13 @@ static void tvIconeSinal(const char *nome, float x, float y, float lado, float a
   gfx_icone((GfxRect){ x, y, lado, lado }, nome, c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, a);
 }
 static float tvLargura(TxtEstilo e, const char *s, unsigned tok) {
-  return (float)txt_linha(e, s, tvR(tok), tvG(tok), tvB(tok), 255).w;
+  return (float)txt_linha_cru(e, s, tvR(tok), tvG(tok), tvB(tok), 255).w;
 }
 // Uma linha cortada em `w`; devolve a largura desenhada.
 static float tvTxt(TxtEstilo e, const char *s, unsigned tok, float x, float y, float w, float a) {
   TxtLinha l;
   if (!s || !s[0] || w <= 0.0f) return 0.0f;
-  l = txt_linha_corta(e, s, tvR(tok), tvG(tok), tvB(tok), 255, w);
+  l = txt_linha_corta_cru(e, s, tvR(tok), tvG(tok), tvB(tok), 255, w);
   txt_desenhar_alpha(l, x, y, GFX_TOK_A(tok) * a);
   return (float)l.w;
 }
@@ -114,7 +114,7 @@ static void tvPar(TxtEstilo e0, unsigned t0, TxtEstilo e1, unsigned t1, const ch
 static float tvTxtDir(TxtEstilo e, const char *s, unsigned tok, float xDir, float y, float w, float a) {
   TxtLinha l;
   if (!s || !s[0] || w <= 0.0f) return 0.0f;
-  l = txt_linha_corta(e, s, tvR(tok), tvG(tok), tvB(tok), 255, w);
+  l = txt_linha_corta_cru(e, s, tvR(tok), tvG(tok), tvB(tok), 255, w);
   txt_desenhar_alpha(l, xDir - (float)l.w, y, GFX_TOK_A(tok) * a);
   return (float)l.w;
 }
@@ -133,7 +133,7 @@ static float tvEsp(TxtEstilo e, const char *s, int r, int g, int b, float x, flo
   if (!s || !s[0] || w <= 0.0f) return 0.0f;
   larg = txt_tracking(e, s, r, g, b, -1.0f, 0.0f, 1.0f, esp);
   if (larg <= w + 1.0f) return txt_tracking(e, s, r, g, b, x, y, a, esp);
-  l = txt_linha_corta(e, s, r, g, b, 255, w);
+  l = txt_linha_corta_cru(e, s, r, g, b, 255, w);
   txt_desenhar_alpha(l, x, y, a);
   return (float)l.w;
 }
@@ -170,10 +170,10 @@ static int tvBloco(TxtEstilo e, const char *s, unsigned tok, float x, float y, f
   n = agQuebra(e, s, larg, max, lin, &resto, r, g, b);
   for (k = 0; k < n; k++) {
     if (esp < 0.0f) tvEsp(e, lin[k], r, g, b, x, y + meio + lead * (float)k, w, esp, al);
-    else txt_desenhar_alpha(txt_linha_corta(e, lin[k], r, g, b, 255, w), x, y + meio + lead * (float)k, al);
+    else txt_desenhar_alpha(txt_linha_corta_cru(e, lin[k], r, g, b, 255, w), x, y + meio + lead * (float)k, al);
   }
   if (resto[0]) {
-    txt_desenhar_alpha(txt_linha_corta(e, resto, r, g, b, 255, w), x, y + meio + lead * (float)n, al);
+    txt_desenhar_alpha(txt_linha_corta_cru(e, resto, r, g, b, 255, w), x, y + meio + lead * (float)n, al);
     n++;
   }
   return n;
@@ -1342,7 +1342,7 @@ static void tvArtigoTexto(const Noticia *nt, const NoticiaTexto *nx, int est, co
 static void tvCentro(TxtEstilo e, const char *s, unsigned tok, float cx, float y, float w, float a) {
   TxtLinha l;
   if (!s[0]) return;
-  l = txt_linha_corta(e, s, tvR(tok), tvG(tok), tvB(tok), 255, w);
+  l = txt_linha_corta_cru(e, s, tvR(tok), tvG(tok), tvB(tok), 255, w);
   txt_desenhar_alpha(l, cx - (float)l.w * 0.5f, y, GFX_TOK_A(tok) * a);
 }
 static void tvArtigoQr(const Noticia *nt, const char *veiculo, const char *quando, const char *qrUrl,

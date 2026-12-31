@@ -198,8 +198,8 @@ static void cpListasNomes(void) {
   for (int i = 0; i < cpLN; i++) {
     if (cpL[i].w7 > 0.0f && cpLEsc == cpE && !strcmp(cpL[i].nome, rot[i])) continue;
     snprintf(cpL[i].nome, sizeof cpL[i].nome, "%s", rot[i]);
-    cpL[i].w5 = (float)txt_largura(TXT_VOD_22M, rot[i]);
-    cpL[i].w7 = (float)txt_largura(TXT_VOD_22B, rot[i]);
+    cpL[i].w5 = (float)txt_largura_cru(TXT_VOD_22M, rot[i]);
+    cpL[i].w7 = (float)txt_largura_cru(TXT_VOD_22B, rot[i]);
   }
   cpLEsc = cpE;
   free(rot);

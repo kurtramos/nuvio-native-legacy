@@ -575,7 +575,7 @@ static void lista_(int f) {
     int ok=catalogo||v, desativado=!addons_ativo(i);
     const char *estado=desativado?i18n("Desligado"):falhou?i18n("Não respondeu"):precisa?i18n("Precisa escolher como tocar"):ok?i18n("Tudo certo"):i18n("conferindo o manifesto…");
     icone(papelIcone(i,falhou),239,y+50,28,0.7f);
-    TxtLinha tit=t21_texto_linha(TXT_ILHA_NOME,addons_nome(i),243,242,239,255,580);
+    i18n_pausar(1); TxtLinha tit=t21_texto_linha(TXT_ILHA_NOME,addons_nome(i),243,242,239,255,580); i18n_pausar(0);
     t21_texto_desenhar(tit,310,y+17,1);
     float sx=310+tit.w+16;
     gfx_cor((GfxRect){sx,y+28,8,8},0.5f,falhou?0.698f:precisa?0.878f:ok?0.584f:0.55f,falhou?0.506f:precisa?0.694f:ok?0.729f:0.55f,falhou?0.533f:precisa?0.431f:ok?0.624f:0.55f,1);

@@ -675,6 +675,10 @@ What it is: our 2.1 (build 219, `f3ed81b0d`) and iqui27's `integracao/2.1` at `f
 
 **Tests.** `.github/workflows/catchup-tests.yml` runs every shell test of the join and of both versions it came from, in parts, plus the Python and Node checks no shell test starts (part `x`), and writes which ones fail only in the join. Many of iqui27's tests were written on a Mac and fail everywhere on Linux; only "fails in the join, not in both old versions" counts.
 
+**Names in the new pages.** The new pages of iqui27 drew some names through the translation (film titles, people, add-ons, friends, servers). They now use the raw text calls (`*_cru`, `*_bruto`, `i18n_pausar`), and so do the older places that still had it. A helper that draws both labels and names is raw: its caller passes `i18n("...")` for a label.
+
+**Live TV on a phone.** The two channel arrows stand right after Pause, so they are in reach without scrolling the row (`avBotoes` in `src/player.c`). On a TV they follow Channels, Guide and Recent.
+
 ## 4. Bugs fixed
 
 | Bug | Cause | Fix (files) |

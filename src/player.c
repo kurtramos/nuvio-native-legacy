@@ -7941,14 +7941,15 @@ static int avBotoes(int *ids) {
   // DVR (nosso, pre-2.1): sem gravacao local, o mesmo salto na janela do provedor.
   else if (!avTsLocal() && avPodePausar() && dvrl_disponivel()) ids[n++] = AV_B_RECUAR;
   if (atraso >= AV_ATRASO_BOTAO_S) ids[n++] = AV_B_AOVIVO;
+  // Legacy+: Canais e Recentes entraram no lugar destes dois. Sem CH+/CH- (celular, carro
+  // e controles curtos) sao o unico jeito de trocar de canal num toque: seguem, em disco. No
+  // celular vem antes dos nomes, que enchem a fileira em pe e as deixariam fora da tela.
+  if (layout_modo_mobile()) { ids[n++] = AV_B_PROX; ids[n++] = AV_B_ANT; }
   ids[n++] = AV_B_CANAIS;
   ids[n++] = AV_B_GUIA;
   ids[n++] = AV_B_RECENTES;
   { int (*jogo)(void) = canallista_tem_jogo; if (jogo && jogo()) ids[n++] = AV_B_JOGO; }
-  // Legacy+: Canais e Recentes entraram no lugar destes dois. Sem CH+/CH- (celular, carro
-  // e controles curtos) sao o unico jeito de trocar de canal num toque: seguem, em disco.
-  ids[n++] = AV_B_PROX;
-  ids[n++] = AV_B_ANT;
+  if (!layout_modo_mobile()) { ids[n++] = AV_B_PROX; ids[n++] = AV_B_ANT; }
   if (guia_info_canal(player_id_canal(), NULL, NULL, NULL, 0)) ids[n++] = AV_B_FAV;
 #ifdef NV_SHOT_HOOKS
   else if (shotFav) ids[n++] = AV_B_FAV;
@@ -12481,7 +12482,7 @@ static float erroTv(GfxRect r, float a) {   // a = 0 so mede
   if (erroFarolAcao != FAROL_A_NENHUMA) { if (a > 0) ftv_texto(TXT_G20M, i18n(FT_SENSE_MARCA), x, y + 10, w - 170, 0, 0, .74f, a); y += 32; }
   y += fmaxf(40, txt_bloco_corta(TXT_ILHA_NOME, tit, 243, 242, 239, x, y, w - 180, 38, a, 3)) + 18;
   y += txt_bloco_corta(TXT_G22M, dica, 214, 213, 210, x, y, w, 31, a, 4);
-  if (q[0]) { if (a > 0) ftv_texto(TXT_G20M, q, x, y + 24, w, 0, 0, .62f, a); y += 40; }
+  if (q[0]) { if (a > 0) ftv_texto_cru(TXT_G20M, q, x, y + 24, w, 0, 0, .62f, a); y += 40; }
   y += 26;
   if (a > 0) {
     float nat[4], lar[4], bx = x;
@@ -12592,7 +12593,7 @@ static void corpoRetomarTv(GfxRect r, float a) {
   if (ci && epE > 0) for (int i = 0, n = cat_n_episodios(player_indice()); i < n; i++) { const CatEp *e = cat_episodio(player_indice(), i); if (e && e->temporada == epT && e->episodio == epE) { still = e->thumb; if (e->nome[0]) nome = e->nome; break; } }
   ftv_foto(p, 16, still[0] ? still : ci ? ci->backdrop : "", a);
   if (dur > 60) { float k = anim_clamp((float)retomarPergPos / dur, 0, 1); gfx_cor((GfxRect){ p.x + 10, p.y + 94, 172, 4 }, .5f, 1, 1, 1, .30f * a); gfx_cor((GfxRect){ p.x + 10, p.y + 94, fmaxf(4, 172 * k), 4 }, .5f, 1, 1, 1, a); }
-  ftv_texto(TXT_V2_LN_B, nome, x + 212, y + 22, r.w - 2 * PGT_X - 212, 0, 0, 1, a);
+  ftv_texto_cru(TXT_V2_LN_B, nome, x + 212, y + 22, r.w - 2 * PGT_X - 212, 0, 0, 1, a);
   if (epE > 0) snprintf(b, sizeof b, i18n("T%d E%d"), epT, epE); else b[0] = 0;
   if (ci && nome != ci->titulo) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s", b[0] ? "  \xc2\xb7  " : "", ci->titulo);
   else if (!b[0] && ci) snprintf(b, sizeof b, "%s", ci->meta);

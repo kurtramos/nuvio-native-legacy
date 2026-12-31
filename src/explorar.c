@@ -2060,7 +2060,7 @@ static void telefoneTrilha(char *s, size_t n) {
 }
 static float telefoneHeroTexto(ExTelefonePlano *p, float y, float a) {
   float inicio=y; char meta[120];
-  float th=climaBlocoTelefone(TXT_TITULO3,viz.foco.titulo,246,246,248,p->textoX,y,p->textoW,58,a);
+  i18n_pausar(1); float th=climaBlocoTelefone(TXT_TITULO3,viz.foco.titulo,246,246,248,p->textoX,y,p->textoW,58,a); i18n_pausar(0);
   y+=th+12;
   metaObra(&viz.foco,meta,sizeof meta);
   float mh=telefoneTexto(meta,p->textoX,y,p->textoW,a,186,190,202);y+=mh+8;
@@ -2087,7 +2087,7 @@ static void telefoneMedir(ExTelefonePlano *p) {
       p->y[l]=y;p->cabH[l]=telefoneTexto(s,0,0,p->w,0,170,176,196);
       p->cardH[l]=pw*1.5f+16;
       for(int i=0;i<caN[l];i++) {
-        p->tituloH[l][i]=telefoneTexto(c->itens[caIdx[l][i]].titulo,0,0,pw,0,240,241,245);
+        i18n_pausar(1); p->tituloH[l][i]=telefoneTexto(c->itens[caIdx[l][i]].titulo,0,0,pw,0,240,241,245); i18n_pausar(0);
         p->cardH[l]=fmaxf(p->cardH[l],pw*1.5f+16+p->tituloH[l][i]);
       }
       y+=p->cabH[l]+16+p->cardH[l]+32; p->n++;
@@ -2111,7 +2111,7 @@ static void telefoneMedir(ExTelefonePlano *p) {
       p->cardH[l]=264;
       for(int i=0;i<g->n;i++) {
         char pq[140];porque(g,&g->itens[i],pq,sizeof pq);
-        p->tituloH[l][i]=telefoneTexto(g->itens[i].obra.titulo,0,0,tw,0,240,241,245);
+        i18n_pausar(1); p->tituloH[l][i]=telefoneTexto(g->itens[i].obra.titulo,0,0,tw,0,240,241,245); i18n_pausar(0);
         p->motivoH[l][i]=telefoneTexto(pq,0,0,tw,0,170,176,196);
         p->cardH[l]=fmaxf(p->cardH[l],24+p->tituloH[l][i]+12+p->motivoH[l][i]);
       }
@@ -2201,7 +2201,7 @@ static void desenharClimaTelefone(void) {
       const MapaObra *o=&c->itens[caIdx[l][i]];GfxRect r={px,cy,pw,exPlano.cardH[l]};
       telefoneAlvo(r,ponteiroClima,l,i);
       cartaz(o,(GfxRect){px,cy,pw,ph},foco_vivo(caCol,l*1000+i,l==caLinha && i==caCol[l]),a);
-      telefoneTexto(o->titulo,px,cy+ph+16,pw,a,240,241,245);
+      i18n_pausar(1); telefoneTexto(o->titulo,px,cy+ph+16,pw,a,240,241,245); i18n_pausar(0);
     }
     gfx_sem_recorte();
   }
@@ -2248,7 +2248,7 @@ static void desenharVizTelefone(void) {
       telefoneAlvo(r,ponteiroViz,l,i);
       if(sel)painel(r,16/r.h,a*.8f);
       GfxRect p={r.x+12,r.y+12,160,240};cartaz(&it->obra,p,foco_vivo(&vzCol,l*1000+i,sel),a);if(it->visto)telefoneVisto(p,a);
-      float th=telefoneTexto(it->obra.titulo,r.x+184,r.y+12,tw,a,240,241,245),ty=r.y+12+th+12;
+      i18n_pausar(1); float th=telefoneTexto(it->obra.titulo,r.x+184,r.y+12,tw,a,240,241,245),ty=r.y+12+th+12; i18n_pausar(0);
       char pq[140];porque(g,it,pq,sizeof pq);telefoneTexto(pq,r.x+184,ty,tw,a,170,176,196);
     }
     gfx_sem_recorte();

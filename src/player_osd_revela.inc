@@ -115,7 +115,7 @@ static void osdnInformacao(int id, int n, int esq, float dy, float a) {
     return;
   }
   if (acima && id != PLR_PROXIMO) {
-    float wa = (float)txt_largura(TXT_V2_LN, l.acao), wv = (float)txt_largura(TXT_PA_GEN, l.valor);
+    float wa = (float)txt_largura(TXT_V2_LN, l.acao), wv = (float)txt_largura_cru(TXT_PA_GEN, l.valor);
     if (wa + 33.0f + wv <= max) {
       osdnTexto(TXT_V2_LN, l.acao, x - wv - 33.0f, y, wa, 1, 0.86f * a);
       gfx_cor((GfxRect){x - wv - 17.0f, y - 11.0f, 1, 22}, 0, GFX_TOK_RGB(NV_C_GLASS_FG), 0.37f * a);

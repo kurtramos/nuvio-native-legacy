@@ -322,7 +322,7 @@ static void tvLinhaCorpo(int i, float x, float y, float a) {
       bloco = t.h + (l->t2[0] ? v + m.h : 0) + (g.h ? v + g.h : 0);
       ty = r.y + (r.h - bloco) * .5f;
       txt_desenhar_alpha(t, tx, ty, a);
-      if (l->t2[0]) tvMeta(k > .5f ? TV_DET : TV_META, l->t2, tx, ty + t.h + v, tw, (k > .5f ? SP_A_META : anim_mistura(SP_A_APOIO, SP_A_META, f)) * a);
+      if (l->t2[0]) (l->tipo == L_PESSOA ? tvTextoCru : tvMeta)(k > .5f ? TV_DET : TV_META, l->t2, tx, ty + t.h + v, tw, (k > .5f ? SP_A_META : anim_mistura(SP_A_APOIO, SP_A_META, f)) * a);
       if (g.h) txt_desenhar_alpha(g, tx, ty + t.h + v + m.h + v, SP_A_APOIO * a); }
   }
 }
@@ -483,7 +483,7 @@ static void tvPreviaPessoa(const Linha *l, float x, float y, float w, float a) {
     fy = r.y + (r.h - (float)linhas * SP_R(44) - SP_R(36)) * .5f;
     fy += txt_bloco_corta_cru(TV_GRANDE, l->t1, SP_TINTA, fx, fy, fw, SP_R(44), a, 2) + SP_R(8);
     if (prevNFilmes) tvTexto(TV_DET, rot, fx, fy, fw, SP_A_APOIO * a);
-    else if (l->t2[0]) txt_bloco_corta(TV_DET, l->t2, SP_TINTA, fx, fy, fw, SP_R(31), SP_A_META * a, 3);
+    else if (l->t2[0]) txt_bloco_corta_cru(TV_DET, l->t2, SP_TINTA, fx, fy, fw, SP_R(31), SP_A_META * a, 3);
   }
   y += r.h + SP_R(20);
   cw = (w - 2.0f * SP_R(14)) / 3.0f;

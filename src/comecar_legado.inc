@@ -322,8 +322,8 @@ static void lg_desenha_passo0(float a) {
       float ar, ag, ab, tx = r.x + 28.0f;
       GfxRect q = lg_superficie(r, 24.0f, f, a, &p, &s);
       if (dados.nome[0]) {
-        lg_txt_em(TXT_ILHA_TITULO, dados.nome, tx, q.y + (q.h - 48.0f) * 0.5f, q.w - 380.0f, p.r, p.g, p.b, a);
-        tx += fminf(lg_txt_w(TXT_ILHA_TITULO, dados.nome), q.w - 380.0f) + 10.0f;
+        i18n_pausar(1); lg_txt_em(TXT_ILHA_TITULO, dados.nome, tx, q.y + (q.h - 48.0f) * 0.5f, q.w - 380.0f, p.r, p.g, p.b, a);
+        tx += fminf(lg_txt_w(TXT_ILHA_TITULO, dados.nome), q.w - 380.0f) + 10.0f; i18n_pausar(0);
       } else lg_txt_em(TXT_ILHA_TITULO, i18n("Seu nome"), tx, q.y + (q.h - 48.0f) * 0.5f, q.w - 380.0f, s.r, s.g, s.b, 0.7f * a);
       ajustes_acento(&ar, &ag, &ab);   // mock .cur: caret in the accent while focused
       if (f > .01f && dados.nome[0]) gfx_cor((GfxRect){ tx, q.y + (q.h - 38.0f) * .5f, 3, 38 }, 0, ar, ag, ab, f * a);
@@ -365,8 +365,8 @@ static void lg_desenha_passo0(float a) {
     float grupo = lg_entrada_item(&r, 2);
     t21_ilha(r, T21_R_MODAL, a);
     lg_avatar(px + w * .5f, r.y + 44.0f + lado * .5f, lado, dados.cor, TXT_TITULO1, a);
-    { const char *nm = lg_nome_exibido(); float nw = fminf(lg_txt_w(TXT_ILHA_TITULO, nm), w - 64.0f);
-      lg_txt_em(TXT_ILHA_TITULO, nm, px + (w - nw) * .5f, r.y + 44.0f + lado + 22.0f, w - 64.0f, 248, 249, 252, a); }
+    { const char *nm = lg_nome_exibido(); i18n_pausar(1); float nw = fminf(lg_txt_w(TXT_ILHA_TITULO, nm), w - 64.0f);
+      lg_txt_em(TXT_ILHA_TITULO, nm, px + (w - nw) * .5f, r.y + 44.0f + lado + 22.0f, w - 64.0f, 248, 249, 252, a); i18n_pausar(0); }
     { const char *sb = i18n("Perfil principal · desta TV"); float sw = fminf(lg_txt_w(TXT_ILHA_SUB, sb), w - 64.0f);
       lg_txt_em(TXT_ILHA_SUB, sb, px + (w - sw) * .5f, r.y + 44.0f + lado + 80.0f, w - 64.0f, 150, 156, 168, a); }
     txt_bloco(TXT_ILHA_SUB, i18n("Já usa o Nuvio em outra TV? No próximo passo, “Conta Nuvio” traz os perfis de lá."),
@@ -761,7 +761,7 @@ static void lg_mini_home(float x, float y, float w, float a) {
     else gfx_esqueleto(r, 24.0f / h, .14f, .15f, .17f, a);
     gfx_veu_base(r, 24.0f / h, .78f, .9f * a);
     gfx_veu_css(r, 2, 0, .75f, .6f * a);
-    lg_txt_em(TXT_TITULO3, c->titulo, x + 44, y + h * .28f, w - 88, 248, 249, 252, a);
+    i18n_pausar(1); lg_txt_em(TXT_TITULO3, c->titulo, x + 44, y + h * .28f, w - 88, 248, 249, 252, a); i18n_pausar(0);
     if (c->temporada > 0 && c->restanteMin > 0)
       snprintf(m, sizeof m, i18n("Continuar T%d:E%d · faltam %d min"), c->temporada, c->episodio, c->restanteMin);
     else if (c->restanteMin > 0) snprintf(m, sizeof m, i18n("faltam %d min"), c->restanteMin);

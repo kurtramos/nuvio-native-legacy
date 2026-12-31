@@ -189,8 +189,8 @@ static void ga_aviso(const char *t, const char *icone, int vivo) {
   gd_tx(GD_PAPEL(18, 600), t, NV_C_TEXT_PRIMARY, x, 323.0f, 300.0f);
 }
 static void ga_textos(const char *t, const char *d, const char *dica) {
-  float y = 725.0f + txt_bloco(GD_PAPEL(34, 700), t, 255, 255, 255, GA_X2, 725.0f, 720.0f, 41.0f, 1.0f, 2) + 8.0f;
-  if (d && d[0]) y += txt_bloco(GD_PAPEL(22, 400), d, GFX_TOK_BYTES(NV_C_GLASS_FG_88), GA_X2, y, 720.0f, 31.0f, 0.88f, 3) + 10.0f;
+  float y = 725.0f + txt_bloco_bruto(GD_PAPEL(34, 700), t, 255, 255, 255, GA_X2, 725.0f, 720.0f, 41.0f, 1.0f, 2) + 8.0f;
+  if (d && d[0]) y += txt_bloco_bruto(GD_PAPEL(22, 400), d, GFX_TOK_BYTES(NV_C_GLASS_FG_88), GA_X2, y, 720.0f, 31.0f, 0.88f, 3) + 10.0f;
   gd_tx(GD_PAPEL(18, 500), dica, NV_C_GLASS_FG_66, GA_X2, y, 720.0f);
 }
 static void ga_previa(int base, int i, int spoiler) {

@@ -1037,7 +1037,7 @@ static void row(int i, const char *title, const char *sub, float y, int p) {
   }
   panel(220,y,710,86,i);
   if (p >= 0) logo(p,242,y+21,40);
-  text(TXT_ILHA_NOME,title,p>=0?304:248,y+12,243,580);
+  i18n_pausar(1); text(TXT_ILHA_NOME,title,p>=0?304:248,y+12,243,580); i18n_pausar(0);
   text(TXT_ILHA_SUB_L,sub,p>=0?304:248,y+48,186,580);
   gfx_opacidade_grupo = group;
 }
@@ -1240,7 +1240,7 @@ void srvsetup_desenhar(Uint32 now) {
       GLuint avatar=worker.users[i].imagem[0]?tex_obter_larg(worker.users[i].imagem,100):0;
       if(avatar)gfx_rect((GfxRect){px(x+25),sy(458),100,100},avatar,GFX_AVATAR,0,0,0,.5f,1,1,1,1);
       else { gfx_cor((GfxRect){px(x+25),sy(458),100,100},.5f,1,1,1,.08f); gfx_icone((GfxRect){px(x+53),sy(486),44,44},"aj_user-round",.6f,.6f,.6f,1); }
-      text(TXT_ILHA_NOME,worker.users[i].nome,x+10,582,243,130);
+      i18n_pausar(1); text(TXT_ILHA_NOME,worker.users[i].nome,x+10,582,243,130); i18n_pausar(0);
       if(worker.users[i].senha) text(TXT_ILHA_SUB_L,"Exige senha",x+10,616,145,130);
     }
     targetX0=-1e9f;targetX1=1e9f;
@@ -1283,7 +1283,7 @@ void srvsetup_desenhar(Uint32 now) {
     button(total,screen==CONNECT_SERVERS?"Usuário e senha":screen==PLEX_SERVERS?"Buscar na rede local":"Buscar novamente",232,y,250);
     if(screen!=CONNECT_SERVERS) button(total+1,"Informar endereço",494,y,250);
     if(screen==PLEX_SERVERS) {
-      text(TXT_V2_GRUPO,total?worker.plex[selected<total?selected:0].nome:providers[provider],1020,412,243,750);
+      i18n_pausar(1); text(TXT_V2_GRUPO,total?worker.plex[selected<total?selected:0].nome:providers[provider],1020,412,243,750); i18n_pausar(0);
       paragraph("Seus filmes e séries usam a rede local quando disponível.",1020,470,780);
       text(TXT_ILHA_SUB_L,"Bibliotecas privadas ainda exigem acesso pela conta.",1020,530,145,780);
       text(TXT_ILHA_SUB_L,"A reprodução remota segue o acesso da sua conta Plex.",1020,562,145,780);
@@ -1314,7 +1314,7 @@ void srvsetup_desenhar(Uint32 now) {
       text(TXT_V2_GRUPO,"Escolher servidor compartilhado",1052,420,243,740);
       logo(2,1074,512,34);
       int nConn = listCount(CONNECT_SERVERS);
-      text(TXT_ILHA_NOME,nConn>0&&worker.connect[0].nome[0]?worker.connect[0].nome:serverName(2)[0]?serverName(2):"Emby",1128,498,243,570);
+      i18n_pausar(1); text(TXT_ILHA_NOME,nConn>0&&worker.connect[0].nome[0]?worker.connect[0].nome:serverName(2)[0]?serverName(2):"Emby",1128,498,243,570); i18n_pausar(0);
       text(TXT_ILHA_SUB_L,"Compartilhado com você · Emby Connect",1128,538,155,570);
       text(TXT_ILHA_SUB_L,"›",1764,518,155,28);
       paragraph("Após entrar, escolha um servidor da sua conta.",1052,600,740);
@@ -1348,7 +1348,7 @@ void srvsetup_desenhar(Uint32 now) {
     for(int j=0;j<visible;j++) {
       int i=first+j;float y=394+(i-scroll)*100;
       panel(820,y,1036,92,i);
-      logo(provider,844,y+25,34);text(TXT_ILHA_NOME,libraries[i].titulo,902,y+14,243,900);
+      logo(provider,844,y+25,34);i18n_pausar(1); text(TXT_ILHA_NOME,libraries[i].titulo,902,y+14,243,900); i18n_pausar(0);
       text(TXT_ILHA_SUB_L,!strcmp(libraries[i].tipo,"group")?"Coleções":!strcmp(libraries[i].tipo,"list")?"Listas":"Biblioteca",902,y+50,145,900);
     }
     gfx_sem_recorte();
@@ -1379,7 +1379,7 @@ void srvsetup_desenhar(Uint32 now) {
       GfxRect check={px(254),sy(y+28),34,34};
       gfx_cor(check,10.0f/34,1,1,1,checked[i]?.14f:.07f);
       if(checked[i]) gfx_icone(check,"aj_check",.9f,.9f,.9f,1);
-      text(TXT_ILHA_NOME,libraries[i].titulo,308,y+12,243,590);
+      i18n_pausar(1); text(TXT_ILHA_NOME,libraries[i].titulo,308,y+12,243,590); i18n_pausar(0);
       char sub[128];snprintf(sub,sizeof sub,i18n("%d títulos · %s"),libraries[i].n,i18n(!strcmp(libraries[i].tipo,"series")?"TV":!strcmp(libraries[i].tipo,"musicvideo")?"Videoclipes":"Filmes"));
       text(TXT_ILHA_SUB_L,sub,308,y+50,155,590);
     }
@@ -1408,7 +1408,7 @@ void srvsetup_desenhar(Uint32 now) {
       float x=1084+i*182;GLuint avatar=tex_obter_larg(worker.users[i].imagem,100);
       plrui_linha_foco((GfxRect){px(x)-12,sy(486),174,210},T21_R_ROW,focusValue(5+i));
       if(avatar) gfx_rect((GfxRect){px(x),sy(498),100,100},avatar,GFX_AVATAR,0,0,0,.5f,1,1,1,1);
-      text(TXT_ILHA_NOME,worker.users[i].nome,x,616,243,150);
+      i18n_pausar(1); text(TXT_ILHA_NOME,worker.users[i].nome,x,616,243,150); i18n_pausar(0);
       if(worker.users[i].senha) text(TXT_ILHA_SUB_L,"Exige senha",x,650,145,150);
       pointerTarget((GfxRect){px(x),sy(498),150,184},5+i);
     }

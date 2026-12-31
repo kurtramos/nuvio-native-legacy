@@ -99,7 +99,7 @@ static void corpoCentralTv(GfxRect c, float a, void *u) {
       ftv_cartao(r, 24, 0, 0, a);
       ftv_foto((GfxRect){ r.x + 14, r.y + 14, 284, 160 }, 16, ci ? ci->backdrop : "", a);
       ftv_texto(TXT_G22M, i18n("Tocando agora"), x, r.y + 34, 360, 0, 0, .66f, a);
-      ftv_texto(TXT_G28B, t, x, r.y + 70, 360, 0, 0, 1, a);
+      ftv_texto_cru(TXT_G28B, t, x, r.y + 70, 360, 0, 0, 1, a);
       if (ep && ep[0]) ftv_texto(TXT_G20M, ep, x, r.y + 104, 360, 0, 0, .66f, a);
       { int R = video_altura() >= 1600 ? FMT_4K : video_altura() >= 900 ? FMT_1080 : video_altura() >= 600 ? FMT_720 : video_altura() > 0 ? FMT_SD : -1; const char *h = video_hdr();
         int H = !h ? -1 : !strcmp(h, "DolbyVision") ? FMT_DV : !strcmp(h, "HDR10+") ? FMT_HDR10P : !strcmp(h, "HDR10") ? FMT_HDR10 : !strcmp(h, "HLG") ? FMT_HLG : -1;

@@ -2466,7 +2466,7 @@ static void f10s_desenhar_lugar(F10UiCtx *ctx, const JsMotor *m, int i,
     } else {
       snprintf(nomeBuf, sizeof nomeBuf, "%s", quem ? quem : "");
     }
-    f10s_texto_centro_tok(TXT_PAPEL_LABEL, nomeBuf, cx, cy + 134.0f, nameTok, cardA, maxW);
+    i18n_pausar(1); f10s_texto_centro_tok(TXT_PAPEL_LABEL, nomeBuf, cx, cy + 134.0f, nameTok, cardA, maxW); i18n_pausar(0);
 
     /* A frase velha sai antes de a nova entrar. */
     if (sem > 0.5f) {
@@ -2815,8 +2815,8 @@ static void f10s_corpo_convite(F10UiCtx *ctx, const JsMotor *m, uint64_t agoraMs
     f10s_desenhar_avatar_disco((GfxRect){ lr.x + 16.0f, lr.y + 10.0f, 44.0f, 44.0f },
                                ctx->amigos[i].av, ctx->amigos[i].nome, ctx->amigos[i].id,
                                i + 1, bodyA);
-    f10s_texto_vivo(ctx->amigos[i].nome, lr.x + 74.0f, lr.y + 18.0f,
-                    f10_meio(NV_C_GLASS_FG, pal.ink, f), f, bodyA, bw - 240.0f);
+    i18n_pausar(1); f10s_texto_vivo(ctx->amigos[i].nome, lr.x + 74.0f, lr.y + 18.0f,
+                    f10_meio(NV_C_GLASS_FG, pal.ink, f), f, bodyA, bw - 240.0f); i18n_pausar(0);
 
     ic = (dentro || ctx->amigos[i].marcado) ? "aj_circle-check" : "aj_user-plus";
     stRot = dentro ? i18n("Na sala") : ctx->amigos[i].marcado ? i18n("Convidado") : f > 0.0f ? i18n("Convidar") : "";
@@ -3480,9 +3480,11 @@ static void f10s_desenhar_cena_contagem(F10UiCtx *ctx, const JsMotor *m, uint64_
         f10s_cor_tok(selo, 0.5f, NV_C_PRESSURE_OK, discA * p.lobby);
         f10s_icone_tok((GfxRect){ selo.x + 7.0f, selo.y + 7.0f, 18.0f, 18.0f }, "aj_check", NV_C_GLASS_BG, discA * p.lobby);
       }
-      f10s_texto_centro_tok(TXT_PAPEL_CAPTION,
-                            !strcmp(mb->id, m->eu) ? i18n("Você") : (quem ? quem : ""),
-                            px + lado * 0.5f, py + lado + 12.0f, NV_C_GLASS_FG_88, discA * p.texto, 110.0f);
+      { const char *nm = !strcmp(mb->id, m->eu) ? i18n("Você") : (quem ? quem : "");
+        i18n_pausar(1);
+        f10s_texto_centro_tok(TXT_PAPEL_CAPTION, nm,
+                              px + lado * 0.5f, py + lado + 12.0f, NV_C_GLASS_FG_88, discA * p.texto, 110.0f);
+        i18n_pausar(0); }
     }
   }
 }
@@ -3754,7 +3756,7 @@ void f10_sala_bloco_fontes_desenhar(F10UiCtx *ctx, const JsMotor *m,
                                url, quem, p->id, i, p->on ? a : 0.45f * a);
 
     nomeExib = !strcmp(p->id, m->eu) ? i18n("Você") : (quem ? quem : "");
-    f10s_texto_tok(TXT_PAPEL_BODY_L, nomeExib, x + 76.0f, ry + 4.0f, NV_C_GLASS_FG, a, w * 0.42f);
+    i18n_pausar(1); f10s_texto_tok(TXT_PAPEL_BODY_L, nomeExib, x + 76.0f, ry + 4.0f, NV_C_GLASS_FG, a, w * 0.42f); i18n_pausar(0);
 
     /* Sem a fonte pronta a linha diz o aparelho (L-13: «Samsung · Tizen»). */
     if (p->on && p->fonte[0] && pr) {

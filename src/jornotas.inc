@@ -87,7 +87,7 @@ static void nt_pessoa(Item it, const char *papel, const char *nome, const char *
   Tinta t = pn_tinta(PRI, f), t2 = pn_tinta2(SEC, f);
   snprintf(s, sizeof s, "%s%s%s", nome, nome2[0] ? ", " : "", nome2);
   texto(PN_VALOR, papel, r.x + 24, r.y + 28, 176, t2, a * u);
-  texto(PN_NOME, s, r.x + 206, r.y + 11, 384, t, a * u);
+  i18n_pausar(1); texto(PN_NOME, s, r.x + 206, r.y + 11, 384, t, a * u); i18n_pausar(0);
   texto(PN_APOIO, dica, r.x + 206, r.y + 47, 384, t2, a * u);
   gfx_icone((GfxRect){r.x + r.w - 46, r.y + 30, 24, 24}, "aj_chevron-right", GFX_TOK_RGB(t), a * u);
 }
@@ -103,7 +103,7 @@ static void notas_desenhar(float v, float a) {
   if (v < .01f || !c) return;
   dados_jornada(&ci, &e);
   u = nt_chega(v, 0, &dy);
-  texto(PAPEL(HERO), f.titulo, NT_X, 176 + dy, 1240, PRI, a * u);
+  i18n_pausar(1); texto(PAPEL(HERO), f.titulo, NT_X, 176 + dy, 1240, PRI, a * u); i18n_pausar(0);
   if (c->minutos) {
     if (c->minutos % 60) snprintf(dur, sizeof dur, "%d h %d min", c->minutos / 60, c->minutos % 60);
     else snprintf(dur, sizeof dur, "%d h", c->minutos / 60);

@@ -790,7 +790,7 @@ void musicaui_desenhar(Uint32 agora) {
     TxtLinha title = txt_linha_corta_cru(TXT_MUS_TRACK,ui.a.faixa[k].titulo,243,242,239,255,w-322);
     int acc = playing && f < .5f;
     txt_desenhar_tom(title,x+82,y+1,acc?ar:tom,acc?ag:tom,acc?ab:tom,header);
-    rotulo(TXT_G18R,ui.a.faixa[k].artista,x+82,y+33,w-322,tom,.8f*header,0);
+    i18n_pausar(1); rotulo(TXT_G18R,ui.a.faixa[k].artista,x+82,y+33,w-322,tom,.8f*header,0); i18n_pausar(0);
     const char *tag = ui.suporta && ui.a.faixa[k].previa[0] && !ui.indisponivel[k] ? "30 s" : i18n("Indisponível");
     rotulo(TXT_G18R,tag,R-94,y+19,200,tom,.8f,1);
     snprintf(buf,sizeof buf,"%d:%02d",ui.a.faixa[k].dur/60,ui.a.faixa[k].dur%60);

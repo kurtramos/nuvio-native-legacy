@@ -49,6 +49,10 @@ static Uint32 okEm;                 // OK went down on a button of the list: hol
 static char marcaTv[8];             // the maker of the TV on the HDMI cable, "SNY"
 #define PK_PARADO 0
 #define PK_ITENS 110
+#define txt_linha txt_linha_cru
+#define txt_linha_corta txt_linha_corta_cru
+#define txt_largura txt_largura_cru
+#define txt_bloco_corta txt_bloco_corta_cru
 #include "paginakit.inc"
 
 // --- file and device ----------------------------------------------------------------

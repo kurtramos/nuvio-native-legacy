@@ -1117,9 +1117,9 @@ static void desenha_card(int i, const CatItem *ci, float x, float y, float a) {
   } else {
     gfx_anel(p, raio, 1.0f, 1, 1, 1, 0.08f * a);
   }
-  txt_em(TXT_ILHA_NOME, ci->titulo[0] ? ci->titulo : ci->imdb, x, p.y + p.h + 16.0f,
+  i18n_pausar(1); txt_em(TXT_ILHA_NOME, ci->titulo[0] ? ci->titulo : ci->imdb, x, p.y + p.h + 16.0f,
          ESC_CARD_W, S.foco == i ? 248 : 220, S.foco == i ? 249 : 224,
-         S.foco == i ? 252 : 232, a);
+         S.foco == i ? 252 : 232, a); i18n_pausar(0);
   if (ci->meta[0])
     txt_em(TXT_CAPTION, ci->meta, x, p.y + p.h + 50.0f, ESC_CARD_W, 166, 172, 184, a);
 }

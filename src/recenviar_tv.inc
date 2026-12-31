@@ -36,8 +36,8 @@ static void retvLinha(int i, GfxRect r, float f, float a) {
   if (c) rosto(av, c, a);
   else if (t == RL_PERFIL) rec_avatar_estilo(av, perfisConta[i].perfil.avatarUrl, nome, nome, a, TXT_ILHA_INICIAL);
   else ftv_icone(ic, r.x + 26, cy, 28, f, 1, a);
-  if (sub[0]) { ftv_texto(TXT_V2_LN_B, nome, r.x + 84, r.y + 26, 540, 0, f, 1, a); ftv_texto(TXT_G20M, sub, r.x + 84, r.y + 54, 540, 0, f, .66f, a); }
-  else ftv_texto(c ? TXT_V2_LN_B : TXT_V2_LN, nome, r.x + 84, cy, 540, 0, f, 1, a);
+  if (sub[0]) { ftv_texto_cru(TXT_V2_LN_B, nome, r.x + 84, r.y + 26, 540, 0, f, 1, a); ftv_texto(TXT_G20M, sub, r.x + 84, r.y + 54, 540, 0, f, .66f, a); }
+  else ftv_texto_cru(c ? TXT_V2_LN_B : TXT_V2_LN, nome, r.x + 84, cy, 540, 0, f, 1, a);
   if (dir) ftv_icone(dir, r.x + r.w - 46, cy, 24, f, .74f, a);
   ftv_item_fim();
 }

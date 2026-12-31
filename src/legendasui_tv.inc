@@ -212,7 +212,7 @@ static void ltvLinhaDes(int i, GfxRect r, float f, float a) {
       ftv_item_ini(r, f); ftv_viva_luz(r, f, a);
       if (at) { ftv_icone("pl_check", dir - 24, cy, 24, f, 1, a); dir -= 36; }
       if (cur > .01f) {
-        float w = ftv_texto(TXT_G22M, de, dir, cy, 270, 1, f, .66f, a * cur);
+        float w = ftv_texto_cru(TXT_G22M, de, dir, cy, 270, 1, f, .66f, a * cur);
         ftv_texto(TXT_V2_LN, idioma, x, cy, dir - x - w - 16, 0, f, 1, a * cur);
       }
       if (com > .01f) {
@@ -252,7 +252,7 @@ static void ltvLinhaDes(int i, GfxRect r, float f, float a) {
       if (nomeado && arq[0] && !strncmp(nm, arq, 12)) { int cc = ftv_tinta(fc); GfxRecorteAnt rc = gfx_recorte_dentro(r.x, r.y, r.w, r.h); txt_addon_bloco(TXT_V2_LN_B, arq, r.x + 22, y + 48, r.w - 44, cc, k, NULL, y + 40, r.y + r.h - 4); gfx_recorte_voltar(rc); arqJa = 1; }   // o nome inteiro, em ate duas linhas
       else ftv_texto(TXT_G28B, nm, r.x + 22, y + 64, r.w - 44, 0, fc, 1, k);
       if (at) { if (s) { LegendaCue q2[1]; if (legenda2_cues(player_posicao_filme_seg(), q2, 1) > 0) snprintf(fala, sizeof fala, "%.390s", q2[0].texto); } else if (!legenda_texto(player_posicao_filme_seg(), player_leg_estilo()->atrasoMs, fala, sizeof fala)) fala[0] = 0; for (char *p = fala; *p; p++) if (*p == '\n') *p = ' '; }
-      if (fala[0] && !arqJa) { GfxRect z = { r.x + 22, y + 92, r.w - 44, 40 }; gfx_cor(z, .3f, GFX_TOK_RGB(NV_C_GLASS_BG), k * .92f); ftv_texto(TXT_G22M, fala, z.x + z.w * .5f, z.y + 20, z.w - 28, 2, 0, 1, k); }
+      if (fala[0] && !arqJa) { GfxRect z = { r.x + 22, y + 92, r.w - 44, 40 }; gfx_cor(z, .3f, GFX_TOK_RGB(NV_C_GLASS_BG), k * .92f); ftv_texto_cru(TXT_G22M, fala, z.x + z.w * .5f, z.y + 20, z.w - 28, 2, 0, 1, k); }
       else if (!arqJa || nao) ftv_texto(TXT_G20M, nao ? i18n(c->embutida ? "Embutida como secundária: indisponível" : "ASS como secundária: indisponível") : arq[0] ? arq : "", r.x + 22, y + 112, r.w - 44, 0, fc, .66f, k); } }
 }
 static void ltvCorpo(GfxRect c, float a) {

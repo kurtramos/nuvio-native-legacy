@@ -92,6 +92,7 @@ static int nSeguir, tocando = 1;
 static double posicao = 432.0;
 const LtpInfo *legacytube_info(void) { return &info; }
 const LtItem *legacytube_item_atual(void) { return &video; }
+void player_toast_ex(const char *t, unsigned ms, const char *i, int tom) {}
 int legacytube_tocando(void) { return tocando; }
 int legacytube_escolha_itag(void) { return 0; }
 int legacytube_estado_slot(int s) { return LT_PRONTO; }

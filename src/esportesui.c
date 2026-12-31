@@ -483,7 +483,7 @@ void esportesui_atualizar(float dt, Uint32 agora) {
   }
 }
 static void txt(TxtEstilo est, const char *s, float x, float y, float w, int cor) {
-  TxtLinha t = txt_linha_corta(est,s,cor,cor,cor,255,w); txt_desenhar(t,x,y);
+  TxtLinha t = txt_linha_corta_cru(est,s,cor,cor,cor,255,w); txt_desenhar(t,x,y);
 }
 static void horario(time_t quando, char *out, size_t n) {
   struct tm tm; char data[24], hora[24];

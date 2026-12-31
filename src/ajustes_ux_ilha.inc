@@ -2213,7 +2213,7 @@ static void ajSubCabecalho(const char *ic, const char *kick, const char *titulo,
     if (sub[0]) txt_desenhar_alpha(lq, direita - lq.w, h.y + h.h * 0.5f + 4.0f, 0.5f);
     direita -= (lv.w > lq.w ? lv.w : lq.w) + 40.0f; }
   ajKickerAcento(kick, x + 2.0f, h.y + h.h * 0.5f - 44.0f, 1);
-  { TxtLinha tt = ajTxtC(TXT_V2_TIT, titulo, direita - x); txt_desenhar(tt, x, h.y + h.h * 0.5f - 18.0f); }
+  { TxtLinha tt = ajTxtCru(TXT_V2_TIT, titulo, direita - x); txt_desenhar(tt, x, h.y + h.h * 0.5f - 18.0f); }
 }
 #define AJ_SUB_PASSO 96.0f
 // PONTEIRO (#99) NAS SUBLISTAS (Addons, Plugins): a linha sob o cursor ganha o
@@ -2296,7 +2296,7 @@ static float ajSubInspetor(int op, const char *kick, const char *titulo, const c
     gfx_recorte(ir.x, ir.y, ir.w, ir.h);
     ajCenaTroca(AJ_TROCA_INSPETOR, uxSecaoDe(op), op, px, y, pw, 0);
     y += pw * 9.0f / 16.0f + 16.0f;
-    TxtLinha t = ajTxtC(TXT_V3_LN_B, titulo, ir.w);
+    TxtLinha t = ajTxtCru(TXT_V3_LN_B, titulo, ir.w);
     txt_desenhar_alpha(t, ir.x, y, 1);
     if (texto && texto[0]) ajBloco(TXT_V3_SUB, texto, ir.x, y + 40.0f, ir.w, 30.0f, 0.70f, 2);
     gfx_sem_recorte();
@@ -2307,7 +2307,9 @@ static float ajSubInspetor(int op, const char *kick, const char *titulo, const c
   y += ajCenaTroca(AJ_TROCA_INSPETOR, uxSecaoDe(op), op, x, y, sw, 0) + 24.0f;
   ajKickerAcento(kick, x + 2.0f, y, 1);
   y += 34.0f;
+  i18n_pausar(1);
   y += ajBloco(TXT_V2_A3TIT, titulo, x, y, w, 56.0f, 1, 2) + 10.0f;
+  i18n_pausar(0);
   if (texto && texto[0]) y += ajBloco(TXT_V3_INSP, texto, x, y, w, 37.0f, 0.70f, 4) + 14.0f;
   return y;
 }
@@ -2337,7 +2339,7 @@ static void ajDesenharAddonFolha(int a) {
   snprintf(kick, sizeof kick, "%s · %s", i18n("Fontes e add-ons"), i18n("Ações do add-on"));
   st = addons_estado_texto(a);
   snprintf(sub, sizeof sub, "%s%s%s", ajAddonFornece(a), st[0] ? " · " : "", st[0] ? st : "");
-  topo = ajCabecalhoFolha(m, kick, addons_nome(a), sub, 0.0f, 1.0f);
+  i18n_pausar(1); topo = ajCabecalhoFolha(m, kick, addons_nome(a), sub, 0.0f, 1.0f); i18n_pausar(0);
   base = m.y + m.h - 96.0f;
   alvo = ff * lh - (base - topo - 80.0f) * 0.5f;
   if (alvo > na * lh - (base - topo)) alvo = na * lh - (base - topo);

@@ -3500,7 +3500,7 @@ static float painelCredito(const char *rot, const char *val, float y, float a) {
   TxtLinha r = txt_linha(TXT_MINI, rot, 160, 168, 182, 255);
   txt_desenhar_alpha(r, VT_PAN_X, y, a);
   y += r.h + 4.0f;
-  return y + txt_bloco_corta(TXT_DET_META2, val, 226, 230, 238, VT_PAN_X, y, VT_PAN_W, 30.0f, a, 2) + 14.0f;
+  return y + txt_bloco_corta_cru(TXT_DET_META2, val, 226, 230, 238, VT_PAN_X, y, VT_PAN_W, 30.0f, a, 2) + 14.0f;
 }
 static void painel(float a) {
   CatItem it;

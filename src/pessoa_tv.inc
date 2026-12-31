@@ -59,7 +59,7 @@ static void corpoPessoaTv(GfxRect c, float a, void *u) {
   { GfxRect f = { r.x + 14, r.y + 14, 128, 160 }; const char *foto = pes1.p.foto[0] ? pes1.p.foto : pes1Pronta() ? pessoa_foto() : ""; float x = r.x + 166;
     ftv_foto(f, 16, foto, a);
     ftv_texto(TXT_G22M, pes1.p.personagem[0] ? i18n("Interpretado por") : i18n("Elenco"), x, r.y + 36, 500, 0, 0, .66f, a);
-    ftv_texto(TXT_PAPEL_DISPLAY, pes1.p.nome, x, r.y + 78, 510, 0, 0, 1, a);
+    ftv_texto_cru(TXT_PAPEL_DISPLAY, pes1.p.nome, x, r.y + 78, 510, 0, 0, 1, a);
     b[0] = 0;
     if (pes1Pronta()) { const char *n = pessoa_nascimento(), *m = pessoa_morte(); int an = atoi(n); if (an > 1800) { if (m && m[0]) snprintf(b, sizeof b, "%d \xe2\x80\x93 %d", an, atoi(m)); else snprintf(b, sizeof b, "%d", an); }
       if (pessoa_lugar()[0]) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%.90s", b[0] ? "  \xc2\xb7  " : "", pessoa_lugar()); }

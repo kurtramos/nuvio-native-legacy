@@ -640,7 +640,7 @@ static void plDesenharFalas(void) {
     PlFala *f = &plFala[ordem[i]];
     float s = (Sint32)(agoraUlt - f->ate) > 0 ? 0 : anim_clamp((float)(Sint32)(f->ate - agoraUlt) / 260.0f, 0, 1);
     float a = fminf(plForma(plSeg(f->desde), 15, 1), anim_suave(s));
-    float w = 34.0f + 26.0f * (f->np - 1) + (f->k[0] ? 48.0f : 24.0f + txt_largura(PL_NOME, f->nome[0]) + plFraseW(f) + plNotaW(f));
+    float w = 34.0f + 26.0f * (f->np - 1) + (f->k[0] ? 48.0f : 24.0f + txt_largura_cru(PL_NOME, f->nome[0]) + plFraseW(f) + plNotaW(f));
     f->y = mov_mola(&f->vy, f->y, i * PL_FALA_H, dt, 16.0f, 0.9f);
     if (w * a > maxW) maxW = w * a;
     if (a > veu) veu = a;
@@ -692,7 +692,7 @@ static void plDesenharConversa(float base, float topo, float a) {
   if (!n || a <= 0.01f) return;
   for (i = 0; i < n; i++) {
     PlFala *f = &plSala[ordem[i]];
-    float w = 34.0f + 26.0f * (f->np - 1) + (f->k[0] ? 48.0f : 24.0f + txt_largura(PL_NOME, f->nome[0]) + plFraseW(f) + plNotaW(f));
+    float w = 34.0f + 26.0f * (f->np - 1) + (f->k[0] ? 48.0f : 24.0f + txt_largura_cru(PL_NOME, f->nome[0]) + plFraseW(f) + plNotaW(f));
     pe += f->h;
     f->y = mov_mola(&f->vy, f->y, -pe, dt, 16.0f, 0.9f);
     if (base + f->y < topo - f->h) continue;
@@ -1081,7 +1081,7 @@ static void plDesenharPainelIlha(float a) {
     rot = meu ? i18n("Você") : nome;
     { // Como no elenco e nas fileiras redondas: o nome acende, sem capsula.
       float luz = !ger || !strcmp(plQuemId, p->id) ? 1 : 0.65f;
-      TxtLinha l = txt_linha_corta(TXT_PAPEL_BODY_L_STRONG, rot, 243, 243, 239, 255, cw - 8);
+      TxtLinha l = txt_linha_corta_cru(TXT_PAPEL_BODY_L_STRONG, rot, 243, 243, 239, 255, cw - 8);
       txt_desenhar_alpha(l, cx - l.w * 0.5f, y + 102 + 14 * f + (36 - l.h) * 0.5f, a * luz); }
     snprintf(est, sizeof est, "%s", plEstadoPainel(p));
     if (est[0] >= 'a' && est[0] <= 'z') est[0] -= 32;

@@ -1319,7 +1319,7 @@ static float ltdPhoneCorpo(float x, float y, float w, float a) {
   for (int i = 0; i < L.n; i++) {
     char res[160], det[160]; int cor;
     textoResultado(&L.it[i], res, sizeof res, det, sizeof det, &cor);
-    y += ltdPhoneTexto(TXT_ILHA_ITEM, L.it[i].nome, x, y, w, a) + 8;
+    i18n_pausar(1); y += ltdPhoneTexto(TXT_ILHA_ITEM, L.it[i].nome, x, y, w, a) + 8; i18n_pausar(0);
     y += ltdPhoneTexto(TXT_ILHA_GENERO, res, x, y, w, a) + 8;
     if (det[0]) y += ltdPhoneTexto(TXT_CAPTION, det, x, y, w, .55f * a) + 8;
     y += 20;

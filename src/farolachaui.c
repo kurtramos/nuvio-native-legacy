@@ -1735,9 +1735,9 @@ static void desenha_card(int i, const CatItem *ci, float x, float y,
     gfx_anel(p, raio, 1.0f, 1, 1, 1, 0.08f * a);
   }
 
-  txt_em(TXT_ILHA_NOME, titStr,
+  i18n_pausar(1); txt_em(TXT_ILHA_NOME, titStr,
          x, p.y + p.h + 14.0f, cw,
-         S.focoIdx == i ? 248 : 220, S.focoIdx == i ? 249 : 224, S.focoIdx == i ? 252 : 232, a);
+         S.focoIdx == i ? 248 : 220, S.focoIdx == i ? 249 : 224, S.focoIdx == i ? 252 : 232, a); i18n_pausar(0);
 
   sub[0] = '\0';
   if (mi) {

@@ -424,7 +424,7 @@ static float r2Valor(int op, float xd, float yc, float larg, int foco, float a) 
     marca_formato((FormatoMarca)fv, x - mw, yc - 14.0f, 28.0f, 1 - 0.95f * r2Tinta, 1 - 0.95f * r2Tinta, 1 - 0.94f * r2Tinta, (foco ? 1.0f : 0.66f) * a);
     return xd - x + mw;
   }
-  { TxtLinha t = ajTxtC(TXT_AJ_ITEM, v, larg);
+  { TxtLinha t = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_AJ_ITEM, v, larg);
     r2TrocaTexto(op, TXT_AJ_ITEM, v, x, yc, larg, t, (foco ? 1.0f : 0.66f) * a);
     return xd - x + t.w; }
 }
@@ -692,7 +692,7 @@ static void r2ComoEsta(GfxRect c, float y, int menu, int entra) {
     if (!n) { e = entra ? r2InE(3, &dy) : (dy = 0, 1); l = ajTxt(TXT_AJ_16B, "Como está agora"); txt_desenhar_alpha(l, x, y + dy, 0.55f * e); y += 32.0f; }
     e = entra ? r2InE(4 + n, &dy) : (dy = 0, 1); y1 = y + dy;
     if (n) gfx_cor((GfxRect){ x, y1 - 1.0f, w, 1.0f }, 0, 1, 1, 1, 0.08f * e);
-    v = ajTxtC(TXT_G21B, textoValor(op), w * 0.45f);
+    v = (ajValorCru(op) ? ajTxtCru : ajTxtC)(TXT_G21B, textoValor(op), w * 0.45f);
     l = ajTxtC(TXT_AJ_TEXTO, rotuloOpcao(op), w - v.w - 20.0f);
     txt_desenhar_alpha(l, x, y1 + 21.0f - l.h * 0.5f, 0.88f * e);
     txt_desenhar_alpha(v, x + w - v.w, y1 + 21.0f - v.h * 0.5f, e);

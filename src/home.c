@@ -1835,7 +1835,7 @@ static void colecaoHeroTexto(const ColFolder *folder, float a, int ehDiretor, in
                 logo, tex_aspecto(url), solto, a);
     base = k + 207.0f;
   } else {
-    colecaoLinha(TXT_TITULO2, folder->title, NV_C_GLASS_FG, x, k + 59.0f, larg, a);
+    i18n_pausar(1); colecaoLinha(TXT_TITULO2, folder->title, NV_C_GLASS_FG, x, k + 59.0f, larg, a); i18n_pausar(0);
     base = k + 120.0f;
   }
   if (rotasui_pasta && rotasui_pasta(folder)) {   // a road map: where the person is, always

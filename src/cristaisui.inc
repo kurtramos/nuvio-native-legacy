@@ -636,7 +636,7 @@ static void pagina_pessoas(float a) {
   ajustes_acento_tinta(&rr, &gg, &bb);
   texto(PAPEL(DISPLAY), i18n("Encontrar uma pessoa"), 96, 58 + dy, 1200, PRI, a * u);
   if (consulta[0]) {
-    texto(PAPEL(HERO), consulta, 96, 122 + dy, 1400, PRI, a * u);
+    i18n_pausar(1); texto(PAPEL(HERO), consulta, 96, 122 + dy, 1400, PRI, a * u); i18n_pausar(0);
     gfx_cor((GfxRect){102 + fminf(1400, largura(PAPEL(HERO), consulta)), 132 + dy, 3, 48}, .5f, rr, gg, bb, a * u);
   } else texto(PAPEL(SECTION), i18n(pesN ? "Digite um nome, ou comece por quem fez o que você já viu." : "Digite pelo menos 3 letras."), 96, 146 + dy, 1400, NV_C_GLASS_FG_88, a * u);
   u = ui_chega(1, &dy);
@@ -686,7 +686,7 @@ static void pagina_pessoas(float a) {
       GfxRect n = {96 + 250 * (float)(i - pesTopo) - 25 + uiLimite.x * (foco >= B_PESSOA0), 606 + dy, 250, 34};
       float nw = fminf(largura(PAPEL(BODY_L_STRONG), p->nome) + 32, 250);
       pn_material((GfxRect){n.x + (n.w - nw) / 2, n.y - 3, nw, 40}, 1, 0, f, a * u);
-      centro(i == pesAtual ? PAPEL(BODY_L_STRONG) : PAPEL(BODY_L), p->nome, n, pn_tinta_botao(i == pesAtual ? PRI : SEC, f), a * u);
+      i18n_pausar(1); centro(i == pesAtual ? PAPEL(BODY_L_STRONG) : PAPEL(BODY_L), p->nome, n, pn_tinta_botao(i == pesAtual ? PRI : SEC, f), a * u); i18n_pausar(0);
       n.y += 38;
       centro(PAPEL(BODY), papel_nome(pes_tipo(i)), n, SEC, a * u);
     }

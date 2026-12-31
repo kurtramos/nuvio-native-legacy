@@ -96,6 +96,8 @@ int main(void) {
     strcpy(c.imdb, "tt12409194"); strcpy(c.tipo, "series"); c.episodio = 1;
     eps[0].episodio = 1; eps[1].episodio = 2;
     cat_definir(&c, 1); cat_definir_episodios(0, eps, 2); carregando = 0; dur = 3600;
+    // Legacy+: this row of buttons is the player look V2 (Icons); V1 is checked right below.
+    assert(ajustes_shot_valor("playerDesignLocal", 1));
     for (int caso = 0; caso < 4; caso++) {
       int t = -1, e = -1;
       int esquerda = caso % 2, anterior = caso >= 2;
@@ -130,6 +132,21 @@ int main(void) {
       player_encerrar();
     }
     assert(ajustes_shot_valor("plrBotoesLadoLocal", 0));
+    assert(ajustes_shot_valor("playerDesignLocal", 0));
+    // V1, the default look: from Play, Right is Next; Left never asks for an episode.
+    for (int anterior = 0; anterior < 2; anterior++) {
+      int t = -1, e = -1;
+      while ((Uint32)(SDL_GetTicks() - ultimoPedido) < 401u) SDL_Delay(1);
+      posplay_fechar(); player_abrir(0, fonte); player_definir_episodio(0, anterior ? 2 : 1);
+      player_shot_estado(SDL_GetTicks(), 30, 3600, 1, 0, 0, 0); // Play
+      controleEpisodio(anterior ? SDLK_LEFT : SDLK_RIGHT);
+      ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_RETURN; player_evento(&ev);
+      ultimoPedido = SDL_GetTicks();
+      if (!anterior) assert(player_transporte_pedido_pendente() && player_pediu_proximo(&t, &e) && t == 0 && e == 2);
+      assert(!player_transporte_pedido_pendente() && !player_pediu_proximo(NULL, NULL));
+      ev.type = SDL_KEYUP; player_evento(&ev);
+      player_encerrar();
+    }
     puts("PASS season zero remote Next delivers once on both sides, no Previous");
   }
   // #675: dismissing Up next must not leave an empty player at EOF.

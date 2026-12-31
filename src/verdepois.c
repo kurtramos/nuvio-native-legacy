@@ -35,6 +35,10 @@ static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator
 #define PK_ITENS 64
 static float U = 1.5f;
 static int fase, foco;
+#define txt_linha txt_linha_cru
+#define txt_linha_corta txt_linha_corta_cru
+#define txt_largura txt_largura_cru
+#define txt_bloco_corta txt_bloco_corta_cru
 #include "paginakit.inc"
 
 #define FILAS 3
