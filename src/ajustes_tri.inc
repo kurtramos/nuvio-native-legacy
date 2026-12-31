@@ -190,7 +190,7 @@ static void triFocarSecao(int i) {
 }
 static void triIrSecoes(void) {
   triSubmenu = triPai = -1;
-  triIlha = TRI_SECOES; focoIndice = 1; triSecFoco = secAtual; triSecaoDeixada = secAtual; sairArmado = 0; uxRetornarOp = -1;
+  triIlha = TRI_SECOES; focoIndice = 1; triSecFoco = secAtual; triSecaoDeixada = secAtual; sairArmado = 0; uxRetornarOp = -1; voltarDireto = 0;
 }
 static void triEntrar(int s) {
   triSubmenu = triPai = -1;
@@ -389,6 +389,8 @@ static int triListaEvento(SDL_Keycode k) {
   if (k == SDLK_LEFT && iptvForm.tipo) { ajIptvVoltar(); return 1; }   // o formulario aberto fecha como em Voltar
   if (uxVoltar(k) || k == SDLK_LEFT) {
     sairArmado = 0;
+    if (voltarDireto && uxVoltar(k) && triSubmenu == voltarSub && triPai == voltarPai) { voltarDireto = 0; sair = 1; return 1; }
+    if (!uxVoltar(k)) voltarDireto = 0;
     if (triSubmenu >= 0 || triPai >= 0) triSubVoltar(); else triIrSecoes();
     return 1;
   }

@@ -829,6 +829,12 @@ void gfx_foco_pintar(GfxRect r, float raio, float f, float a);
 extern int gfx_foco_sem_sombra;    // 1 = so a superficie (Hub AIOStreams, como nos Ajustes)
 int  gfx_foco_dentro(GfxRect r);   // 0 fora, 1 sobre o Claro, 2 sobre o Discreto
 void gfx_foco_area_limpar(void);
+// LEGACY+: our own pages (LegacyTube, LegacyMusic, Legacy Arena, the road maps, Boost, the remote's
+// buttons, casting...) mark the focus with the ring and the live colour (paginakit.inc). The style
+// above takes rings and accent fills away, so what `x` draws keeps the focus those pages were
+// drawn with, and the app's style is back right after it. Needs ajustes.h.
+#define GFX_FOCO_NOSSO(x) do { int focoDoApp_ = ajustes_player_foco; ajustes_player_foco = 0; gfx_foco_area_limpar(); \
+  x; ajustes_player_foco = focoDoApp_; gfx_foco_area_limpar(); } while (0)
 // As cores de estado do Hub sobre o foco claro: a cor escurecida por conta ainda sai fraca no branco.
 static inline int gfx_estado_sobre_claro(float *r, float *g, float *b) {
   static const unsigned DE[4] = { NV_C_STATUS_GREEN, NV_C_STATUS_RED, NV_C_STATUS_YELLOW, NV_C_AMBER };

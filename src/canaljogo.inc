@@ -322,6 +322,7 @@ static int jtGol(void) {
   }
   return jtGolV;
 }
+void canallista_pessoa_mudou(void) { jtGolLido = -1; }   // outra pessoa entrou (ajustes.c, outraLimpar)
 static void jtGolDefinir(int v) {
   char a[32], b[8]; jtGol(); snprintf(a, sizeof a, "jogo-gol-p%d.txt", jtGolLido); snprintf(b, sizeof b, "%d", v);
   if (dados_gravar(a, b)) jtGolV = v; else player_toast_ex(i18n("Não foi possível salvar"), 2600, "aj_circle-alert", PLR_TOM_FALHA);

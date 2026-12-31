@@ -77,7 +77,7 @@ static void rpForma(int op, RpForma *f) {
 static int r2PopupServe(int op) {
   RpForma f;
   if (op < 0 || !r2Vale() || triUtil || triSubmenu < 0 || (OPCOES[op].tipo != OP_ESCOLHA && OPCOES[op].tipo != OP_NUMERO) || triEditorLargo(op)) return 0;
-  if (ajTipo(op) == AJL_TOG || focoOp != op || op == AJ_CAPITULOS) return 0;   // capitulos: folha de marcar (capFolhaAbrir)
+  if (ajTipo(op) == AJL_TOG || focoOp != op || op == AJ_CAPITULOS || uxMulti(op)) return 0;   // capitulos: folha de marcar (capFolhaAbrir); marcar varias: o editor, com o visto por linha
   if (OPCOES[op].tipo == OP_NUMERO) return 1;
   rpForma(op, &f);
   return f.n > 1;

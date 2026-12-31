@@ -9759,14 +9759,20 @@ static void pc_c_TEXTO_BRILHO(void) {
 }
 static void pc_c_RESOLUCAO(void) {
   float t0 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 2.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 0)));
-  float t1 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 1.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 1)));
-  float t2 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 3.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 0)));
+  float t1 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 5.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 0)));
+  float t2 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 1.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 1)));
+  float t3 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 4.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 0)));
+  float t4 = pcOuN((float)(pcV(AJ_RESOLUCAO) == 3.0f), (float)((pcV(AJ_RESOLUCAO) < 0.5f && 0)));
   pcBorda(60.0f, 20.0f, 200.0f, 115.0f, 8.0f, (t0 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t0 != 0.0f ? 3.0f : 1.2f), 1.2f), (t0 != 0.0f ? 1.0f : 0.3f));
   pcTexto(212.0f, 120.0f, 44.0f, "4K", 9.0f, (t0 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t0 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
-  pcBorda(86.0f, 20.0f, 148.0f, 85.1f, 8.0f, (t1 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t1 != 0.0f ? 3.0f : 1.2f), 1.2f), (t1 != 0.0f ? 1.0f : 0.3f));
-  pcTexto(186.0f, 90.1f, 44.0f, "1080p", 9.0f, (t1 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t1 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
-  pcBorda(110.0f, 20.0f, 100.0f, 57.5f, 8.0f, (t2 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t2 != 0.0f ? 3.0f : 1.2f), 1.2f), (t2 != 0.0f ? 1.0f : 0.3f));
-  pcTexto(162.0f, 62.5f, 44.0f, "720p", 9.0f, (t2 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t2 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
+  pcBorda(73.0f, 20.0f, 174.0f, 100.05f, 8.0f, (t1 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t1 != 0.0f ? 3.0f : 1.2f), 1.2f), (t1 != 0.0f ? 1.0f : 0.3f));
+  pcTexto(199.0f, 105.05f, 44.0f, "1440p", 9.0f, (t1 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t1 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
+  pcBorda(86.0f, 20.0f, 148.0f, 85.1f, 8.0f, (t2 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t2 != 0.0f ? 3.0f : 1.2f), 1.2f), (t2 != 0.0f ? 1.0f : 0.3f));
+  pcTexto(186.0f, 90.1f, 44.0f, "1080p", 9.0f, (t2 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t2 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
+  pcBorda(98.0f, 20.0f, 124.0f, 71.3f, 8.0f, (t3 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t3 != 0.0f ? 3.0f : 1.2f), 1.2f), (t3 != 0.0f ? 1.0f : 0.3f));
+  pcTexto(174.0f, 76.3f, 44.0f, "900p", 9.0f, (t3 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t3 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
+  pcBorda(110.0f, 20.0f, 100.0f, 57.5f, 8.0f, (t4 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), pcOuN((t4 != 0.0f ? 3.0f : 1.2f), 1.2f), (t4 != 0.0f ? 1.0f : 0.3f));
+  pcTexto(162.0f, 62.5f, 44.0f, "720p", 9.0f, (t4 != 0.0f ? PC_C(NV_C_AJ_MARCA_XTREAM) : PC_C(NV_C_GLASS_FG)), (t4 != 0.0f ? 1.0f : 0.45f), 700, 2, NULL);
   pcTexto(24.0f, 168.0f, 272.0f, pcX(AJ_RESOLUCAO), 14.5f, PC_C(NV_C_GLASS_FG), 1.0f, 700, 1, NULL);
 }
 static void pc_c_VAITOCAR(void) {

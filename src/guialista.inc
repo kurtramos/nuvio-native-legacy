@@ -67,6 +67,14 @@ static void recFixoLer(void) {
   }
   free(t);
 }
+// Outra pessoa entrou (ajustes.c, outraLimpar): os arquivos dela ja sairam, e o que foi lido
+// pelo numero do perfil sai da memoria.
+void guia_pessoa_mudou(void) {
+  guia_rec_sessao_zerar_interno_();
+  memset(gVisto, 0, sizeof gVisto); vistoNoAr[0] = 0;
+  recFixoPerfil = -999; nRecFixo = 0;
+  trocaArq[0] = 0; nTroca = 0;
+}
 static int recFixoAchar(const char *id) {
   int i;
   recFixoLer();

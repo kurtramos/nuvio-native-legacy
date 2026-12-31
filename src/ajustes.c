@@ -4326,7 +4326,8 @@ void ajustes_abrir_modulo(int mod) { abrirModulo = mod; }
 // ABERTO PELA ENGRENAGEM DE UMA ABA (Guia, Arena, LegacyTube, LegacyMusic;
 // dono, 21/12): Voltar na secao aberta sai direto dos Ajustes, e o app devolve
 // a aba de onde veio (app.c, ajustesOrigem). Esquerda ainda leva ao indice.
-static int voltarDireto;
+// voltarSub/voltarPai: o grupo em que a tela abriu; mais fundo, Voltar sobe um nivel.
+static int voltarDireto, voltarSub = -1, voltarPai = -1;
 void ajustes_pedir_abrir_modulo(int mod) { pediuAbrirModulo = mod; }
 int  ajustes_consumir_abrir_modulo(void) { int m = pediuAbrirModulo; pediuAbrirModulo = 0; return m; }
 static int abrirNoGuia, guiaDaNovidades, pediuNovidades, guiaNoLegacy;
@@ -6641,6 +6642,12 @@ float ajustes_trailer_zoom(void)      { static const float z[] = { 1.34f, 1.15f,
 // Teto de definicao do trailer: 0 = a maior que houver.
 // Android de pouca RAM fica em 720p na Maxima: o decodificador do box Onn engasga.
 extern __attribute__((weak)) int trailerapple_4k(void);   // trailerapple.h; the tests do not link it
+// OUTRA PESSOA ENTROU (outraLimpar): quem guarda na memoria o que leu pelo numero do perfil.
+extern __attribute__((weak)) void tailnet_sair(void);
+extern __attribute__((weak)) void dvrregra_esquecer(void);
+extern __attribute__((weak)) void sensememo_esquecer(void);
+extern __attribute__((weak)) void guia_pessoa_mudou(void);
+extern __attribute__((weak)) void canallista_pessoa_mudou(void);
 // A TV with little memory whose trailers were measured in 1080p: as smooth as in 720p (TCL, 4K panel, 29/12/2026).
 static int tvCom1080(void) {
   const char *t = getenv("NUVIO_TV_INFO"), *v = getenv("NUVIO_VIDEO_SIZE");
@@ -10877,6 +10884,7 @@ int ajustes_iniciar(void) {
     else if (m == 3) focarOpcao(AJ_LT_QUALIDADE);
     else if (m == 4) focarOpcao(AJ_LM_QUALIDADE);
     else if (m == 5) focarOpcao(AJ_YT_CONTA);
+    voltarSub = triSubmenu; voltarPai = triPai;
   }
   // "Abrir o guia" do cartao da 1.8.0: a linha do guia em Sobre e ajuda e o
   // guia aberto por cima dela (Voltar devolve ao cartao).
@@ -15486,6 +15494,7 @@ static void outraLimpar(void) {
     for (int guarda = 0; guarda < 256 && dvr_listar_agendados(&ag, 1) > 0; guarda++)
       if (dvr_cancelar(ag.canalId, ag.ini) <= 0) break;
     dvr_smb_limpar(); }
+  if (tailnet_sair) tailnet_sair();   // a rede da casa dela
   lmus_parar();   // a fila seguia tocando, e cada musica entrava no historico de quem entrou
   lmus_listas_esquecer();
   legacytube_slots_esquecer();
@@ -15500,6 +15509,10 @@ static void outraLimpar(void) {
   introcontrib_carregar(); geminiCarregar();
   if (sensebyok_carregar) sensebyok_carregar();
   byokEspelhar();
+  if (dvrregra_esquecer) dvrregra_esquecer();
+  if (sensememo_esquecer) sensememo_esquecer();
+  if (guia_pessoa_mudou) guia_pessoa_mudou();
+  if (canallista_pessoa_mudou) canallista_pessoa_mudou();
   reacao_recarregar();
   lmpv_recarregar();
   if (lmcol_recarregar) lmcol_recarregar();
@@ -17667,12 +17680,12 @@ void ajustes_desenhar(Uint32 agora) {
   ajToqueCamada();
 #endif
   if (lmaddontela_aberta()) {   // tela cheia e opaca, como o Equalizador
-    lmaddontela_desenhar(agora);
+    GFX_FOCO_NOSSO(lmaddontela_desenhar(agora));
     if (teclado_aberto()) { AJ_ESCALA_INI(); teclado_desenhar(agora); AJ_ESCALA_FIM(); }
     return;
   }
-  if (visualtela_aberta()) { visualtela_desenhar(agora); return; }
-  if (eqtela_aberta()) { eqtela_desenhar(agora); return; }   // tela cheia e opaca: os Ajustes nem desenham
+  if (visualtela_aberta()) { GFX_FOCO_NOSSO(visualtela_desenhar(agora)); return; }
+  if (eqtela_aberta()) { GFX_FOCO_NOSSO(eqtela_desenhar(agora)); return; }   // tela cheia e opaca: os Ajustes nem desenham
   AJ_ESCALA_INI();
   float opacity=gfx_opacidade_grupo;gfx_opacidade_grupo*=screenReveal;
   ajDesenharTudo(agora);gfx_opacidade_grupo=opacity;
@@ -17712,7 +17725,10 @@ static void ajDesenharTudo(Uint32 agora) {
 #endif
     ESCALA_REAL_INI(); desenhaFileiras(); ESCALA_REAL_FIM(); }
   if (perguntaSair()) {
-    ajFolhaPergunta(0, "Sair da conta nesta TV?", "Apaga daqui a sessão, os add-ons e o progresso guardado.",
+    // Com o Google Drive ligado, sair tambem desliga a LegaSync por ele (legasync_esquecer).
+    char txt[1000]; int dr = legadrive_ligado();
+    snprintf(txt, sizeof txt, "%s%s%s", i18n("Apaga daqui a sessão, os add-ons e o progresso guardado."), dr ? " " : "", dr ? i18n(AJ_DRIVE_PARA_AQUI) : "");
+    ajFolhaPergunta(0, "Sair da conta nesta TV?", txt,
                     "Conectado", "Desconectado", "Sair da conta", "Continuar conectado", sairConfirmar, sairFoco);
     if (sync_servidor_fora()) ajFolhaAviso("O servidor da conta está fora do ar. Talvez você não consiga entrar de novo agora.");
   }
@@ -18515,6 +18531,8 @@ static int lsFicaNaTv(int op) {
     case AJ_VAITOCAR: case AJ_FAROL_AVISOS: case AJ_FAROL_RECOMENDAR: case AJ_FAROL_LLM_SO_ESTA_TV: case AJ_INTRO_ENVIO:
     case AJ_DIAGNOSTICS_QR: case AJ_LOGIN_CODIGO: case AJ_SENSE_BYOK_PROVEDOR:
     case AJ_LEG1_ATRASO: case AJ_LEG2_ATRASO:   // o atraso e do titulo que tocava
+    case AJ_LUZ_FUNDO: case AJ_TEXTO_BRILHO:   // "Calibrar a interface": a luz e o painel desta sala
+    case AJ_GRAV_LUGAR: case AJ_CACHE_AUTO: case AJ_COPIA_AJUSTES:   // o disco deste aparelho
       return 1;
     default:
       return 0;

@@ -1831,6 +1831,14 @@ static int ultimaFonteTemItem, ultimaFonteIdx, ultimaFonteEpT, ultimaFonteEpE;
 static CatItem ultimaFonteItem;
 static uint64_t ultimaFonteSessao;
 #endif
+const char *player_fonte_rota(void) { return ultimaFonteUrl[0] ? ultimaFonteUrl : video_url_atual(); }
+const char *player_fonte_url(void) {
+  const char *u = player_fonte_rota();
+  if (!u) return "";
+  if (!strncmp(u, PROXYTS_PREFIXO, sizeof PROXYTS_PREFIXO - 1)) return u + sizeof PROXYTS_PREFIXO - 1;
+  if (!strncmp(u, PROXYTS_RELAY, sizeof PROXYTS_RELAY - 1)) return u + sizeof PROXYTS_RELAY - 1;
+  return u;
+}
 static void farolTentativaIniciar(void) {
   if (!++farolTentativaSeq) farolTentativaSeq = 1;
   ultimaFonteUrl[0] = 0;
@@ -7880,7 +7888,7 @@ static void avSaltar(int dir) {
 // cabecalhos dela, ate o fim do programa da grade (mais a margem dos Ajustes)
 // ou, sem grade, ate a pessoa parar. Apertar de novo para.
 static void avGravar(void) {
-  const char *id = player_id_canal(), *url = video_url_atual();
+  const char *id = player_id_canal(), *url = player_fonte_url();   // never the turbo's local address: it dies with the channel
   int g, r;
   char tit[160] = "", m[200];
   time_t fim = 0;

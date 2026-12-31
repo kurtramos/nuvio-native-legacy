@@ -144,6 +144,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "plrui.h"
 #include "livetvdiag.h"
 #include "clearkey.h"
+#include "cenc_ts.h"
 #include "m3uchaves.h"
 #include "proxyts.h"
 #include "fontecab.h"
@@ -2597,6 +2598,7 @@ static void renovarListaDoPlayer(void) {
 // (CNC Verse, 04/12). Xtream, Stalker e M3U do usuario ficam como vieram.
 static char canalCabs[FONTECAB_MAX];
 static int canalComChaves;   // fonte cifrada com ClearKey: so o proxy decifra, o direto nunca serve
+static int canalSoDireto;    // Legacy+: o contrario (Android): so o player decifra, o proxy nunca serve
 static int canalAddon(void) {
   const char *id = player_id_canal();
   return id[0] && !xtream_e_id(id) && !stalker_e_id(id) && !m3u_e_id(id);
@@ -2628,9 +2630,18 @@ static const char *urlCanalRota(const Stream *s, char *buf, size_t n) {
   // proxy decifra (Samsung/LG nao recebem ClearKey): vai por ele sempre.
   ClearKeys ckCanal;
   m3uchaves_registrar(s->url);   // canal de lista M3U com #KODIPROP license_key (#646)
-  int comChaves = proxyts_disponivel() && clearkey_da_fonte(s->url, &ckCanal) > 0;
+  int temChaves = clearkey_da_fonte(s->url, &ckCanal) > 0;
+  int proxyDecifra = 1;
+#ifdef NV_ANDROID
+  // Legacy+: the live pause with a USB stick turns the proxy on here too, but this build's
+  // proxy has no FFmpeg to decrypt with. Android's own player opens the channel with its keys.
+  proxyDecifra = cencts_disponivel();
+#endif
+  int comChaves = temChaves && proxyts_disponivel() && proxyDecifra;
   canalComChaves = comChaves;
+  canalSoDireto = temChaves && !proxyDecifra;
   if (comChaves) usarProxy = 1;
+  if (canalSoDireto) salvoProxy = usarProxy = 0;
   // A source-specific diagnostic overrides the direct continuous-TS shortcut.
   if (salvoProxy == 1 && proxyts_disponivel() &&
       proxyts_candidata(s->url, s->mp4) &&
@@ -2683,7 +2694,7 @@ static int rotaAprendida(const Stream *s) {
   const char *origem = s->url;
   if (canalViaProxy) return 1;
   if (!strncmp(origem, PROXYTS_PREFIXO, strlen(PROXYTS_PREFIXO))) origem += strlen(PROXYTS_PREFIXO);
-  return s->tsContinuo || !proxyts_disponivel() || !proxyts_candidata(origem, s->mp4) ||
+  return s->tsContinuo || canalSoDireto || !proxyts_disponivel() || !proxyts_candidata(origem, s->mp4) ||
          xtream_url_limitada(origem) || !guia_proxy_do_canal(player_id_canal(), -1) ? -1 : 0;
 }
 
@@ -2764,6 +2775,7 @@ static int retentarCanal(void) {
     static char url[NV_MEDIA_URL_MAX + 128];
     RotaTentativa t = canalPlano[canalPlanoIdx];
     if (canalComChaves && !t.rota) continue;
+    if (canalSoDireto && t.rota) continue;
     if (redir && !t.rota) continue;
     if (semDados && ((!canalViaProxy && t.rota) || t.modo != modoFalhou)) continue;
     const char *origem = mesma->url;
@@ -4489,7 +4501,7 @@ static void *sondarRecusaFio(void *u) {
 static void sondarAposRecusa(void) {
 #ifndef __EMSCRIPTEN__
   static char ultima[NV_MEDIA_URL_MAX];
-  const char *url = video_url_atual();
+  const char *url = player_fonte_url();
   const Stream *s;
   SondaRecusa *p;
   pthread_t t;
@@ -6065,9 +6077,10 @@ static void tocarCanal(const CatItem *it) {
 // do app em 127.0.0.1) nao serve a outro aparelho e fica de fora.
 static void castUrlDaFonte(CastPedido *p) {
   const Stream *s = stream_atual() >= 0 ? stream_item(stream_atual()) : NULL;
-  const char *u = s && s->url[0] ? s->url : video_url_atual();
+  const char *u = s && s->url[0] ? s->url : player_fonte_url();
   const char *c = s && s->url[0] ? s->cabecalhos : video_cabecalhos();
   p->url[0] = p->cabs[0] = 0;
+  if (u && !strncmp(u, PROXYTS_PREFIXO, strlen(PROXYTS_PREFIXO))) u += strlen(PROXYTS_PREFIXO);
   if (!u || strncmp(u, "http", 4) || strstr(u, "://127.0.0.1") || strstr(u, "://localhost")) return;
   snprintf(p->url, sizeof p->url, "%s", u);
   snprintf(p->cabs, sizeof p->cabs, "%s", c ? c : "");
@@ -14904,9 +14917,13 @@ void app_atualizar(float dt, Uint32 agora) {
         // indice punha o filme no canto. Ai vale o endereco que ja estava tocando.
         int deOutro = listaDeOutro();
         const Stream *mesma = deOutro ? NULL : stream_item(canalFonteIdx);
-        if (deOutro && video_url_atual()[0]) {
+        if (deOutro && player_fonte_rota()[0]) {
           static char mesmaUrl[NV_MEDIA_URL_MAX + 128];
-          snprintf(mesmaUrl, sizeof mesmaUrl, "%s", video_url_atual());
+          // Its own address and route, not the local one it plays through (that session ends here).
+          snprintf(mesmaUrl, sizeof mesmaUrl, "%s", player_fonte_rota());
+          video_definir_cabecalhos(canalCabs);
+          proxyts_definir_cabecalhos(canalViaProxy ? canalCabs : "");
+          if (!strncmp(mesmaUrl, PROXYTS_RELAY, strlen(PROXYTS_RELAY))) proxyts_relay_cabecalhos(canalCabs);
           printf("[canal] corner channel: reopening its own address (the list now belongs to a title)\n");
           fflush(stdout);
           canalFonteDesde = SDL_GetTicks();
@@ -15992,8 +16009,8 @@ static void desenharCena(Uint32 agora) {
       case TELA_AJUSTES:    ajustes_desenhar(agora);    break;
       case TELA_DIAGNOSTICO: diagnostico_desenhar(agora); break;
       case TELA_LIVETV_DIAG: livetvdiag_desenhar(agora); break;
-      case TELA_JOGOS:      jogosui_desenhar(agora);    break;
-      case TELA_LEGACYTUBE: if (ltModo == LT_MUSICA) lmui_desenhar(agora); else legacytubeui_desenhar(agora); break;
+      case TELA_JOGOS:      GFX_FOCO_NOSSO(jogosui_desenhar(agora));    break;
+      case TELA_LEGACYTUBE: GFX_FOCO_NOSSO(if (ltModo == LT_MUSICA) lmui_desenhar(agora); else legacytubeui_desenhar(agora)); break;
       default:              home_desenhar(agora);       break;
     }
   }
@@ -16286,15 +16303,17 @@ static void desenharTelas(Uint32 agora) {
   // HDR/DV, legenda e tela do DV inclusive. Volta a 1 depois da tela do DV.
   if (player_visivel()) gfx_hdr_ui = player_ui_hdr();
   { int foraDoPlayer = ajustes_player_foco;
-  ajustes_player_foco = player_visivel() && layout_tv_ativo() ? 1 + ajustes_foco_estilo() : 0;
+  // Legacy+: the 2.1 focus belongs to the V2 look of the player (Player look). V1, the default,
+  // keeps the accent focus its controls and panels were drawn with.
+  ajustes_player_foco = player_visivel() && layout_tv_ativo() && ajustes_player_design() && !legacytube_tocando() ? 1 + ajustes_foco_estilo() : 0;
   CAMADA_SE(player_visivel());
   if (!juntosui_cobre_tela()) player_desenhar(agora);
   if ((player_visivel() && !guia_overlay_aberta()) || canallista_atalhos_aberto()) canallista_desenhar(agora);
   mnDesenhar(agora);
   // O MENU DO PLAYER DO LEGACYTUBE (ltmenu.h) por cima do video e do OSD; a
   // ilha do player (avisos como "Trocando para 1080p60") continua por cima.
-  legacytubeui_faixa_desenhar(agora);   // the Down row of LegacyTube, under its menu
-  if (player_aberto()) ltmenu_desenhar(agora);
+  GFX_FOCO_NOSSO(legacytubeui_faixa_desenhar(agora));   // the Down row of LegacyTube, under its menu
+  if (player_aberto()) GFX_FOCO_NOSSO(ltmenu_desenhar(agora));
   // O overlay do guia vai POR CIMA do player — o video continua atras do fundo
   // a 94%, que e o que diz "a TV nao parou" enquanto se troca de canal.
   if (guia_overlay_aberta() || (guia_overlay_saindo() && player_visivel())) { ponteiro_camada(); guia_desenhar(agora); }
@@ -16313,8 +16332,8 @@ static void desenharTelas(Uint32 agora) {
   stream_folha_desenhar(agora);
   CAMADA_SE(faixas_aberta());
   faixas_desenhar(agora);
-  if (!registro_aberto()) verdepois_desenhar(agora);
-  if (!registro_aberto() && player_aberto()) rotasui_fim_desenhar(agora);
+  if (!registro_aberto()) GFX_FOCO_NOSSO(verdepois_desenhar(agora));
+  if (!registro_aberto() && player_aberto()) GFX_FOCO_NOSSO(rotasui_fim_desenhar(agora));
   // A ILHA DO RELOGIO DENTRO DO PLAYER (plrilha.h), por cima de todas as
   // camadas dele: a pilula da hora, os avisos e o que nasce dela (Audio,
   // Legendas, estilo, carregando, erro) — e a folha de Fontes, que cresce
@@ -16544,7 +16563,7 @@ static void desenharQuadro(Uint32 agora) {
   // Kotlin); so a ilha por cima, para os avisos dele.
   if (mv_aberto() && !registro_aberto()) {
     gfx_sem_recorte();
-    mv_desenhar(agora);
+    GFX_FOCO_NOSSO(mv_desenhar(agora));
     ilha_relogio_visivel(0);
     ilha_posicionar(1);
     ilha_desenhar(agora);
@@ -16576,11 +16595,11 @@ static void desenharQuadro(Uint32 agora) {
   if (boost_aberto() && !registro_aberto() && !player_aberto()) {
     if (boost_medindo()) home_desenhar(agora);
     gfx_sem_recorte();
-    boost_desenhar(agora);
+    GFX_FOCO_NOSSO(boost_desenhar(agora));
     return;
   }
-  if (botoesui_aberto() && !registro_aberto() && !player_aberto()) { gfx_sem_recorte(); botoesui_desenhar(agora); return; }
-  if (rotasNaTela() && !registro_aberto() && !avisos_aberto() && !celb_aberto()) { gfx_sem_recorte(); rotasui_desenhar(agora); return; }
+  if (botoesui_aberto() && !registro_aberto() && !player_aberto()) { gfx_sem_recorte(); GFX_FOCO_NOSSO(botoesui_desenhar(agora)); return; }
+  if (rotasNaTela() && !registro_aberto() && !avisos_aberto() && !celb_aberto()) { gfx_sem_recorte(); GFX_FOCO_NOSSO(rotasui_desenhar(agora)); return; }
   relogioFocoValidar();
   // O CARTAO DA 2.0.1 cobre quase a tela inteira: o app por baixo nao e
   // pintado (uma camada de tela cheia a menos na Mali). O esmaecer de saida
@@ -16775,7 +16794,7 @@ static void desenharQuadro(Uint32 agora) {
     novidades20_desenhar(agora);
   }
   if (!registro_aberto() && comecar_visivel()) comecar_desenhar(agora);   // so o esmaecer de saida
-  if (!registro_aberto() && !player_aberto() && boost_oferta()) { gfx_sem_recorte(); boost_desenhar(agora); }
+  if (!registro_aberto() && !player_aberto() && boost_oferta()) { gfx_sem_recorte(); GFX_FOCO_NOSSO(boost_desenhar(agora)); }
   if (!registro_aberto()) novidades201_desenhar(agora);   // so o esmaecer de saida
   if (!registro_aberto()) novidades202_desenhar(agora);
   // O diagnostico recebe os eventos antes do Guia. Componha na mesma ordem
@@ -16925,8 +16944,8 @@ static void desenharQuadro(Uint32 agora) {
   CAMADA_SE(pipintro_aberto());
   if (!registro_aberto()) pipintro_desenhar(agora);
   CAMADA_SE(miniask_aberto());
-  if (!registro_aberto()) miniask_desenhar();
-  lmilha_desenhar();
+  if (!registro_aberto()) GFX_FOCO_NOSSO(miniask_desenhar());
+  GFX_FOCO_NOSSO(lmilha_desenhar());
   if (!registro_aberto()) {
 #ifdef NV_TOUCH_UI
     if (layout_modo_mobile()) CAMADA_SE(spot_aberto());
@@ -16991,9 +17010,9 @@ static void desenharQuadro(Uint32 agora) {
   }
   // ENVIAR PARA A TV por cima de tudo: o cartao da TV, a folha e o controle do
   // celular, e a pilula "Transmitindo para ..." (castui.h; registra os alvos).
-  if (!registro_aberto() && tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) castui_desenhar(agora);
+  if (!registro_aberto() && tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) GFX_FOCO_NOSSO(castui_desenhar(agora));
   // DVR (nosso, pre-2.1): a tela Gravacoes (desenha so aberta ou fechando).
-  if (!registro_aberto()) dvrui_desenhar(agora);
+  if (!registro_aberto()) GFX_FOCO_NOSSO(dvrui_desenhar(agora));
   salaui_desenhar();
   if (ilhaSocial && salaui_aberta()) ilha_desenhar(agora);
 }

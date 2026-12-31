@@ -42,7 +42,7 @@ static void afBotoes2(TfCena *c, float y, const char *a, const char *b, int foco
 
 // --- A PERGUNTA (840) ------------------------------------------------------------------
 static struct {
-  char tit[220], txt[640], de[96], para[96], sim[96], nao[96], aviso[160];
+  char tit[220], txt[1000], de[96], para[96], sim[96], nao[96], aviso[160];
   int alerta, temDe, foco, usb;
   PonteiroFn focar;
 } afP;

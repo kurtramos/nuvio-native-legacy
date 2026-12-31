@@ -52,7 +52,9 @@ static int osdNovo(void) {
 #ifdef NV_PLAYER_DEBUG
   osdnLer();
 #endif
-  return osdnVar < 5 && ajustes_player_design() && layout_tv_ativo() && !telefoneui_ativo() && !ehCanal() &&
+  // Legacy+: a LegacyTube video keeps its own controls (the SponsorBlock colours and pill, the
+  // way down to the comments), which this look does not draw.
+  return osdnVar < 5 && ajustes_player_design() && layout_tv_ativo() && !telefoneui_ativo() && !ehCanal() && !legacytube_tocando() &&
          NV_VTELA_W - PLR_MARGEM * 2.0f >= 1280.0f;
 }
 
@@ -380,6 +382,7 @@ static void osdNovoDesenhar(Uint32 agora, float a, float ac, const CatItem *c) {
       if (!barraFoco && !skipFoco && botao != PLR_PLAY && !OSDN_VAR[osdnVar].nome)
         osdnInformacao(botao, 0, 0, 0, solto);
     }
+    desenharDicaDepois(NV_VTELA_H - 102.0f, solto);   // Legacy+: Down once more, what to watch next
     if (barraFoco && !skipFoco) {
       float cap = osdnVar == 0 && ajustes_player_info_acima() ? fmaxf(0, 1 - 2 * osdn.saida) : 1;
       if (cap > 0) osdnCapitulo(&g, solto * cap);

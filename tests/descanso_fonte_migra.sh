@@ -1,7 +1,7 @@
 #!/bin/bash
 export TMPDIR="${TMPDIR:-/tmp}"
 TMPDIR="${TMPDIR%/}"
-# "Escolhas do Sense" como padrao da vitrine, com migracao unica.
+# Os titulos da vitrine: o Catalogo por padrao, e "Escolhas do Sense" so por escolha.
 #
 #   bash tests/descanso_fonte_migra.sh
 set -eu

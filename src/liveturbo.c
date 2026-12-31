@@ -45,8 +45,10 @@ int  liveturbo_limite(const char *f) { (void)f; return 0; }
 #include "rede.h"
 #include "nv_ticks.h"
 #include "livetv_regras.h"
+#include "clearkey.h"
 extern int ajustes_livetv_resolucao(void);
 extern int ajustes_livetv_turbo(void);
+extern __attribute__((weak)) int clearkey_da_fonte(const char *url, ClearKeys *ck);   // clearkey.c; the rule test does not link it
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -104,6 +106,7 @@ static LtSessao *atual;
 static unsigned contador;
 static int ouvir = -1, porta;
 static char cabsProx[512];
+static int cabsNaoCabem;             // Legacy+: longer than a session holds (a cookie would be cut in half)
 static uint64_t vivoEm;              // ultimo quadro com o video aberto
 void liveturbo_vivo(void) { __atomic_store_n(&vivoEm, nv_ticks64(), __ATOMIC_RELAXED); }
 
@@ -217,6 +220,28 @@ static int chaveId(LtSessao *s, const char *url) {
   snprintf(s->chaves[s->nChaves], sizeof s->chaves[0], "%s", url);
   return s->nChaves++;
 }
+// Legacy+: how many qualities a master offers (heights; without a height, the bandwidth).
+static int qualidades(const char *x) {
+  int vistas[16], n = 0, i;
+  for (const char *p = strstr(x, "#EXT-X-STREAM-INF"); p; p = strstr(p + 17, "#EXT-X-STREAM-INF")) {
+    char l[512]; const char *r, *b; int w, v = 0; size_t k = strcspn(p, "\r\n");
+    snprintf(l, sizeof l, "%.*s", (int)(k < sizeof l ? k : sizeof l - 1), p);
+    r = strstr(l, "RESOLUTION="); b = strstr(l, "BANDWIDTH=");
+    if (!r || sscanf(r + 11, "%dx%d", &w, &v) != 2) v = b ? -1 - (int)(atol(b + 10) / 1000) : 0;
+    for (i = 0; i < n && vistas[i] != v; i++);
+    if (i == n && n < 16) vistas[n++] = v;
+  }
+  return n;
+}
+// Legacy+: Android's player picks the quality itself (it follows the network, and the
+// Quality row of the live controls caps it at once). With one variant chosen here both
+// stopped working, so a master with a real choice goes straight to the player.
+#ifdef NV_ANDROID
+#define LT_PLAYER_ESCOLHE 1
+#else
+#define LT_PLAYER_ESCOLHE 0
+#endif
+static int mestreDireto(const char *x, int playerEscolhe) { return playerEscolhe && qualidades(x) > 1; }
 // Escolhe a variante da mestre: a altura pedida nos Ajustes, senao a maior banda.
 static int mestre(const char *x, const char *base, char *d, size_t n) {
   int alvo = nv_res_opcao_altura(ajustes_livetv_resolucao()), melhorDif = 1 << 30, prox = 0, alt = 0, achou = 0;
@@ -324,6 +349,7 @@ static void *fioPlaylist(void *u) {
     if (ok && strstr(r.corpo, "#EXT-X-STREAM-INF")) {
       const char *a = strstr(r.corpo, "TYPE=AUDIO"); char prox[NV_MEDIA_URL_MAX];
       if (a && strstr(a, "URI=\"")) novos = -1;       // audio em playlist separada: direto
+      else if (mestreDireto(r.corpo, LT_PLAYER_ESCOLHE)) novos = -1;
       else if (mestre(r.corpo, r.final[0] ? r.final : url, prox, sizeof prox)) { snprintf(url, sizeof url, "%s", prox); rede_resposta_limpar(&r); continue; }
       else ok = 0;
     }
@@ -639,7 +665,20 @@ int liveturbo_disponivel(void) { static int v = -1; if (v < 0) v = !getenv("NUVI
 int liveturbo_disponivel(void) { return ajustes_livetv_turbo(); }
 #endif
 void liveturbo_definir_cabecalhos(const char *c) {
-  pthread_mutex_lock(&global); snprintf(cabsProx, sizeof cabsProx, "%s", c ? c : ""); pthread_mutex_unlock(&global);
+  size_t u = 0;
+  pthread_mutex_lock(&global);
+  cabsProx[0] = 0; cabsNaoCabem = 0;
+  // X-Nuvio-* are notes from the app to its player (X-Nuvio-Ao-Vivo): the provider never sees them.
+  for (const char *p = c ? c : ""; *p;) {
+    size_t k = strcspn(p, "\r\n");
+    if (k && strncasecmp(p, "X-Nuvio-", 8)) {
+      if (u + k + 2 > sizeof cabsProx) { cabsNaoCabem = 1; break; }
+      if (u) cabsProx[u++] = '\n';
+      memcpy(cabsProx + u, p, k); cabsProx[u += k] = 0;
+    }
+    p += k; while (*p == '\r' || *p == '\n') p++;
+  }
+  pthread_mutex_unlock(&global);
 }
 void liveturbo_parar(void) {
   LtSessao *s;
@@ -659,6 +698,11 @@ const char *liveturbo_resolver(const char *fonte, char *buf, size_t n) {
   if (!fonte || (strncasecmp(fonte, "http://", 7) && strncasecmp(fonte, "https://", 8)) || strlen(fonte) >= NV_MEDIA_URL_MAX) return fonte;
   cam = strcspn(fonte, "?#");
   if (cam < 5 || strncasecmp(fonte + cam - 5, ".m3u8", 5)) return fonte;
+  // Legacy+: a locked channel. Its keys are filed under the channel's own address, so the
+  // player has to open that one.
+  { ClearKeys ck;
+    if (clearkey_da_fonte && clearkey_da_fonte(fonte, &ck) > 0) { memset(&ck, 0, sizeof ck); printf("[turbo] canal com chaves: direto\n"); fflush(stdout); return fonte; } }
+  if (cabsNaoCabem) return fonte;
   { unsigned long long chave = liveturbo_chave(fonte); int lim = limiteLer(chave);
     if (lim == 1) { printf("[turbo] provedor de uma conexao so: canal direto\n"); fflush(stdout); return fonte; }
     if (!(s = calloc(1, sizeof *s))) return fonte;

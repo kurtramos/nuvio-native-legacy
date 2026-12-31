@@ -604,7 +604,7 @@ static int comecar(DvrItem *it, const char *url, const char *cabs) {
 // outro fio). O canal que o player toca agora usa a fonte que ja abriu —
 // qualquer tipo de lista. Fora disso, so Xtream e M3U: a URL nasce do cadastro.
 static int resolverUrl(const char *id, char *url, size_t nu, char *cabs, size_t nc) {
-  const char *pid = player_id_canal(), *va = video_url_atual();
+  const char *pid = player_id_canal(), *va = player_fonte_url();   // the real one, not the player's local proxy
   url[0] = 0; cabs[0] = 0;
   if (!id || !id[0]) return 0;
   if (pid && pid[0] && !strcmp(pid, id) && va && !strncmp(va, "http", 4)) {

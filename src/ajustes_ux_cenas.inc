@@ -1623,7 +1623,10 @@ static void ajcCenaOpcao(int sec, int op) {
   }
   if (op == AJ_SRV_GUIADO) { ajcCenaServidorGuiado(); return; }
   if (ajSubStyleOp(op) || ajLegendaPrincipal(op)) { ajcCenaLegendaReal(op); return; }
-  if (ajcNovaLegacy(sec, op) || ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
+  { int nossa;   // Legacy+: our own pages, with the focus ring they have
+    GFX_FOCO_NOSSO(nossa = ajcNovaLegacy(sec, op));
+    if (nossa) return; }
+  if (ajcNovaReproducao(sec, op) || ajcNovaCartazes(sec, op) || ajcNovaServicos(sec, op) ||
       ajcNovaHome(sec, op) || ajcNovaTitulo(sec, op)) return;
   switch (op) {
     case AJ_HOME_LAYOUT: ajcCenaLayouts(); return;
@@ -1640,31 +1643,31 @@ static void ajcCenaOpcao(int sec, int op) {
     case AJ_QUALIDADE: case AJ_DV: case AJ_ATMOS: case AJ_FONTE_HDR: ajcCenaQualidade(op); return;
     case AJ_ADDONS: case AJ_ADDONS_LIGADO: case AJ_PLUGINS: case AJ_ADDONS_PRINCIPAL: case AJ_BUSCA_CINEMETA: case AJ_BUSCA_NUVIO: case AJ_BUSCA_ORIGEM: case AJ_BUSCA_CELULAR: ajcCenaAddons(op); return;
     case AJ_IDIOMA: case AJ_TMDB_IDIOMA: ajcCenaIdioma(op); return;
-    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: ajcCenaVisuais(op); return;
+    case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: GFX_FOCO_NOSSO(ajcCenaVisuais(op)); return;
     case AJ_LT_PAIS: case AJ_LM_PAIS: ajcCenaIcone(op, sec); return;   // o globo, nao a legenda
     case AJ_LM_QUALIDADE: case AJ_LM_ENTRE: case AJ_LM_NORMALIZAR: case AJ_LM_PULAR_SILENCIO: case AJ_LM_VELOCIDADE:
     case AJ_LM_TIMER: case AJ_LM_LETRAS: case AJ_LM_RADIO_FIM: case AJ_LT_REFORCO: case AJ_EQ:
     case AJ_LM_VERSAO: case AJ_LM_CLIPE_QUAL: case AJ_LM_CLIPE_SAIR: case AJ_LM_CLIPE_WIFI:
-      ajcCenaSom(op); return;
+      GFX_FOCO_NOSSO(ajcCenaSom(op)); return;
     case AJ_LM_DESIGN: case AJ_LM_SKIN: case AJ_LM_VINIL: case AJ_LM_CORES_CAPA:
     case AJ_LM_AUTOPLAY_ESTILO: case AJ_LM_ROMANIZAR:
     case AJ_LM_ESTILO_LETRA: case AJ_LM_TRADUZIR: case AJ_LM_TROCAR_TRAD: case AJ_LM_MAQUINA:
     case AJ_LM_SOM_MEC: case AJ_LM_SOM_MEC_VOL: case AJ_LM_ADDONS: case AJ_LM_GIRO: case AJ_LM_CAPA_VIVA:
-      ajcCenaStudioDesign(op); return;
+      GFX_FOCO_NOSSO(ajcCenaStudioDesign(op)); return;
     case AJ_LT_SB_CATS: case AJ_LT_SB_PERGUNTAR: case AJ_LT_DEARROW_TIT: case AJ_LT_DEARROW_CAPA:
     case AJ_LT_SEM_SHORTS: case AJ_LT_SEM_VISTOS: case AJ_LT_PALAVRAS: case AJ_LT_CANAIS: case AJ_LT_ABAS:
     case AJ_LT_QUALIDADE: case AJ_LT_FORMATO: case AJ_LT_FRACO: case AJ_LT_AUTOPLAY: case AJ_LT_VELOCIDADE:
     case AJ_LT_LEGENDAS: case AJ_LT_AUDIO: case AJ_LT_DISLIKE:
-      ajcCenaLegacyTube(op); return;
+      GFX_FOCO_NOSSO(ajcCenaLegacyTube(op)); return;
     case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME:
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:
-      ajcCenaCast(op); return;
+      GFX_FOCO_NOSSO(ajcCenaCast(op)); return;
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES:   // DVR (nosso, pre-2.1)
       ajcCenaServico(op, "aj_circle-dot"); return;
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA:
     case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS:
     case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:
-      ajcCenaArena(op); return;
+      GFX_FOCO_NOSSO(ajcCenaArena(op)); return;
     case AJ_DEBRID_LIGADO: case AJ_DEBRID_RD: case AJ_DEBRID_TB: case AJ_DEBRID_PM: case AJ_DEBRID_AD: case AJ_DEBRID_AD_TESTAR:
     case AJ_DEBRID_RD_TESTAR: case AJ_DEBRID_TB_TESTAR: case AJ_DEBRID_PM_TESTAR: case AJ_TB_PLANO:
       ajcCenaServico(op, "aj_zap"); return;
@@ -1715,7 +1718,7 @@ static void ajcCenaCategoria(int sec) {
     case AJS_TVAOVIVO: ajcCenaAoVivo(-1); return;
     case AJS_CONTAS: ajcCenaPerfis(-1); return;
     case AJS_DESEMPENHO: ajcCenaDesempenho(AJ_MEDIDOR); return;
-    case AJS_LEGACY: ajcCenaLegacy(); return;
+    case AJS_LEGACY: GFX_FOCO_NOSSO(ajcCenaLegacy()); return;
     default: ajcCenaIcone(-1, sec); return;
   }
 }

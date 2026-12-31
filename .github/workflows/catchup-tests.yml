@@ -40,7 +40,7 @@ jobs:
       max-parallel: 14   # leaves runners free for the app builds
       matrix:
         tree: [join, legacy, iqui]
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, x]   # x = the Python and Node tests no shell test starts
     steps:
       - name: Results of this old version
         id: old
@@ -140,15 +140,21 @@ jobs:
           mkdir -p ../res/logs
           ls tests/*.sh | grep -Ev '(_shot|/cinematic|/director|/webp-tizen|/webp-vidaa-st|/tizen-clock|/salvospainel_perf|/fluidez_perf_player|/fluidez_perf_guia)\.sh$' |
             awk -v n="$PARTS" -v p="${{ matrix.part }}" 'NR % n == p' > ../lista
+          if [ "${{ matrix.part }}" = x ]; then
+            cat tests/*.sh tests/*/*.sh > ../sh.txt 2>/dev/null || true
+            ls tests/*.py tests/*.mjs tests/*.cjs | grep -Ev '(_server|/release|/testa_tudo)\.py$' |
+              while read -r f; do grep -qF "$(basename "$f")" ../sh.txt || echo "$f"; done > ../lista
+          fi
           wc -l < ../lista
           cat > ../um.sh <<'UM'
-          n=$(basename "$1" .sh); o=../res/logs/$n.log; m=
-          timeout -k 5 1200 bash "$1" > "$o" 2>&1; rc=$?
+          n=$(basename "$1" .sh); o=../res/logs/$n.log; m=; com=bash
+          case $1 in *.py) com=python3;; *.mjs|*.cjs) com=node;; esac
+          timeout -k 5 1200 $com "$1" > "$o" 2>&1; rc=$?
           if [ $rc != 0 ] && [ $rc != 124 ] && [ $rc != 137 ]; then
             # Once more the way of the Mac it was written on, with a screen.
             tail -c 3000 "$o" > "$o.1"
             NV_MAC=1 DISPLAY=:87 SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-x11}" LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
-              timeout -k 5 900 bash "$1" > "$o" 2>&1; rc=$?; m=mac
+              timeout -k 5 900 $com "$1" > "$o" 2>&1; rc=$?; m=mac
           fi
           if [ $rc = 0 ]; then
             if grep -Eq '(^|[^A-Za-z])SKIP([^A-Za-z]|$)' "$o"; then echo "skip $n"; else echo "ok $n $m"; fi

@@ -1076,11 +1076,12 @@ static void pvPintar(const PvEst *e) {
     case PV_A_CARTAZ: pvN1Cartaz(); break;
     case PV_A_PERFIS: pvN1Perfis(e->op == -3); break;
     case PV_A_DIAGNOSTICO: pvN1Diagnostico(); break;
-    case PV_A_BOOST: pvN1Boost(); break;
-    case PV_A_BOTOES: pvN1Botoes(); break;
-    case PV_A_DEPOIS: pvN1Depois(e->liga != 0); break;
-    case PV_A_SOM: pvN1Som(e->liga != 0); break;
-    case PV_A_LEGACY: pvLegacy(); break;
+    // Legacy+: these show our own pages, with the focus ring they have.
+    case PV_A_BOOST: GFX_FOCO_NOSSO(pvN1Boost()); break;
+    case PV_A_BOTOES: GFX_FOCO_NOSSO(pvN1Botoes()); break;
+    case PV_A_DEPOIS: GFX_FOCO_NOSSO(pvN1Depois(e->liga != 0)); break;
+    case PV_A_SOM: GFX_FOCO_NOSSO(pvN1Som(e->liga != 0)); break;
+    case PV_A_LEGACY: GFX_FOCO_NOSSO(pvLegacy()); break;
     case PV_A_SENSE: pvN1Sense(); break;
     case PV_A_MATERIAL: pvN1Material(e->liga); break;
     case PV_A_TELA: {   // as tres telas da vitrine de Reproducao

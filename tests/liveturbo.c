@@ -10,6 +10,7 @@ void rede_resposta_limpar(RedeResposta *r) { (void)r; }
 int rede_baixar_fluxo(const char *u, int s, const char *const *c, int (*cb)(const char *, size_t, void *), void *x, long long m, int *st, long long *b) {
   (void)u; (void)s; (void)c; (void)cb; (void)x; (void)m; (void)st; (void)b; return 0; }
 char *dados_ler(const char *n) { (void)n; return NULL; }
+int clearkey_da_fonte(const char *u, ClearKeys *ck) { memset(ck, 0, sizeof *ck); return ck->n = strstr(u, "locked") != NULL; }
 int dados_gravar(const char *n, const char *c) { (void)n; (void)c; return 1; }
 static void limites_playlist(void) {
   LtSessao s = {0};
@@ -40,8 +41,44 @@ static void limites_playlist(void) {
   free(s.txt);
 }
 
+// Legacy+: what never goes through the local address, and what the provider never sees.
+static void direto(void) {
+  const char *hls = "https://example.invalid/live/1.m3u8", *preso = "https://example.invalid/locked/1.m3u8";
+  char b[96], longo[700];
+  liveturbo_definir_cabecalhos("User-Agent: VLC\r\nX-Nuvio-Ao-Vivo: 1\nReferer: http://a.b/\n");
+  assert(!strcmp(cabsProx, "User-Agent: VLC\nReferer: http://a.b/") && !cabsNaoCabem);
+  // The keys of a locked channel are filed under its own address: the player opens that one.
+  assert(liveturbo_resolver(preso, b, sizeof b) == preso && !atual);
+  assert(liveturbo_resolver(hls, b, sizeof b) == b && !strncmp(b, "http://127.0.0.1:", 17) && atual);
+  // The next channel ends the session: the local address is worth nothing after that.
+  assert(liveturbo_resolver(preso, b, sizeof b) == preso && !atual);
+  // A cookie that does not fit is never cut in half: that channel opens directly.
+  memset(longo, 'a', sizeof longo); memcpy(longo, "Cookie: ", 8); longo[sizeof longo - 1] = 0;
+  liveturbo_definir_cabecalhos(longo);
+  assert(cabsNaoCabem && liveturbo_resolver(hls, b, sizeof b) == hls && !atual);
+  liveturbo_definir_cabecalhos("");
+  assert(!cabsNaoCabem && !cabsProx[0]);
+}
+// A master with a real choice of quality goes to a player that chooses by itself.
+static void mestres(void) {
+  const char *tres = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\na.m3u8\n"
+    "#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\nb.m3u8\n"
+    "#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nc.m3u8\n";
+  const char *uma = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nchunks.m3u8\n";
+  const char *espelho = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\na.m3u8\n"
+    "#EXT-X-STREAM-INF:BANDWIDTH=6100000,RESOLUTION=1920x1080\nb.m3u8\n";
+  const char *semAltura = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000\nb.m3u8\n";
+  char u[NV_MEDIA_URL_MAX];
+  assert(qualidades(tres) == 3 && qualidades(uma) == 1 && qualidades(espelho) == 1 && qualidades(semAltura) == 2);
+  assert(mestreDireto(tres, 1) && mestreDireto(semAltura, 1) && !mestreDireto(uma, 1) && !mestreDireto(espelho, 1));
+  assert(!mestreDireto(tres, 0));                          // LG, Samsung: chosen here, as before
+  assert(mestre(tres, "https://example.invalid/x/m.m3u8", u, sizeof u) && !strcmp(u, "https://example.invalid/x/c.m3u8"));
+}
+
 int main(void) {
   limites_playlist();
+  direto();
+  mestres();
   // O limite e da conta: canais dela dividem a chave, outra conta no mesmo servidor nao.
   assert(liveturbo_chave("http://a.b:80/live/u/s/1.m3u8") == liveturbo_chave("http://a.b:80/live/u/s/2.m3u8?x=1"));
   assert(liveturbo_chave("http://a.b:80/u/s/1.m3u8") != liveturbo_chave("http://a.b:80/v/s/1.m3u8"));

@@ -363,6 +363,12 @@ const char *player_titulo_canal(void);   // nome do canal no ar ("" sem canal)
 // remapeado por uma republicacao da descoberta em plena reproducao, e zap/foco
 // do guia nao podem depender dele. "" quando a sessao nao e de canal.
 const char *player_id_canal(void);
+// Legacy+: the address of what plays, as the source gave it. video_url_atual() can be one of
+// the app's own (127.0.0.1: the live turbo, the TS proxy, the relay), which dies with the
+// session and means nothing to a recording, another device or a reopening. _rota keeps the
+// app's "nvproxy:" / "nvrelay:" mark in front: it is what player_definir_fonte wants back.
+const char *player_fonte_url(void);
+const char *player_fonte_rota(void);
 void player_marcar_link_jogo(void);   // o que abriu agora e link da Legacy Arena
 int  player_resolucao_da_tv(void);    // canal ou link da Arena: segue a Resolucao principal
 int  player_link_jogo(void);          // a sessao e de um link da Legacy Arena

@@ -518,7 +518,7 @@ void descanso_desenhar(unsigned agora) {
   else if (estiloAt == ESM_ESTILO_MUSICA && lmnovo_descanso_pode()) {
     char hora[12], suf[4], data[96];
     horaAgora(hora, sizeof hora, suf, sizeof suf, data, sizeof data, NULL);
-    lmnovo_descanso_desenhar(agora, a, hora, suf, data);
+    GFX_FOCO_NOSSO(lmnovo_descanso_desenhar(agora, a, hora, suf, data));
   } else if (estiloAt == ESM_ESTILO_VITRINE) desenharVitrine(agora, a);
   else desenharRelogio(agora, a);
 }

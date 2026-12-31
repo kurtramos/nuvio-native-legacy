@@ -29,6 +29,7 @@ typedef struct {
 } DvrRegra;
 
 int  dvrregra_n(void);
+void dvrregra_esquecer(void);   // outra pessoa entrou: solta a memoria (os arquivos ja sairam)
 const DvrRegra *dvrregra_item(int i);
 int  dvrregra_achar(int tipo, const char *alvo, const char *titulo);   // -1 = nao ha
 int  dvrregra_salvar(const DvrRegra *r);                              // cria ou troca; 1 = gravou

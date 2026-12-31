@@ -233,6 +233,9 @@ void lmpv_recarregar(void) {} void lmcol_recarregar(void) {} void lmstudio_lib_r
 static int relidos;
 void audioext_match_recarregar(void) { relidos += 1; } void enquete_recarregar(void) { relidos += 10; }
 void cast_tv_esquecer(void) { relidos += 100; } void registro_esquecer(void) { relidos += 1000; }
+// Da 2.1: a rede da casa, as gravacoes de sempre, o Sense, os canais vistos e o aviso de gol.
+void tailnet_sair(void) { relidos += 10000; } void dvrregra_esquecer(void) { relidos += 10000; } void sensememo_esquecer(void) { relidos += 10000; }
+void guia_pessoa_mudou(void) { relidos += 10000; } void canallista_pessoa_mudou(void) { relidos += 10000; }
 // As chaves digitadas nesta TV: o arquivo de cada uma, e a copia que esta em uso.
 enum { C_DEBRID, C_FANART, C_SEEKR, C_ANIMESKIP, C_APISPORTS, C_N };
 static const char *const CHAVE[C_N] = { "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt" };
@@ -660,7 +663,9 @@ static void arquivosDela(int semEspaco) {
     "atividade-fila.txt", "atividade-fila-p3.txt", "enquete.txt", "enquete-optout.txt", "ltv-a0123abcd-p1.bin", "epg-x-geral-p1.bin",
     "audio_match.txt",
     "epg-x-x0123abcd-p2.bin", "ltv-urls.txt", "ltv-fontes-p1.txt", "ltv-epgmapa.txt", "posteres.txt", "legasync-p0.txt",
-    "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt", "ytconta.txt", "ytconta-token-7.txt" };
+    "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt", "ytconta.txt", "ytconta-token-7.txt",
+    "dvr-regras-p1.txt", "dvr-regras-p4.txt", "guia-hist.txt", "guia-hist-p1.txt", "guia-visto-p2.txt", "guia-troca-p1.txt", "guia-recfixos-p1.txt",
+    "jogo-gol-p3.txt", "sense-pedidos.txt", "sense-recusas.txt" };
   static const char *const FICA[] = {
     "sessao.txt", "cliente.txt", "ajustes.txt", "player.txt", "player-externo.txt", "debrid-ana-p1.txt", "provider-scope-ana-p1.txt",
     "p2p.txt", "curadoria.txt", "arena-ph-fontes.txt", "arena-cache-nba.json",
@@ -677,7 +682,7 @@ static void arquivosDela(int semEspaco) {
   for (unsigned i = 0; i < nSai; i++) CHECA(tem(SAI[i], "da ana"));
   for (int i = 0; i < C_N; i++) CHECA(!strcmp(emUso[i], "da ana\n"));
   relidos = 0; quem = ""; cheio = semEspaco; CHECA(entra("bia") == 1); cheio = 0;
-  CHECA(relidos == 1111);   // audio por serie, enquetes, pedido de um celular e o registro
+  CHECA(relidos == 51111);   // audio por serie, enquetes, pedido de um celular, o registro e os cinco da 2.1
   for (int i = 0; i < C_N; i++) CHECA(!emUso[i][0]);
   for (unsigned i = 0; i < nSai; i++) if (tem(SAI[i], "da ana")) { printf("FALHOU: %s ficou para a bia\n", SAI[i]); falhas++; }
   for (unsigned i = 0; i < nFica; i++) if (!tem(FICA[i], "da ana")) { printf("FALHOU: %s saiu\n", FICA[i]); falhas++; }

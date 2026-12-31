@@ -102,6 +102,7 @@ static int gravar(void) {
   arquivo(a, sizeof a); ok = dados_gravar(a, b); free(b);
   return ok;
 }
+void dvrregra_esquecer(void) { lido = -1; nRegras = nFeitos = 0; }
 int dvrregra_n(void) { ler(); return nRegras; }
 const DvrRegra *dvrregra_item(int i) { ler(); return i >= 0 && i < nRegras ? &regras[i] : NULL; }
 int dvrregra_achar(int tipo, const char *alvo, const char *titulo) {

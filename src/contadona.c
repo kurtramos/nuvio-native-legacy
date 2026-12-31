@@ -42,6 +42,8 @@ void contadona_apagar_arquivos(void) {
     "debrid.txt", "fanart.txt", "seekr.txt", "animeskip.txt", "arena-apisports-key.txt",
     // O que ainda ia sair daqui em nome de quem esta na conta.
     "atividade-fila", "enquete",
+    // O que ela grava sempre, os canais que viu, fixou e trocou, e o que disse ao Sense.
+    "dvr-regras-p", "guia-hist", "guia-visto", "guia-troca", "guia-recfixos", "jogo-gol-p", "sense-pedidos", "sense-recusas",
     // Canais e guia dos addons dela (o endereco de um addon pode levar uma chave).
     "ltv-a", "epg-x-",
   };

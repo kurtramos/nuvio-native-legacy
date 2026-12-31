@@ -77,8 +77,22 @@ teste = ("""#include <assert.h>
 #include <string.h>
 #include "rotahost.h"
 #include "proxyts.h"
+#include "clearkey.h"
+#define FONTECAB_MAX 1024
 typedef struct { const char *url, *cabecalhos; int mp4, tsContinuo; } Stream;
 static int canalViaProxy, salvo = -1, limitada;
+// Legacy+: the headers of the channel, and the keys of a locked one.
+static char canalCabs[FONTECAB_MAX];
+static int canalComChaves, canalSoDireto, decifra;
+static int canalAddon(void) { return 1; }
+static int m3u_e_id(const char *i) { (void)i; return 0; }
+static void fontecab_player(const char *u, const char *c, int v, char *d, size_t n) { (void)u; (void)v; snprintf(d, n, "%s", c); }
+static int fontecab_player_nao_manda(const char *c) { (void)c; return 0; }
+static void fontecab_log(const char *a, const char *b, const char *c, const char *d, const char *e) { (void)a; (void)b; (void)c; (void)d; (void)e; }
+static void m3uchaves_registrar(const char *u) { (void)u; }
+int clearkey_da_fonte(const char *u, ClearKeys *ck) { ck->n = strstr(u, "locked") ? 1 : 0; return ck->n; }
+int cencts_disponivel(void) { return decifra; }
+void proxyts_relay_cabecalhos(const char *c) { (void)c; }
 static const char *player_id_canal(void) { return "addon:1"; }
 static void video_definir_cabecalhos(const char *c) { (void)c; }
 void proxyts_definir_cabecalhos(const char *c) { (void)c; }
@@ -106,10 +120,22 @@ int main(void) {
   // O proxy falhou nesta fonte e o direto tocou: ai e escolha, e fica.
   canalViaProxy = 0; tocou(&hls); assert(rotahost_rota(hls.url) == 0);
   urlCanalRota(&hls, b, sizeof b); assert(!canalViaProxy);
+  // A locked channel (ClearKey). Android's proxy cannot decrypt, its player can: always
+  // direct, even when the channel or its host asks for the proxy, and that teaches nothing
+  // about the host. Where the proxy decrypts, it is the only way.
+  Stream preso = { "http://other/locked", "", 0, 0 }, livre = { "http://other/4", "", 0, 0 };
+  for (salvo = -1; salvo < 2; salvo++) {
+    const char *u = urlCanalRota(&preso, b, sizeof b);
+    assert(canalViaProxy == !ANDROID && canalComChaves == !ANDROID && canalSoDireto == ANDROID);
+    assert(!strncmp(u, "http://", 7) == ANDROID);
+    if (ANDROID) { tocou(&preso); assert(rotahost_rota(livre.url) == -1); }
+  }
+  salvo = -1; urlCanalRota(&livre, b, sizeof b); assert(canalViaProxy && !canalSoDireto && !canalComChaves);
   return 0;
 }
 """)
-rodar(teste, "-I" + str(ROOT / "src"), str(ROOT / "src/rotahost.c"), "-lpthread")
+rodar(teste, "-DANDROID=0", "-I" + str(ROOT / "src"), str(ROOT / "src/rotahost.c"), "-lpthread")
+rodar(teste, "-DANDROID=1", "-DNV_ANDROID", "-I" + str(ROOT / "src"), str(ROOT / "src/rotahost.c"), "-lpthread")
 
 # 5. Com o pendrive pronto, o canal comeca sem janela gravada. Isso nao e falta
 # de pendrive: o aviso so entra se a gravacao existia e parou.

@@ -714,7 +714,11 @@ static float r2InspTexto(const PgInsp *q, GfxRect c, float y, float a, int entra
   float x = c.x + 28.0f, w = c.w - 56.0f;
   int i, item = q->chave > 0 ? q->chave - 1 : -1, op = item >= 0 && item < AJ_N_TELA && TELA[item].tipo == IT_OPC ? TELA[item].op : -1;
   float dy = 0, e = entra ? r2InE(1, &dy) : 1, a0 = a;
+  PgInsp tam;
   if (a <= 0.004f) return y;
+  if (op == AJ_RESOLUCAO && rpOp == op && rpM > 0.5f) {   // a escolha aberta: para que serve cada tamanho
+    tam = *q; tam.nDesc = pgQuebrar(AJ_TEXTO(TXT_AJ_SUB), resDica(rpPend), w, tam.desc, 5); q = &tam;
+  }
   y += txt_bloco_corta_bruto(AJ_TEXTO(TXT_G30B), q->tit, 243, 242, 239, x, y + dy, w, 36.0f, a0 * e, 2) + 8.0f;
   if (entra) e = r2InE(2, &dy);
   for (i = 0; i < q->nDesc; i++) { pgTx(AJ_TEXTO(TXT_AJ_SUB), q->desc[i], x, y + 14.0f + dy, PG_FG, w, 0.72f * a0 * e); y += 28.0f; }
