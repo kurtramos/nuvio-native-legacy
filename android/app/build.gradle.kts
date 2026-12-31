@@ -70,6 +70,7 @@ android {
                 arguments += listOf(
                     "-DNV_APK_LITE=${if (lite) "ON" else "OFF"}",
                     "-DNV_PLAYER_DEBUG=${if (playerTeste) "ON" else "OFF"}",
+                    "-DNV_LAB_FUSAO_CUSTO=${if ((findProperty("nuvio.fusaoCusto") as String?) == "1") "ON" else "OFF"}",
                     "-DANDROID_STL=c++_static",  // hidapi do SDL (hid.cpp) e C++
                     "-DNUVIO_RAIZ=$raiz",
                     "-DNUVIO_SDL_SRC=$sdlSrc",
@@ -255,6 +256,7 @@ dependencies {
     implementation("androidx.tvprovider:tvprovider:1.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")   // android.jar only has empty stubs of it
+    testImplementation("org.robolectric:robolectric:4.14.1")
     // Audio sync tests ported from NuvioTV-Reshaped use kotlin.test (on JUnit 4).
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.0.21")
 }

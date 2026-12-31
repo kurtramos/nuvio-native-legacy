@@ -88,6 +88,12 @@ typedef struct {
 static AgLembrete lembretes[AG_LEMB_MAX];
 static int nLembretes;
 static unsigned filmesRevisao;
+// versaoFio e a revisao lida por agenda_versao(): sobe no fio de rede a cada
+// lote de registros E nas edicoes locais que mudam o que a Agenda mostra
+// (lembrete ligado/desligado, lembrete de filme). Sem o bump local, a tela e
+// a Dock abertas so redesenhavam a linha quando a rede respondia — ligar um
+// lembrete no detalhe voltava velho na Dock. Protegido por `trava`.
+static int  versaoFio;
 
 static AgItem lista[AG_MAX];
 static int    nLista;
@@ -780,10 +786,11 @@ int agenda_filme_alternar(const char *imdb, const char *titulo, const char *post
   agenda_iniciar();
   pthread_mutex_lock(&trava);
   for (int i = 0; i < nLembretes; i++) if (lembretes[i].filme && !strcmp(lembretes[i].imdb, imdb)) {
-    lembretes[i] = lembretes[--nLembretes]; filmesRevisao++;
+    lembretes[i] = lembretes[--nLembretes]; filmesRevisao++; versaoFio++;
     gravarLembretes(); pthread_mutex_unlock(&trava); return 0;
   }
   filmesRevisao++;
+  versaoFio++;
   if (nLembretes < AG_LEMB_MAX) {
     AgLembrete *l = &lembretes[nLembretes++];
     memset(l, 0, sizeof *l); l->filme = 1;
@@ -816,7 +823,7 @@ void agenda_filme_aberto(const char *imdb) {
   pthread_mutex_lock(&trava);
   for (int i = 0; i < nLembretes; i++)
     if (lembretes[i].filme && lembretes[i].disponivel && !strcmp(lembretes[i].imdb, imdb)) {
-      lembretes[i] = lembretes[--nLembretes]; gravarLembretes(); break;
+      lembretes[i] = lembretes[--nLembretes]; versaoFio++; gravarLembretes(); break;
     }
   pthread_mutex_unlock(&trava);
 }
@@ -864,7 +871,10 @@ void agenda_filmes_atualizar(void) {
       pthread_mutex_lock(&trava);
       for (int i = 0; i < b->n; i++) for (int k = 0; k < nLembretes; k++)
         if (b->resultado[i] != -2 && !strcmp(b->ids[i], lembretes[k].imdb)) {
-          lembretes[k].ultima = b->agora;
+          // -1 e "nao consegui saber" (rede ainda subindo, addon lento): vence
+          // de novo em 30 min, sem campo novo no arquivo.
+          lembretes[k].ultima = b->resultado[i] == -1
+            ? b->agora - (6 * 60 * 60 - 30 * 60) : b->agora;
           filmeResultado(&lembretes[k], b->resultado[i]);
         }
       gravarLembretes(); pthread_mutex_unlock(&trava);
@@ -922,6 +932,7 @@ static int lembreteAlternar(const char *imdb, int semData) {
     snprintf(l->desde, sizeof l->desde, "%s", hoje);
     novo = 1;
   }
+  if (achou >= 0 || novo) versaoFio++;
   gravarLembretes();
   pthread_mutex_unlock(&trava);
   return novo;
@@ -1717,7 +1728,6 @@ static long filaTmdb[AG_MAX];
 static unsigned char filaFilme[AG_MAX];
 static int  nFila;
 static char filaHoje[12];
-static int  versaoFio;
 
 static void *fioAgenda(void *arg) {
   int i;

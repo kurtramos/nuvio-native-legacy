@@ -1078,6 +1078,19 @@ IGNORAR = {
 # Exceções por arquivo, conferidas no consumidor de cada literal. Palavras
 # comuns do parser podem ser texto de UI em outros pontos do app.
 IGNORAR_POR_ARQUIVO = {
+    # EDICOES reconhece "sem cortes" no nome do arquivo. O token só participa
+    # da comparação, o nome canônico da edição é "Uncut".
+    "src/streams.c": {"sem"},
+    # comentario() compara estes termos com o nome da faixa de áudio para
+    # desempatar a escolha automática. Nunca são desenhados.
+    "src/audioescolha.c": {"sem", "comentÁrio", "comentÁrios"},
+    # Campo "erro" da rota de tradução e formato persistido de consentimento.
+    # São dados de protocolo. O texto exibido na TV passa por i18n normalmente.
+    "src/ialegenda.c": {"ia sem configuracao"},
+    "src/farolconsent.c": {
+        "FC_CONSENT 2\nconta=%16llx\nprovedor=%16llx\nestado=%1d%n",
+        "FC_CONSENT 2\nconta=%016llx\nprovedor=%016llx\nestado=%d\n",
+    },
     # NV_PLAYER_DEBUG: escolhas da compilacao de teste do player, fora das versoes publicas.
     "src/player.c": {"Desenho dos botões", "Véu do player"},
     "src/player_osd_novo.inc": {"Botão com nome", "Material da Ilha", "Sem caixa", "Vidro com brilho"},

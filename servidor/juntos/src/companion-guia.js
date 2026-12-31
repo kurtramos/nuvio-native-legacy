@@ -29,7 +29,7 @@ const G = {
   permitir: nLocal("Permitir", "Allow", "Permitir"),
   prazo: nLocal("Tempo para responder na TV", "Time to respond on TV", "Tiempo para responder en la TV"),
   nova: nLocal("Conectar à nova TV", "Connect to the new TV", "Conectar a la nueva TV"),
-  novaSub: nLocal("A TV atual continua conectada até você confirmar na nova.", "Your current TV stays paired until you confirm on the new one.", "Tu TV actual seguirá vinculada hasta que confirmes en la nueva."),
+  novaSub: nLocal("A TV atual continua salva depois de adicionar a nova.", "Your current TV stays saved after you add the new one.", "Tu TV actual seguirá guardada después de añadir la nueva."),
   atual: nLocal("Conectada agora", "Connected now", "Conectada ahora"),
   lido: nLocal("Código da nova TV", "New TV code", "Código de la nueva TV"),
   ajuda: nLocal("Como usar", "How to use", "Cómo se usa"),
@@ -82,7 +82,7 @@ function nTrocar() {
     nFim(st.erroParear ? nBot(G.digitar, nFaz("qrManual"), "pri", "keyboard") :
       nBot(st.pareando ? T.confirmandoTitulo : G.nova, nAct("usar-novo-codigo") + (st.pareando ? " disabled" : ""), "pri"),
       st.erroParear ? nBot(N.lerQr, nFaz("qr"), "", "qr-code") : "",
-      nBot(T.voltarTvAtual, nAct("manter-tv")), st.erroParear ? "" : nBot(T.desconectarTv, nFaz("folha", "sair"), "per", "sign-out")) };
+      nBot(T.voltarTvAtual, nAct("manter-tv")), st.erroParear ? "" : nBot(T.desconectarTv, nFaz("removerTv", st.cred.tvId), "per", "sign-out")) };
 }
 function nPendente(s) {
   const tela = nTvLisa("pendente", '<div class="painel"><b>' + esc(N.perg) + '</b><small>' +

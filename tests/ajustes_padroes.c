@@ -16,6 +16,7 @@ static int reportedDesktop(int display, SDL_DisplayMode *mode) {
 #undef SDL_GetDesktopDisplayMode
 #include <assert.h>
 #include "nvtmp.h"
+#include <sys/stat.h>
 #include <unistd.h>
 
 int main(void) {
@@ -23,6 +24,7 @@ int main(void) {
   snprintf(dir, sizeof dir, "%s/nuvio-perfauto-XXXXXX", nvt_dir());
   assert(mkdtemp(dir));
   setenv("NUVIO_DADOS", dir, 1); dados_iniciar(dir);
+  assert(!ajustes_cw_retomar_auto());
   for (int i = 0; i < AJ_N; i++)
     for (int j = i + 1; CHAVE[i][0] != '-' && j < AJ_N; j++)
       assert(strcmp(CHAVE[i], CHAVE[j]));
@@ -455,6 +457,7 @@ int main(void) {
     fprintf(f, "%s %d\n", CHAVE[op], valorPadrao[op] == 0 ? 1 : 0);
   }
   fprintf(f, "vidroOpacLocal 4\n");
+  fprintf(f, "cwRetomarAutoLocal 1\n");
   fclose(f);
   ajustes_dir(dir);
   for (unsigned i = 0; i < sizeof automatic / sizeof *automatic; i++)
@@ -465,6 +468,14 @@ int main(void) {
     else assert(definirValorDireto(op, alt));
   }
   assert(gravar());
+  f = fopen(path, "r"); assert(f);
+  char linhaCw[128];
+  int viuRetomarAuto = 0;
+  while (fgets(linhaCw, sizeof linhaCw, f))
+    if (!strcmp(linhaCw, "cwRetomarAutoLocal 1\n")) viuRetomarAuto++;
+  fclose(f);
+  assert(viuRetomarAuto == 1);
+  assert(ajustes_cw_retomar_auto() && valor[AJ_CW_RETOMAR_AUTO] == 0);
   for (int load = 0; load < 2; load++) {
     ajustes_dir(dir);
     for (unsigned i = 0; i < sizeof automatic / sizeof *automatic; i++) {
@@ -557,6 +568,58 @@ int main(void) {
   assert(!strcmp(CHAVE[AJ_PLR_CODEC], "plrCodecLocal") && somenteDesteAparelho(AJ_PLR_CODEC));
   valor[AJ_PLR_FORMATO] = PLR_FMT_OFF; assert(inativa(AJ_PLR_CODEC));
   valor[AJ_PLR_FORMATO] = PLR_FMT_MARCAS; assert(!inativa(AJ_PLR_CODEC));
+  // #1307: perguntar por padrao, inclusive ao recarregar um arquivo antigo ou invalido.
+  const char *arquivos[] = { "cwRetomarAutoLocal 2\n", "cwRetomarAutoLocal 1x\n", "cwOkLocal 1\n" };
+  for (unsigned i = 0; i < sizeof arquivos / sizeof *arquivos; i++) {
+    assert(ajustes_cw_retomar_auto_definir(1));
+    f = fopen(path, "w"); assert(f);
+    fputs(arquivos[i], f);
+    fclose(f);
+    ajustes_dir(dir);
+    assert(!ajustes_cw_retomar_auto() && valor[AJ_CW_RETOMAR_AUTO] == 1);
+  }
+  assert(!ajustes_cw_retomar_auto_definir(2));
+  // A linha exposta em Ajustes e so o espelho da preferencia real. V_LIGA:
+  // 0 = Ligado; ela nasce Desligada porque o padrao continua perguntando.
+  // Append-only: depois do ultimo ajuste ja publicado, sem exigir ser o ultimo
+  // para sempre — outra PR independente pode acrescentar a proxima opcao.
+  assert(AJ_CW_RETOMAR_AUTO > AJ_LIVETV_TURBO && AJ_N > AJ_CW_RETOMAR_AUTO);
+  assert(!strcmp(CHAVE[AJ_CW_RETOMAR_AUTO], "-cwRetomarAuto"));
+  assert(somenteDesteAparelho(AJ_CW_RETOMAR_AUTO));
+  assert(!dePerfil(AJ_CW_RETOMAR_AUTO));   // opt-in deste aparelho, atravessando perfis
+  { int cwAntes = valor[AJ_CW_LIGADO];
+    valor[AJ_CW_LIGADO] = 1;                // fileira desligada
+    assert(inativa(AJ_CW_RETOMAR_AUTO));    // regra da fileira: some com Continuar assistindo desligado
+    valor[AJ_CW_LIGADO] = cwAntes; }
+  assert(valor[AJ_CW_RETOMAR_AUTO] == 1 && valorPadrao[AJ_CW_RETOMAR_AUTO] == 1);
+  assert(uxTemPadrao(AJ_CW_RETOMAR_AUTO) && !uxDiferente(AJ_CW_RETOMAR_AUTO));
+  { int linhas = 0;
+    for (int i = 0; i < AJ_N_TELA; i++)
+      if (TELA[i].tipo == IT_OPC && TELA[i].op == AJ_CW_RETOMAR_AUTO) linhas++;
+    assert(linhas == 1); }
+  assert(definirValorDireto(AJ_CW_RETOMAR_AUTO, 0));
+  assert(ajustes_cw_retomar_auto() && valor[AJ_CW_RETOMAR_AUTO] == 0);
+  assert(uxDiferente(AJ_CW_RETOMAR_AUTO));
+  assert(definirValorDireto(AJ_CW_RETOMAR_AUTO, 1));
+  assert(!ajustes_cw_retomar_auto() && valor[AJ_CW_RETOMAR_AUTO] == 1);
+  assert(!uxDiferente(AJ_CW_RETOMAR_AUTO));
+  assert(ajustes_cw_retomar_auto_definir(1));
+  ajustes_dir(dir);
+  assert(ajustes_cw_retomar_auto() && !ajustes_cw_ok_toca());
+  assert(ajustes_cw_retomar_auto_definir(0));
+  ajustes_dir(dir);
+  assert(!ajustes_cw_retomar_auto() && !ajustes_cw_ok_toca());
+  // Impedir a abertura do arquivo temporario: a falha deve preservar memoria e disco.
+  char temporario[1200];
+  snprintf(temporario, sizeof temporario, "%s/ajustes.tmp", dir);
+  assert(mkdir(temporario, 0700) == 0);
+  assert(!ajustes_cw_retomar_auto_definir(1));
+  assert(!ajustes_cw_retomar_auto() && valor[AJ_CW_RETOMAR_AUTO] == 1);
+  assert(!definirValorDireto(AJ_CW_RETOMAR_AUTO, 0));
+  assert(!ajustes_cw_retomar_auto() && valor[AJ_CW_RETOMAR_AUTO] == 1);
+  assert(rmdir(temporario) == 0);
+  ajustes_dir(dir);
+  assert(!ajustes_cw_retomar_auto());
   unlink(path);
   puts("ajustes_padroes: ok");
   return 0;

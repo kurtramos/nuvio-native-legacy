@@ -679,6 +679,19 @@ What it is: our 2.1 (build 219, `f3ed81b0d`) and iqui27's `integracao/2.1` at `f
 
 **Live TV on a phone.** The two channel arrows stand right after Pause, so they are in reach without scrolling the row (`avBotoes` in `src/player.c`). On a TV they follow Channels, Guide and Recent.
 
+### Second round: iqui27's 2.1 of 31 December 2026
+
+`integracao/2.1` at `1eaf07ea2` (491 commits after `f816c92aa`) is joined too.
+
+**New from iqui27:** several TVs on one phone with the phone as a companion remote, a page style "Fluxo" (Settings > Page style; "Vitrine" stays the default), ratings on posters, a second subtitle track and AI subtitle translation, larger small text on TVs up to 43", films on a USB drive matched to their titles, new avatars, changes to Watch together, and many fixes.
+
+**Where both had changed the same thing:**
+- **A source that fails.** iqui27's structure and function signatures. Our rule "a silent add-on never blocks Play" lives in the failover session: `fontefalha_lista_definir(sessao, 0 | 1 | FONTEFALHA_LISTA_PARCIAL)` notes whether the add-on search is over, still running, or past the wait set in Settings. `app.c` sets it when a check starts (`listaCompletaAgora()`), and asks for "is there a next one" through `falhaTemSaida()`, never `stream_falha_tem_saida()` directly. `tests/playespera.sh` runs the real decision code through 19 scenes.
+- **Reading a film in pieces on Android** (`ParaleloDataSource.kt`): iqui27's version with our live pieces, our waits after "too many requests" and our smaller window on devices with little memory.
+- **Player:** iqui27's audio delay reports (`SaidaAtrasoAudio`); our decoder, input and sound output listeners stay.
+- **Settings:** our rows and keys first, then the three new ones of iqui27 (`AJ_CW_RETOMAR_AUTO`, `AJ_TMDB_POSTER`, `AJ_TRAD_FLUXO`).
+- **Languages:** iqui27 has 31 of our 33 languages. Every new text of theirs needs Filipino (`fil`) and Korean (`ko`) from us.
+
 ## 4. Bugs fixed
 
 | Bug | Cause | Fix (files) |

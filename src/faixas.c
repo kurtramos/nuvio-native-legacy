@@ -16,6 +16,7 @@
 #else
 #endif
 #include "video.h"
+#include "atrasoaudio.h"
 #define NV_PASSO_DEFINIR
 #include "passo.h"
 #include "xtream.h"
@@ -46,8 +47,10 @@
 #include "legsync.h"
 #include "legauto.h"
 #include "farolconsent.h"
+#include "perfis.h"
 #include "ialegenda.h"
 #include "ialegtrad.h"
+#include "ialegtrad_base.h"
 #include "legtemp.h"
 #include "legmemoria.h"
 #include "cacheboost.h"
@@ -97,6 +100,9 @@
 static int aberta, coluna, foco[3];
 // #202: foco na linha da velocidade e o ultimo valor pedido pela folha.
 static int velFoco, velPedidaUi = VEL_NORMAL, volFoco, noiteFoco, atrasoFoco, legAtalhoFoco;
+#ifdef NV_ATRASO_MEM
+#include "atrasoaudio.inc"
+#endif
 static char atrasoTitulo[64];   // titulo dono do atraso do audio pedido
 #ifndef NV_VIDEO_AUDIO_ATRASO_STUB_EXTERN
 __attribute__((weak)) int  video_audio_atraso_suportado(void) { return 0; }
@@ -135,6 +141,10 @@ static int  hubVoltar(void);
 static int  hubFoiOutra(void);
 static int  hubReguaFechou(void);
 static void hubTecla(const SDL_Event *e);
+static int trPagina;
+static const char *trResumo(void);
+static void trAbrir(void);
+static void trTecla(const SDL_Event *e);
 static int hubRetida;
 
 static int exPagAtiva(void);
@@ -224,6 +234,7 @@ static int legIaPedido;
 // que ja nao e a mesma nunca se aplica.
 static uint64_t legIaImpressao;
 static int legIaImpressaoN;
+enum { LEG_IA_MAX = 24 };   // limite do pedido /v1/ia/legenda
 static Uint32 legAutoDesde;
 
 // NO-GO PASSAGEIRO x DEFINITIVO. Um Range que falhou (rede, timeout, 5xx,
@@ -299,12 +310,16 @@ static int vaiOverlay(const VideoFaixa *f) {
 // desenhando por cima, o firmware ignorou o setSubtitleEnable, e isso e
 // outro bug (a resposta do uMS sai logo abaixo como "[video] {...}").
 static void overlayAssumir(int i, int ord) {
+  // Bancadas do seletor tambem ligam faixas sem o controlador de traducao.
+  extern void ialegtrad_overlay(const VideoFaixa *) __attribute__((weak));
   if (xtream_url_limitada(video_url_atual())) { video_escolher_legenda(i); return; }
   const VideoFaixa *f = video_legenda(i);
   int texto = f && f->numero >= 0 && !ehAss(f) && !ehPgs(f);
   // Texto: a TV segura a legenda enquanto a rede ainda nao entregou cues.
   video_escolher_legenda(texto ? i : -1);
+  if (ialegtrad_overlay) ialegtrad_overlay(f);
 #ifdef NV_ANDROID
+  (void)ord;
   mkvass_iniciar(video_url_atual(), f->stream_id);
 #else
   mkvass_iniciar_ordinal(video_url_atual(), ord);
@@ -609,7 +624,20 @@ static int autoTrocaUrl(const char *url, char *nome, unsigned tamNome) {
   return ok;
 }
 
+// O player pode abrir antes da resposta dos add-ons. Guardar só o idioma
+// até a primeira fonte válida, sem consultar o worker a cada quadro.
+static char idiomaPendenteDoTitulo[16];
+static void protegerIdiomaDoTitulo(void) {
+  if (!idiomaPendenteDoTitulo[0] || stream_atual() < 0) return;
+  stream_continuidade_audio(idiomaPendenteDoTitulo, 0);
+  idiomaPendenteDoTitulo[0] = 0;
+}
 static void reiniciarFaixas(int preservarPrebusca) {
+  trPagina = 0;
+  const AudioLembrada *lembrada = audioesc_lembrada();
+  snprintf(idiomaPendenteDoTitulo, sizeof idiomaPendenteDoTitulo, "%s",
+           lembrada && !player_id_canal()[0] ? lembrada->idioma : "");
+  protegerIdiomaDoTitulo();
   legsync_definir_trocador(autoTroca);
   legsync_definir_trocador_url(autoTrocaUrl);
   legExterna = -1; legExternaId[0] = 0; legOverlay = legOverlayNoGo = legOverlayEsperando = -1; legOverlayEsperaReab = 0; aberta = 0;
@@ -622,12 +650,14 @@ static void reiniciarFaixas(int preservarPrebusca) {
   legendasui_reiniciar();   // F04: the second subtitle belongs to the session too
   // #202: speed is per playback: a new title starts at 1x.
   volFoco = 0; velFoco = 0; noiteFoco = 0; atrasoFoco = 0; velPedidaUi = VEL_NORMAL; video_velocidade(VEL_NORMAL);
-  // O atraso do audio e do TITULO: reabrir o mesmo (ou ir para outra parte
-  // dele) o mantem. Sem perguntar "suportado": no Android a saida da sessao
-  // nova ainda nao foi confirmada aqui, e o pedido do titulo anterior ficaria.
   { const CatItem *ci = player_id_canal()[0] ? NULL : cat_item(player_indice());
     const char *id = ci ? ci->imdb : "";
+#ifdef NV_ATRASO_MEM
+    // A saida PCM e a faixa da nova sessao ainda podem ser desconhecidas.
+    atrasoReiniciar(id[0] && !strcmp(id, atrasoTitulo));
+#else
     if (!id[0] || strcmp(id, atrasoTitulo)) video_audio_atraso_definir(0);
+#endif
     snprintf(atrasoTitulo, sizeof atrasoTitulo, "%s", id); }
 }
 void faixas_reiniciar(void) { reiniciarFaixas(0); }
@@ -776,6 +806,7 @@ const char *faixas_audio_resumo(void) {
   return buf;
 }
 void faixas_abrir_em(int col) {
+  trPagina = 0;
 #ifdef NV_TB_QUEIMA
   video_tpk_tba_soltar();   // a value changed without OK last time is not kept
 #endif
@@ -827,7 +858,11 @@ void faixas_abrir_em(int col) {
   // Abriu a folha de LEGENDAS: e agora que idioma, codec e ordinal importam.
   // A sonda esperava 20 s de buffer (video.c) — numa fonte lenta a folha
   // abria com "Legenda 1..N" e sem selo ASS, e a escolha ia a TV.
-  if (modo) { video_sondar_mkv_agora(); legendasui_abrir(); }
+  if (modo) {
+    video_sondar_mkv_agora();
+    legendasui_definir_traducao(trResumo, trAbrir);
+    legendasui_abrir();
+  }
   // Clamp nas duas colunas. A lista de legendas CRESCE durante a sessao (as do
   // OpenSubtitles chegam depois) e a de audio so existe apos o sourceInfo:
   // guardar um indice de antes e reabrir sem conferir poe o foco fora do vetor.
@@ -854,7 +889,7 @@ int faixas_estilo_controle(void) { return ctl; }
 int faixas_estilo_topo(void) { return aberta && modo && coluna == FX_COL_ESTILO; }
 float faixas_anim(void) { return anim; }
 void faixas_aba_estilo(int estilo) {
-  if (!aberta || !modo) return;
+  if (!aberta || !modo || trPagina) return;
   coluna = estilo ? FX_COL_ESTILO : 1;
   ctl = -1;
 }
@@ -1527,7 +1562,12 @@ static void estMapa(void) {
     estLinhas[estNLinhas++] = EST_ALVO;
   }
   if (estAlvo == 1) {
-    for (i = EST2_TAM; i <= EST2_RESTAURAR; i++) estLinhas[estNLinhas++] = i;
+    for (i = EST2_TAM; i <= EST2_RESTAURAR; i++) {
+      // A traducao compartilha o instante da original. O atraso da
+      // segunda continua reservado para a proxima selecao manual.
+      if (i == EST2_ATRASO && legenda2_traduzida()) continue;
+      estLinhas[estNLinhas++] = i;
+    }
     return;
   }
   if (estFaixaPgs()) {
@@ -1682,7 +1722,7 @@ static void ciclarEstilo(int linha) {
   if (linha == EST_ALVO) { estAlvo = !estAlvo; estAlvoMexeu = 1; foco[FX_COL_ESTILO] = 0; return; }
   if (linha == EST2_RESTAURAR) {
     ajustes_leg2_restaurar();
-    legenda2_definir_offset_manual(0);
+    if (!legenda2_traduzida()) legenda2_definir_offset_manual(0);
     return;
   }
   switch (linha) {
@@ -1792,7 +1832,10 @@ static void estGravar(int i, int v) {
   VideoLegendaEstilo *e = player_leg_estilo();
   const EstSlider *s = &EST_SL[i];
   v = v < s->min ? s->min : v > s->max ? s->max : v;
-  if (i == EST2_ATRASO) { legenda2_definir_offset_manual(v); return; }
+  if (i == EST2_ATRASO) {
+    if (!legenda2_traduzida()) legenda2_definir_offset_manual(v);
+    return;
+  }
   if (est2Op(i) >= 0) {
     int n = ajustes_op_n(est2Op(i));
     if (n > 0 && v >= n) v = n - 1;
@@ -1836,6 +1879,7 @@ static int  hubDeOnde(void);   // a folha nova da TV (faixas_folha_tv.inc): 0 = 
 static void etvAbriu(int i);
 static void etvTecla(int ok, int voltar, int dx, int dy, int rep);
 static void estAbrir(int i) {
+  if (i == EST2_ATRASO && legenda2_traduzida()) return;
   if (i == EST_FUNDO_OPAC && !player_leg_estilo()->fundo) return;
   if (i == EST_ESPACO && estiloPreservadoAss(i)) return;
   ctl = ctlVis = i; ctlRep = 0;
@@ -2077,15 +2121,18 @@ static void lembrarManual(int i) {
   lembrarEscolha(&e);
 }
 
-// A escolha de audio da pessoa (folha de faixas) e a do Farol (#16) passam por aqui.
-static void escolherAudioLembrando(int i) {
+static void lembrarAudioDoTitulo(const VideoFaixa *f) {
+  if (!f || player_id_canal()[0]) return;
   // A ordem automatica (audioescolha.h) volta a esta faixa neste titulo, e
   // nos outros episodios: gravada no perfil (audiomemoria.h), com o numero
   // dela para a mesma release (bingeGroup).
-  { const VideoFaixa *f = video_audio(i);
-    if (f && !player_id_canal()[0])
-      audioesc_lembrar_faixa(f->idioma, f->codec, f->rotulo, f->canais,
-                            video_audio_numero_memoria(f)); }
+  audioesc_lembrar_faixa(f->idioma, f->codec, f->rotulo, f->canais, video_audio_numero_memoria(f));
+  idiomaPendenteDoTitulo[0] = 0;
+  stream_continuidade_audio(f->idioma, 1);
+}
+// A escolha de audio da pessoa (folha de faixas) e a do Farol (#16) passam por aqui.
+static void escolherAudioLembrando(int i) {
+  lembrarAudioDoTitulo(video_audio(i));
   video_escolher_audio(i);
 }
 
@@ -2221,8 +2268,7 @@ static void aplicarFaixaArquivo(int i) {
   const VideoFaixa *f = arqFaixa(i);
   if (!f) return;
   if (i == video_audio_arquivo_atual()) return;
-  if (!player_id_canal()[0])
-    audioesc_lembrar_faixa(f->idioma, f->codec, f->rotulo, f->canais, video_audio_numero_memoria(f));
+  lembrarAudioDoTitulo(f);
   if (audioext_tocando() || audioext_carregando()) player_toast_ex(i18n("Back to this file's own audio…"), 2500, "aj_audio-lines", PLR_TOM_INFO);
   video_escolher_audio_arquivo(i);
   arqLidoEm = 0; arqAtualEm = 0;
@@ -2270,6 +2316,37 @@ static int legendaExata(const LegMem *mt, int nEmb, int nAdd) {
   }
   for (i = 0; i < nAdd; i++) { legendasui_id_addon(addons_legenda(i), idsBuf[i]); ids[i] = idsBuf[i]; }
   return legmem_exata(mt, nums, emb, nomes, nEmb, ids, nAdd);
+}
+// Outro episódio pode reutilizar o número para uma legenda do mesmo idioma
+// mas de outro tipo. Só o marcador gravado a mão permite recusar esse número.
+static int conferirTipoLembrado(const LegMem *m, int r, const char *const *emb,
+                                const int *tipos, const char *const *rot, int nEmb) {
+  if (m->tipo != 'e' || r < 0) return r;
+  if (r >= nEmb) return -1;
+  int t = tipos[r];
+  if (t == LING_LEG_COMUM) return r;  // sem informação do arquivo
+  int parcial = t == LING_LEG_FORCADA || t == LING_LEG_LETREIROS;
+  if (!strcmp(m->id, "f")) return parcial ? r : -1;
+  if (strcmp(m->id, "c")) return r;  // gravações anteriores ao #383
+  // Completa e SDH compartilham 'c'. Só distingui-las com nome inequívoco
+  // na memória e uma única faixa do tipo lembrado no mesmo idioma.
+  int anterior = ling_tipo_legenda(m->nome, 0, 0);
+  if (anterior != t && (anterior == LING_LEG_COMPLETA || anterior == LING_LEG_SDH) &&
+      m->idioma[0] && strlen(m->nome) < sizeof m->nome - 1) {
+    // Preservar a região (#777). Duas opções com a mesma melhor nota
+    // deixam o número original como desempate entre completa e SDH.
+    int alvo = -1, empate = 0;
+    int nota = rot ? ling_nota_regional(emb[r], rot[r], m->idioma) : 0;
+    for (int i = 0; i < nEmb; i++) {
+      if (tipos[i] != anterior || !ling_casa(emb[i], m->idioma)) continue;
+      int n = rot ? ling_nota_regional(emb[i], rot[i], m->idioma) : 1;
+      if (n < nota) continue;
+      if (n == nota && alvo >= 0) { empate = 1; continue; }
+      alvo = i; nota = n; empate = 0;
+    }
+    if (alvo >= 0 && !empate) return alvo;
+  }
+  return parcial ? -1 : r;
 }
 static void legendaPreDownload(void) {
   char tit[64]; int origem, r, n;
@@ -2387,8 +2464,8 @@ static void legendaAutomatica(Uint32 agora) {
   // revogar no meio ou trocar de perfil aposentam o veredito pendente.
   if (!legIaPedido && nAdd >= 2 && ialegenda_ativo() && legIaGeracao &&
       farolconsent_llm_ativo()) {
-    int q, nc = nAdd < 32 ? nAdd : 32;
-    IaLegCandidata cand[32];
+    int q, nc = nAdd < LEG_IA_MAX ? nAdd : LEG_IA_MAX;
+    IaLegCandidata cand[LEG_IA_MAX];
     uint64_t imp = 0;
     for (q = 0; q < nc; q++) {
       const Legenda *l = addons_legenda(q);
@@ -2403,10 +2480,15 @@ static void legendaAutomatica(Uint32 agora) {
     if (q == nc) {
       char conj[48];
       snprintf(conj, sizeof conj, "leg-%u", legIaGeracao);
-      if (ialegenda_desempate_pedir(conj, pref, cand, nc)) {
+      int temp = -1, ep = -1, contexto = ci && !strcmp(ci->tipo, "movie");
+      if (ci && !strcmp(ci->tipo, "series")) {
+        player_episodio_atual(&temp, &ep);
+        contexto = temp >= 0 && ep > 0;
+      }
+      if (contexto && ialegenda_desempate_pedir_midia(conj, pref, cand, nc, temp, ep)) {
         legIaPedido = 1;
         legIaImpressao = imp;
-        legIaImpressaoN = nc;
+        legIaImpressaoN = nAdd;
       }
     }
   }
@@ -2415,7 +2497,16 @@ static void legendaAutomatica(Uint32 agora) {
   // completa e a SDH). Ainda nao apareceu e a lista dela nao fechou: espera.
   if (origem == LEGMEM_DE_TITULO && mt->tipo) {
     r = legendaExata(mt, nEmb, nAdd);
+    r = conferirTipoLembrado(mt, r, emb, tipos, regionalPref ? embRot : NULL, nEmb);
     if (r < 0 && !(mt->tipo == 'e' ? embFechado : addFechado)) return;
+    if (!embFechado && mt->tipo == 'e' && r >= 0 && r < nEmb && tipos[r] == LING_LEG_COMUM &&
+        (!strcmp(mt->id, "c") || !strcmp(mt->id, "f"))) {
+      // webOS/TPK: pedir a mesma sonda de escolherLegenda, mas decidir o
+      // número só quando chegarem os tipos ou vencer o prazo já existente.
+      if (r != legendaAtiva() && r != legOverlayNoGo && video_url_atual()[0])
+        video_sondar_mkv_agora();
+      return;
+    }
 #ifdef NV_TB_QUEIMA
     /* Burned in (owner 23/11/2026, LOG 2: Kaguya and Married Couple): the
      * exact track of this title skipped the burned-in mask below, so Nuvio
@@ -2428,6 +2519,15 @@ static void legendaAutomatica(Uint32 agora) {
       r = -1;
     }
 #endif
+    if (mt->tipo == 'e' && !strcmp(mt->id, "f") &&
+        (r < 0 || (r < nEmb && tipos[r] == LING_LEG_COMUM))) {
+      // Escolha explícita: pedir ao seletor do #287 só as forçadas/letreiros
+      // do idioma lembrado, mesmo que o áudio ou o ajuste tenham mudado.
+      int f = ling_legenda_auto_fmt3(pref, pref, 1, 0, emb, tipos, formatos,
+                                    regionalPref ? embRot : NULL, nEmb, embFechado,
+                                    NULL, NULL, 0, 1, NULL);
+      if (f >= 0) r = f;
+    }
     if (r >= 0) {
       legAuto = 0;
       printf("[legenda] automatica: ultima escolha '%s' -> %s %d (faixa exata deste titulo) aos %u ms\n",
@@ -2531,22 +2631,31 @@ static void legendaAutomatica(Uint32 agora) {
         unsigned gen;
         if (ialegenda_desempate_estado(&gen) == IALEG_PRONTO) {
           uint64_t imp = 0;
-          int q;
-          for (q = 0; q < nv && q < 32; q++) imp = imp * 131 + legsync_hash_url(v[q].url);
-          if (q == nv && imp == legIaImpressao) {
-            char ordem[32][24];
-            int no = ialegenda_desempate_resultado(gen, ordem, 32);
+          int q, nc = nv < LEG_IA_MAX ? nv : LEG_IA_MAX;
+          for (q = 0; q < nc; q++) imp = imp * 131 + legsync_hash_url(v[q].url);
+          if (imp == legIaImpressao) {
+            char ordem[LEG_IA_MAX][24];
+            int no = ialegenda_desempate_resultado(gen, ordem, LEG_IA_MAX);
             if (no > 0) {
-              Legenda tmp[LEG_MAX];
-              int usada[LEG_MAX]; memset(usada, 0, sizeof usada);
-              int w = 0, z;
-              for (q = 0; q < no && w < nv; q++) {
+              // So o prefixo enviado pode mudar de lugar. Insercao estavel:
+              // os demais mantem a ordem local e a pilha da TV recebe UMA
+              // Legenda, nunca as 256 entradas da lista de addons.
+              int id[LEG_IA_MAX], w = 0;
+              for (q = 0; q < nc; q++) id[q] = q;
+              for (q = 0; q < no && w < nc; q++) {
                 if (ordem[q][0] != 'l') continue;
-                int idx = atoi(ordem[q] + 1);
-                if (idx >= 0 && idx < nv && !usada[idx]) { tmp[w++] = v[idx]; usada[idx] = 1; }
+                int idx = atoi(ordem[q] + 1), z = w;
+                while (z < nc && id[z] != idx) z++;
+                if (z == nc) continue;
+                if (z > w) {
+                  Legenda tmp = v[z];
+                  memmove(v + w + 1, v + w, (size_t)(z - w) * sizeof *v);
+                  memmove(id + w + 1, id + w, (size_t)(z - w) * sizeof *id);
+                  v[w] = tmp;
+                  id[w] = idx;
+                }
+                w++;
               }
-              for (z = 0; z < nv && w < nv; z++) if (!usada[z]) { tmp[w++] = v[z]; usada[z] = 1; }
-              if (w == nv) memcpy(v, tmp, sizeof(Legenda) * nv);
             }
           }
         }
@@ -2675,12 +2784,21 @@ static void passoNoite(int d) {
   ajustes_modo_noite_definir(novo);
   if (!proc) aplicarNoiteEstereoVivo(novo > 0);
 }
+static void aplicarAtrasoAudio(int v) {
+  video_audio_atraso_definir(v);
+#ifdef NV_ATRASO_MEM
+  atrasoGuardar(atrasoTitulo, v);
+#endif
+}
 static void passoAtrasoAudio(int d) {
   if (!atrasoVisivel()) return;
+#ifdef NV_ATRASO_MEM
+  atrasoSincronizar(atrasoTitulo);
+#endif
   int v = video_audio_atraso_obter() + d * VIDEO_AUDIO_ATRASO_PASSO_MS;
   if (v < -VIDEO_AUDIO_ATRASO_MAX_MS) v = -VIDEO_AUDIO_ATRASO_MAX_MS;
   if (v > VIDEO_AUDIO_ATRASO_MAX_MS) v = VIDEO_AUDIO_ATRASO_MAX_MS;
-  video_audio_atraso_definir(v);
+  aplicarAtrasoAudio(v);
 }
 #ifdef NV_DOADOR
 // A chave e a primeira linha externa. Com o audio ligado, a segunda e Fonte.
@@ -3021,6 +3139,7 @@ void faixas_evento(const SDL_Event *e) {
       hubRetida = gesto;
     } else if (gesto == hubRetida) hubRetida = 0;
   }
+  if (trPagina) { trTecla(e); return; }
   if (hubAberto()) { hubTecla(e); return; }
   // F04: the subtitle LIST is the selector of legendasui.c (simple view and
   // "Mais opções"); the Estilo bar below stays here.
@@ -3302,13 +3421,19 @@ void faixas_legenda_reaplicar(void) {
 
 
 void faixas_atualizar(float dt, Uint32 agora) {
+  protegerIdiomaDoTitulo();
 #if defined(NV_TPK) || defined(NV_WEBOS)
   NV_PASSO("faixas_atualizar");
 #else
 #endif
   // Traducao experimental pela 2a faixa: janelas a frente da posicao, em fio
   // proprio. Sem consentimento nem ingles: custo zero — o driver nem arma.
-  ialegtrad_quadro(video_pos());
+  // A previa do controle e o seek pendente da TV ainda nao sao um
+  // destino. Revalidar o perfil sem antecipar nem colher nessa posicao.
+  ialegtrad_quadro(player_buscando() ? NAN : video_pos());
+#ifdef NV_ATRASO_MEM
+  atrasoSincronizar(atrasoTitulo);
+#endif
   // The series memory's pick of a later episode skips the add-ons switched off
   // in Settings > Addons too (streams.c has no link to the settings).
   { static int filtroPosto;
@@ -4981,6 +5106,7 @@ static void controleEstilo(int i, GfxRect g, float a, int ativo) {
 static void ponteiroEscolherLista(int i, int b);
 #include "faixas_estilo_tv.inc"
 #include "faixas_folha_tv.inc"
+#include "faixas_traducao.inc"
 static void ponteiroEscolherLista(int i, int b) { (void)b; if (ctl >= 0) { etvListaIr(i); ctl = -1; } }
 static float alturaEstilo(void) {
   float rod = estTemRodape() ? (IL_EST_DIV_GAP + 1.0f + IL_EST_PAD_RODAPE + IL_EST_RODAPE_H) : 0.0f;
@@ -5311,6 +5437,7 @@ static void corpoPagina(int pag, int sub, GfxRect c, float a) {
 static void corpoIlha(GfxRect c, float a, void *u) {
   int pag = pagDeAgora(), sub = pag == PG_LEGENDAS ? legendasui_pagina() : 0;
   (void)u;
+  if (trPagina) { trCorpo(c, a); return; }
   if (hub.pag) { hubCorpo(c, a); return; }
   if (etvLigado()) {   // folhas novas da TV
     if (faixas_estilo_topo() || (!aberta && animTopo > 0.5f)) { corpoEstilo(c, a); return; }
@@ -5380,6 +5507,13 @@ static void faixas_desenharCorpo_(Uint32 agora) {
       if (!hub.pag && !est && !modo && auvLigada()) { p.w = HB_W; p.h = auvAltura(); p.direita = auvTitulo(); p.cabFontes = 1; p.semFim = 1; }
       if (!hub.pag && !est && modo && legendasui_tv_titulo()) { p.w = HB_W; p.direita = legendasui_tv_titulo(); p.cabFontes = 1; p.semFim = 1; }
       if (hub.pag) { p.w = HB_W; p.h = hubAltura(); p.direita = hubTitulo(); p.cabFontes = 1; p.semFim = 1; }
+      if (trPagina && trValidar()) {
+        p.w = trLargura();
+        p.h = trAltura(p.w);
+        p.direita = p.w < 620.0f ? i18n("Legendas") : i18n("Traduzir para português");
+        p.cabFontes = 1;
+        p.semFim = 1;
+      }
       if (est && etvLigado() && (ctlVis < 0 || etvCtl())) {
         static char tit[96];
         if (ctl >= 0) snprintf(tit, sizeof tit, "%s", i18n(EST_ROT[ctl]));

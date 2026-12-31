@@ -72,6 +72,16 @@ void legenda_atualizar_corpo(const char *corpo);
  * atualizar_se devolve 1 quando publicou (mesma geracao, legenda ligada). */
 unsigned legenda_geracao(void);
 int      legenda_ligada_em(unsigned geracao);
+// Geracao da faixa externa inglesa SRT/VTT pronta, ou 0. A consulta nao
+// copia texto. Somente apos consentimento, copiar os cues dessa geracao.
+unsigned legenda_ingles_ativa(void);
+// Primeiro lote do mkvass aceito para este dono. Consulta sem copiar texto.
+unsigned legenda_embutida_ativa(unsigned dono, unsigned *revisao);
+int legenda_ingles_copiar(unsigned dono, LegendaCue **saida);
+// O tradutor observa mudancas da principal e da segunda, inclusive em pausa.
+// Ambos os modulos notificam depois de soltar a trava de selecao.
+void legenda_observar_troca(void (*aoTrocar)(void));
+void legenda_notificar_troca(void);
 unsigned legenda_definir_corpo_se(const char *corpo, unsigned geracao);
 int      legenda_atualizar_corpo_se(const char *corpo, unsigned geracao);
 int  legenda_texto(double posSeg, int atrasoMs, char *dst, size_t tam);
@@ -140,10 +150,16 @@ typedef struct {
 LegendaDocumento *legenda_documento_criar(const char *corpo,
                                         const LegendaDocumentoInfo *info);
 /* Uses the existing UTF-8/UTF-16/Windows charset conversion before parsing. */
+/* Somente em worker. Compartilha os bytes da sessao sem mudar o overlay. */
+LegendaDocumento *legenda_documento_cache(const char *url, const LegendaDocumentoInfo *info);
 LegendaDocumento *legenda_documento_bytes(const char *bytes, long n,
                                          const LegendaDocumentoInfo *info);
 LegendaDocumento *legenda_documento_de_cues(const LegendaCue *v, int n,
                                            const LegendaDocumentoInfo *info);
+// Mesma validacao sem a copia. Assume propriedade do vetor (malloc),
+// inclusive em caso de erro. Usado fora do fio de desenho pela segunda faixa.
+LegendaDocumento *legenda_documento_adotar(LegendaCue *v, int n,
+                                          const LegendaDocumentoInfo *info);
 /* Copy the current overlay only if `geracao` still owns it. Does not change
  * selection/libass. Caller supplies accurate source/language/completeness. */
 LegendaDocumento *legenda_documento_ativo(unsigned geracao,

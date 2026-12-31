@@ -169,7 +169,7 @@ static void copiarPedido(int i, AddonPedido *p) {
 static AddonPedido *capturarPedidos(uint64_t sessao, int *n, unsigned *versao) {
   AddonPedido *p = NULL;
   *n = 0;
-  if (!nv_perfil_sessao_travar(sessao)) return NULL;
+  if (!nv_perfil_fonte_travar(sessao)) return NULL;
   pthread_mutex_lock(&addonTrava);
   if (versao) *versao = versaoLista;
   if (nAddon > 0) {
@@ -295,6 +295,7 @@ static void progDrenar(void);
 //
 // `progEstado` diz quem falta, para a folha: 1 = esperando, 2 = respondeu,
 // 3 = desistiu (sem resposta e sem segunda chance pela frente).
+// 4 = consulta encerrada sem poder confirmar as fontes (HTTP, pausa ou aviso).
 //
 // OS PLUGINS (F09) SAO MAIS ORIGENS NA MESMA FILA. Cada scraper da origem
 // extra (plugins.c) tem a sua vaga em `progEstadoEx`, com o nome dele, e as
@@ -303,6 +304,7 @@ static void progDrenar(void);
 #define ADD_EXTRA_MAX 400   // = PLUG_SCRAPERS_MAX (plugins.h)
 typedef struct { int idx; Stream *a; int n; } Chegada;
 static pthread_mutex_t progTrava = PTHREAD_MUTEX_INITIALIZER;
+enum { PROG_INCONCLUSIVO = 4 };
 static unsigned char progEstado[ADD_MAX];
 static unsigned char progEstadoEx[ADD_EXTRA_MAX];
 static char progNomeEx[ADD_EXTRA_MAX][48];
@@ -370,13 +372,14 @@ static void progMarcar(int i, const Stream *a, int n, int estadoNovo) {
     copia = malloc(sizeof(Stream) * (size_t)n);
     if (copia) memcpy(copia, a, sizeof(Stream) * (size_t)n);
   }
-  atomic_fetch_add(&progRev, 1);
   pthread_mutex_lock(&progTrava);
   progEstado[i] = (unsigned char)estadoNovo;
   if (copia && progN < (int)(sizeof progFila / sizeof *progFila)) {
     progFila[progN].idx = i; progFila[progN].a = copia; progFila[progN].n = n;
     progN++; copia = NULL;
   }
+  // Quem vir a nova revisão deve encontrar o novo estado sob a trava.
+  atomic_fetch_add(&progRev, 1);
   pthread_mutex_unlock(&progTrava);
   free(copia);
 }
@@ -403,7 +406,6 @@ static void progMarcarEx(int k, const char *nome, const char *id, const Stream *
     fontefalha_addon_chave(base, chave, sizeof chave);
   } else if (a && n > 0)
     fonteExtraChave(a, chave, sizeof chave);
-  atomic_fetch_add(&progRev, 1);
   pthread_mutex_lock(&progTrava);
   progEstadoEx[k] = (unsigned char)estadoNovo;
   if (nome) snprintf(progNomeEx[k], sizeof progNomeEx[k], "%s", nome);
@@ -412,6 +414,7 @@ static void progMarcarEx(int k, const char *nome, const char *id, const Stream *
     progFila[progN].idx = ADD_MAX + k; progFila[progN].a = copia; progFila[progN].n = n;
     progN++; copia = NULL;
   }
+  atomic_fetch_add(&progRev, 1);
   pthread_mutex_unlock(&progTrava);
   free(copia);
 }
@@ -434,7 +437,7 @@ static void progMarcarSrv(const Stream *a, int n) {
 }
 
 static void progMarcarSessao(uint64_t sessao, int i, const Stream *a, int n, int estadoNovo) {
-  if (!nv_perfil_sessao_travar(sessao)) return;
+  if (!nv_perfil_fonte_travar(sessao)) return;
   progMarcar(i, a, n, estadoNovo);
   nv_perfil_sessao_destravar();
 }
@@ -455,7 +458,7 @@ static void progLimpar(void) {
 void addons_capturar_escopo(FontecacheEscopo *e) {
   memset(e, 0, sizeof *e);
   e->sessao = nv_perfil_sessao_ler();
-  if (!nv_perfil_sessao_travar(e->sessao)) return;
+  if (!nv_perfil_fonte_travar(e->sessao)) return;
   snprintf(e->conta, sizeof e->conta, "%s", sessao_usuario());
   e->perfil = perfis_ativo();
   e->sessao = nv_perfil_sessao_ler();
@@ -464,11 +467,15 @@ void addons_capturar_escopo(FontecacheEscopo *e) {
   nv_perfil_sessao_destravar();
 }
 
+static int mesmaIdentidadeBusca(const FontecacheEscopo *a, const FontecacheEscopo *b) {
+  return nv_perfil_fonte_atual(a->sessao) && nv_perfil_fonte_mesma(a->sessao, b->sessao) &&
+         a->perfil == b->perfil && a->addons == b->addons && !strcmp(a->conta, b->conta);
+}
+
 static int escopoAindaAtual(const FontecacheEscopo *e) {
   FontecacheEscopo atual;
   addons_capturar_escopo(&atual);
-  return nv_perfil_sessao_atual(e->sessao) && atual.sessao == e->sessao && atual.perfil == e->perfil && atual.addons == e->addons &&
-         atual.geracao == e->geracao && !strcmp(atual.conta, e->conta);
+  return mesmaIdentidadeBusca(e, &atual) && atual.geracao == e->geracao;
 }
 
 static int alvoVod(void) {
@@ -870,6 +877,7 @@ const char *addons_base(int i) {
 int addons_tem_catalogo(int i) {
   return (i >= 0 && i < nAddon) ? (addon[i].ativo && addon[i].catalogo) : 0;
 }
+static void invalidarResumo(void);
 AddEstado addons_estado(void) {
   AddEstado e = atomic_load(&estado);
   if (jfAlvo) {
@@ -907,6 +915,7 @@ AddEstado addons_estado(void) {
       // Conta/perfil/configuracao mudaram durante a rede. Essa resposta nao
       // pertence mais a tela, nem pode recriar o cache depois do logout.
       free(resultado); resultado = NULL; nResultado = 0;
+      invalidarResumo();
       estado = ADD_PARADO;
       if (progPublicou && !pendId[0] && !fioLargada) stream_invalidar("account or profile changed during the search");
     } else {
@@ -948,17 +957,32 @@ AddEstado addons_estado(void) {
   // cedeu ou nao trouxe nada, a busca real sai daqui — o pedido nunca fica
   // pendurado em "buscando" por causa de um atalho que nao deu certo.
   if (adotado && !fioVivo) {
-    Stream *l; int n;
-    int r = fontecache_pegar(alvoId, alvoTipo, &l, &n);
+    Stream *l; int n; Uint32 idade;
+    FontecacheEscopo atual;
+    addons_capturar_escopo(&atual);
+    if (!mesmaIdentidadeBusca(&fioEscopo, &atual)) {
+      adotado = 0;
+      estado = ADD_PARADO;
+      return ADD_PARADO;
+    }
+    // Limpar o cache (Farol) invalida a antecipacao, mas a mesma conta,
+    // sessao, perfil e lista de addons ainda podem fazer o pedido real.
+    int r = atual.geracao != fioEscopo.geracao ? FC_NADA :
+            fontecache_canal_pegar(alvoId, alvoTipo, fioBase, &l, &n, &idade);
     if (r == FC_ACERTO) {
       adotado = 0;
       printf("[addons] %s: %d fontes do prefetch\n", alvoId, n);
-      stream_definir_lista(l, n);
+      stream_definir_lista_idade(l, n, idade);
       free(l);
       estado = n ? ADD_PRONTO : ADD_VAZIO;
       return atomic_load(&estado);
     }
-    if (r == FC_NADA) { adotado = 0; dispararBusca(); }
+    if (r == FC_NADA) {
+      adotado = 0;
+      // O app ja zerou alvoBase. A tentativa real continua no mesmo publicador.
+      snprintf(alvoBase, sizeof alvoBase, "%s", fioBase);
+      dispararBusca();
+    }
     return ADD_BUSCANDO;
   }
   // Busca principal ociosa: e a vez do prefetch pendente, se houver.
@@ -1232,13 +1256,16 @@ int addons_pendente_grupo_min(int (*f)(const char *nome, int plugin, void *u), v
 static int abaEstado(unsigned char est) {
   if (est == 1) return ADDON_ABA_BUSCANDO;
   if (est == 3) return ADDON_ABA_FALHOU;
+  if (est == PROG_INCONCLUSIVO) return ADDON_ABA_INCONCLUSIVA;
   return ADDON_ABA_PRONTO;
 }
 
 int addons_parcial_abas(AddonAba *out, int max) {
   int i, k = 0;
   if (!out || max <= 0) return 0;
-  if (!addons_busca_parcial()) return 0;
+  // O worker antigo pode continuar vivo até o join. Uma aba pronta dele
+  // não valida uma escolha da próxima conta, lista ou consulta pendente.
+  if (!addons_busca_parcial() || pendId[0] || !escopoAindaAtual(&fioEscopo)) return 0;
   pthread_mutex_lock(&progTrava);
   for (i = 0; i < nAddon && i < ADD_MAX && k < max; i++) {
     if (!progEstado[i]) continue;
@@ -1687,7 +1714,7 @@ static void publicarLegendas(LegBusca *B, int final) {
   if (!achadas) return;
   pthread_mutex_lock(&B->m);
   n = distribuirLegendas(B->lotes, B->nLotes, B->nGrupos, achadas);
-  int atual = nv_perfil_sessao_travar(B->sessao);
+  int atual = nv_perfil_fonte_travar(B->sessao);
   pthread_mutex_lock(&legTrava);
   if (atual && !legParar && B->geracao == legGeracao) {
     if (B->manter && B->extras[0]) {
@@ -1734,7 +1761,7 @@ static void *buscarUmAddon(void *u) {
   RedeMedida medida = {0};
   LegLote *lote = calloc(1, sizeof *lote);
   if (!lote) return NULL;
-  if ((!nv_perfil_sessao_atual(B->sessao) || pedidoMudou(B->geracao)) || !origem->ativo) { free(lote); return NULL; }
+  if ((!nv_perfil_fonte_atual(B->sessao) || pedidoMudou(B->geracao)) || !origem->ativo) { free(lote); return NULL; }
   // Com extras (#201) quando ha; o formato antigo continua sendo o pedido de
   // quem nao sabe o arquivo. O protocolo diz que extra e opcional, mas um addon
   // que responder 4xx/5xx ao caminho com extras ganha o pedido antigo em
@@ -1742,7 +1769,7 @@ static void *buscarUmAddon(void *u) {
   if (B->extras[0] && legextras_url(url, sizeof url, origem->base, B->tipo, B->id, B->extras)) {
     comExtras = 1;
     corpo = rede_baixar_medido_controle(url, LEG_TETO_S, NULL, NULL, &medida);
-    if ((!nv_perfil_sessao_atual(B->sessao) || pedidoMudou(B->geracao))) { free(corpo); free(lote); return NULL; }
+    if ((!nv_perfil_fonte_atual(B->sessao) || pedidoMudou(B->geracao))) { free(corpo); free(lote); return NULL; }
     if (medida.status >= 400) { free(corpo); corpo = NULL; recuou = 1; }
   }
   if (!comExtras || recuou) {
@@ -1751,7 +1778,7 @@ static void *buscarUmAddon(void *u) {
                              ? (int)strlen(url) : (int)sizeof url, sizeof url)
             ? rede_baixar_medido_controle(url, LEG_TETO_S, NULL, NULL, &medida) : NULL;
   }
-  if ((!nv_perfil_sessao_atual(B->sessao) || pedidoMudou(B->geracao))) { free(corpo); free(lote); return NULL; }
+  if ((!nv_perfil_fonte_atual(B->sessao) || pedidoMudou(B->geracao))) { free(corpo); free(lote); return NULL; }
   p = js_array(corpo, NULL, "subtitles");
   // js_array devolve NULL tambem para []: o diagnostico precisa distinguir
   // um array vazio de uma resposta sem o resource esperado.
@@ -1950,7 +1977,7 @@ static void prepararExtras(LegBusca *B) {
   e = legExt;
   pthread_mutex_unlock(&legTrava);
   B->extras[0] = 0;
-  if (!nv_perfil_sessao_atual(B->sessao) || !e.id[0] || strcmp(e.id, B->id)) return;
+  if (!nv_perfil_fonte_atual(B->sessao) || !e.id[0] || strcmp(e.id, B->id)) return;
   snprintf(nome, sizeof nome, "%s", e.arquivo);
   if (!nome[0]) legextras_nome_da_url(e.video, nome, sizeof nome);
   if (e.hash[0]) { snprintf(hash, sizeof hash, "%s", e.hash); motivo = "from the addon"; }
@@ -1967,7 +1994,7 @@ static void prepararExtras(LegBusca *B) {
     else {
       int ok = medirHash(e.video, e.tamanho, hash, motivoMedido, sizeof motivoMedido);
       motivo = motivoMedido;
-      if (ok && nv_perfil_sessao_travar(B->sessao)) {
+      if (ok && nv_perfil_fonte_travar(B->sessao)) {
       pthread_mutex_lock(&legTrava);
       snprintf(hashDeUrl, sizeof hashDeUrl, "%s", e.video);
       snprintf(hashMedido, sizeof hashMedido, "%s", hash);
@@ -2028,7 +2055,7 @@ static void *buscarLegendas(void *u) {
       if (serverId[0]) snprintf(B.id, sizeof B.id, "%s", serverId);
       else if (jfid_e(B.id)) B.id[0] = 0;
       episodioPedido(B.id, &B.temporada, &B.episodio);
-      int current = nv_perfil_sessao_travar(B.sessao);
+      int current = nv_perfil_fonte_travar(B.sessao);
       pthread_mutex_lock(&legTrava);
       if (current && B.geracao == legGeracao && !legParar) legSubstituirLista(server, ns);
       pthread_mutex_unlock(&legTrava);
@@ -2056,7 +2083,7 @@ static void *buscarLegendas(void *u) {
     pthread_mutex_destroy(&B.m);
     pthread_mutex_lock(&legTrava);
     if (legParar) { fioLegVivo = 0; pthread_mutex_unlock(&legTrava); return NULL; }
-    if (B.geracao != legGeracao || !nv_perfil_sessao_atual(B.sessao)) { pthread_mutex_unlock(&legTrava); continue; }
+    if (B.geracao != legGeracao || !nv_perfil_fonte_atual(B.sessao)) { pthread_mutex_unlock(&legTrava); continue; }
     fioLegVivo = 0;
     legManter = 0;
     legNovas = 0;
@@ -2453,7 +2480,7 @@ static int identidadeDoManifesto(int i, const char *corpo) {
 int addons_identidade_recebida(const char *base, unsigned versao, uint64_t sessao,
                                const char *corpo) {
   int aplicada = 0;
-  if (!base || !base[0] || !nv_perfil_sessao_travar(sessao)) return 0;
+  if (!base || !base[0] || !nv_perfil_fonte_travar(sessao)) return 0;
   pthread_mutex_lock(&addonTrava);
   if (versao == versaoLista)
     for (int i = 0; i < nAddon; i++) if (!strcmp(addon[i].base, base)) {
@@ -2647,7 +2674,7 @@ typedef struct {
 int addons_manifesto_recebido(const char *base, unsigned versao, uint64_t sessao,
                               const char *corpo) {
   int aplicada = 0;
-  if (!base || !base[0] || !corpo || !nv_perfil_sessao_travar(sessao)) return 0;
+  if (!base || !base[0] || !corpo || !nv_perfil_fonte_travar(sessao)) return 0;
   pthread_mutex_lock(&addonTrava);
   if (versao == versaoLista)
     for (int i = 0; i < nAddon; i++) if (!strcmp(addon[i].base, base)) {
@@ -2665,13 +2692,13 @@ static void *sondar(void *u) {
   for (int i = 0; i < pedido->n; i++) {
     const AddonPedido *a = &pedido->origens[i];
     char url[NV_ADDON_PEDIDO_MAX], *corpo;
-    if (!nv_perfil_sessao_atual(pedido->sessao) || pedido->versao != addons_versao()) break;
+    if (!nv_perfil_fonte_atual(pedido->sessao) || pedido->versao != addons_versao()) break;
     if (a->sondado) continue;
     if (!nv_addon_pedido_coube(a->nome, nv_addon_url(url, sizeof url, a->base, "/manifest.json"), sizeof url)) continue;
     corpo = desc_manifesto_cache_obter(url, pedido->versao);
     if (!corpo) corpo = rede_baixar(url, 12);
     addons_identidade_recebida(a->base, pedido->versao, pedido->sessao, corpo);
-    if (corpo && nv_perfil_sessao_travar(pedido->sessao)) {
+    if (corpo && nv_perfil_fonte_travar(pedido->sessao)) {
       int publicar = 0;
       pthread_mutex_lock(&addonTrava);
       addons_lista_travar();
@@ -2876,7 +2903,7 @@ int addons_legendas_busca_manual(int pedir) {
   if (getenv("NUVIO_TESTE_LEGENDAS")) return 1;
 #endif
   pthread_mutex_lock(&legTrava);
-  int estado = !legId[0] || legParar || !nv_perfil_sessao_atual(legSessao) ? 0 :
+  int estado = !legId[0] || legParar || !nv_perfil_fonte_atual(legSessao) ? 0 :
                fioLegVivo ? 2 : 1;
   int juntar = fioLegCriado;
   if (pedir && estado == 1) {
@@ -2946,6 +2973,8 @@ typedef struct {
   int    n;
   int    respondeu;           // 1 = veio corpo (mesmo com 0 fontes)
   unsigned ms;                // do disparo da consulta ate a resposta (addonstats)
+  int falhaVod;               // 0 sem sinal HTTP, 4xx/5xx, -1 resposta inconclusiva
+  int recusaVod;              // qualquer id recusou ou pediu pausa, ate em causas mistas
 } BaldeFonte;
 
 // SO DE LEGENDA (ou catalogo) SEGUNDO A SONDA (TCL do dono, 09/10). Quem vem da
@@ -2973,10 +3002,14 @@ typedef struct {
   int valido;
   int instalados, comFonte, ligadosComFonte;   // da lista
   int consultados, responderam, semResposta, comFontes;   // da consulta
-  int extraIncompleta;
+  int falhasVod, causaVod;    // causa comum das falhas comprovadas, sem URL nem corpo
+  unsigned versao;           // uma nova lista invalida o diagnostico da anterior
+  uint64_t sessao;
+  int extraConsultada, extraIncompleta;
   char mudo[64], vazio[64];   // um nome de exemplo de cada, para o singular
 } Resumo;
 static Resumo resumo;
+static void invalidarResumo(void) { resumo.valido = 0; }
 
 // UMA CONSULTA INTEIRA, com tudo que os fios dela compartilham. Era um punhado
 // de estaticos (baldes, proxBalde, alvoId, alvoTipo), o que amarrava o modulo
@@ -2999,6 +3032,7 @@ typedef struct {
   unsigned versao;
   uint64_t sessao;
   int congelada;             // immutable provider capabilities captured on the UI thread
+  int vizinho;               // uma unica consulta do tipo publicado pelo guia
   pthread_mutex_t trava;
   struct ArmFontes *arm;      // ids do mesmo titulo em outros sites (streamIdsExtras)
 } Consulta;
@@ -3079,12 +3113,12 @@ static int mesmaFonte(const Stream *x, const Stream *y) {
   return 0;
 }
 static int consultaCancelada(const Consulta *c) {
-  return !nv_perfil_sessao_atual(c->sessao) || (c->cancelado && c->cancelado(c->ctx));
+  return !nv_perfil_fonte_atual(c->sessao) || (c->cancelado && c->cancelado(c->ctx));
 }
 static int semStreamSondado(const Consulta *c, int i) {
   const AddonPedido *p = &c->origens[i];
   int semStream = p->sondado && !p->fonte;
-  if (c->congelada || semStream || !nv_perfil_sessao_travar(c->sessao)) return semStream;
+  if (c->congelada || semStream || !nv_perfil_fonte_travar(c->sessao)) return semStream;
   pthread_mutex_lock(&addonTrava);
   // Accept a late manifest only for the same session and addon instance.
   if (c->versao == versaoLista && i < nAddon && !strcmp(addon[i].base, p->base))
@@ -3182,7 +3216,7 @@ static int resolverStream(Consulta *c, int i) {
       if (corpo) addons_manifesto_recebido(p->base, c->versao, c->sessao, corpo);
       free(corpo);
     }
-    if (consultaCancelada(c) || !nv_perfil_sessao_travar(c->sessao)) return 0;
+    if (consultaCancelada(c) || !nv_perfil_fonte_travar(c->sessao)) return 0;
     pthread_mutex_lock(&addonTrava);
     int atual = c->versao == versaoLista && i < nAddon && !strcmp(addon[i].base, p->base);
     int iso = p->isolado;
@@ -3206,6 +3240,9 @@ static int prazoDoAddon(const Consulta *c, int i) {
 static int buscaAbortada(void *ctx) { (void)ctx; return atomic_load(&fioAbortar); }
 extern RedePararEstado rede_parar_trocar(int (*parar)(void *), void *usuario) __attribute__((weak));
 
+// AIO em pausa por um 429 anterior. Nao inventar status HTTP em RedeMedida
+// quando nenhum pedido saiu. So o diagnostico do titulo usa a causa da pausa.
+enum { STREAM_EM_PAUSA = -2, VOD_INCONCLUSIVO = -1 };
 // Diagnose stream failures without logging provider URLs or payloads.
 // `semRecurso` (quando nao NULL) recebe 1 = HTTP ok mas o corpo nao traz o
 // array "streams" — resposta valida de quem nao serve esse endpoint, e nao
@@ -3227,7 +3264,10 @@ static char *baixarStream(const AddonPedido *origin, const char *type, const cha
   const char *headers[]={"User-Agent: AIO-NuvioLegacy",NULL};
   char *corpo=NULL;
   if(aio) {
-    if(addonstats_aio_wait(origin->estatistica,type)) return NULL;
+    if (addonstats_aio_wait(origin->estatistica, type)) {
+      if (semRecurso) *semRecurso = STREAM_EM_PAUSA;
+      return NULL;
+    }
     RedeResposta response={0};
 #ifdef __EMSCRIPTEN__
     // WGT's request API rejects buffered headers/redirects; use its existing transport.
@@ -3241,7 +3281,7 @@ static char *baixarStream(const AddonPedido *origin, const char *type, const cha
     m.status=response.status; m.bytes=(long)response.n_corpo; m.ms=response.ms;
 #endif
     if (principal && buscaAbortada(NULL)) { rede_resposta_limpar(&response); return NULL; }
-    if(!origin->statsSession || nv_perfil_sessao_travar(origin->statsSession)) {
+    if(!origin->statsSession || nv_perfil_fonte_travar(origin->statsSession)) {
       addonstats_aio_complete(origin->estatistica,type,response.corpo,response.status,response.erro,response.ms,response.retry_after_s);
       if(origin->statsSession) nv_perfil_sessao_destravar();
     }
@@ -3264,14 +3304,10 @@ static char *baixarStream(const AddonPedido *origin, const char *type, const cha
     return NULL;
   }
   {
-    const char *fim = corpo + strlen(corpo);
-    char curto[4];
-    // js_array devolve o primeiro ITEM: [] legítimo (addon sem fonte para o
-    // titulo) sai NULL e precisa ser distinguido de resposta sem o resource
-    // "streams" — o primeiro respondeu e conta como resposta, o segundo e
-    // erro de parse. js_bruto so cabe em 4 bytes quando o valor e `[]`.
-    if (!js_array(corpo, fim, "streams") &&
-        !(js_bruto(corpo, fim, "streams", curto, sizeof curto) && curto[0] == '[')) {
+    // Só a lista do objeto principal descreve a resposta deste add-on.
+    // js_array devolve o primeiro item. [] e [  ] não têm item, mas contam
+    // como resposta. A ausência do recurso "streams" é erro de formato.
+    if (!js_campo_array_raiz(corpo, "streams")) {
       printf("[addons] stream host=%s HTTP %d (missing streams array)\n", host, status);
       if (semRecurso) *semRecurso = 1;
       free(corpo); return NULL;
@@ -3293,9 +3329,37 @@ typedef struct {
   int prazoS, ac, nExtra, xi;
   char extra[ARM_COLS + 1][ARM_ALT_TAM];
   Stream *l;
-  int n, respondeu;
+  int n, respondeu, falhaVod, falhas, recusaVod;
+  _Atomic int parar;
 } IdsExtras;
+// Cada id alternativo pode ter outro resultado. Uma fonte valida continua
+// valendo. Sem fonte, uma mistura de causas nao prova um motivo unico.
+static int falhaDaConsulta(int status, int recurso) {
+  if (recurso == STREAM_EM_PAUSA) return 429;
+  if (status >= 400 && status <= 599) return status;
+  return status ? VOD_INCONCLUSIVO : 0;
+}
+// Um novo pedido identico nao altera a autorizacao e ignora a pausa do 429.
+// Os demais provedores e uma nova busca do usuario conservam seu fluxo.
+static int semRepetirVod(int causa) {
+  return causa == 401 || causa == 403 || causa == 429;
+}
+static int combinarFalhas(int a, int b) {
+  // A pausa vale para o provedor. A causa exibida exige consenso dos ids.
+  return a == b ? a : VOD_INCONCLUSIVO;
+}
 static int arrayDeFontesCompleto(const char *corpo);
+// O parser ignora os avisos AIO. Se nao sobrou fonte, um aviso de erro
+// nao prova ausencia do titulo. Uma estatistica isolada nao e uma falha.
+static int avisoDeErroVod(const char *corpo) {
+  for (const char *p = js_raiz_array(js_campo_array_raiz(corpo, "streams")); p && *p == '{'; ) {
+    const char *fim = js_fim(p);
+    if (!fim || fim <= p) break;
+    if (aio_notice(p, fim) == 2) return 1;
+    p = js_prox(fim);
+  }
+  return 0;
+}
 static void *fioIdsExtras(void *u) {
   IdsExtras *x = u;
   char url[NV_ADDON_PEDIDO_MAX], idX[3 * IDCANAL_LONGO_MAX + 1];
@@ -3309,13 +3373,29 @@ static void *fioIdsExtras(void *u) {
     restanteS = (int)(((Uint32)x->prazoS * 1000u - gasto) / 1000u);
     if (restanteS <= 0) break;
     if (!nv_addon_id(idX, sizeof idX, x->extra[x->xi]) || !idX[0]) continue;
+    if (atomic_load(&x->parar)) break;
+    RedeMedida medida = {0};
+    int recurso = -1;
     cx = nv_addon_pedido_coube(x->a->nome, nv_addon_url(url, sizeof url, x->a->base, "/stream/%s/%s.json",
                                  x->c->tipo, idX), sizeof url)
-         ? baixarStream(x->a, x->c->tipo, url, restanteS, NULL, NULL, x->c->cancelado == cancelarBusca) : NULL;
-    if (!cx) continue;
-    if (x->c->congelada && !arrayDeFontesCompleto(cx)) { free(cx); continue; }
+         ? baixarStream(x->a, x->c->tipo, url, restanteS, &recurso, &medida, x->c->cancelado == cancelarBusca) : NULL;
+    if (cx && x->c->congelada && !arrayDeFontesCompleto(cx)) { free(cx); cx = NULL; }
+    nx = cx ? stream_extrair(cx, x->a->nome, &ax) : 0;
+    if (cx && !nx && (!aio_json_valid(cx) || !arrayDeFontesCompleto(cx))) {
+      free(cx); free(ax); cx = NULL;
+    }
+    if (!cx) {
+      int causa = falhaDaConsulta(medida.status, recurso);
+      x->falhaVod = x->falhas++ ? combinarFalhas(x->falhaVod, causa) : causa;
+      if (semRepetirVod(causa)) x->recusaVod = 1;
+      if (causa == 429) break;
+      continue;
+    }
+    if (!nx && avisoDeErroVod(cx)) {
+      x->falhaVod = VOD_INCONCLUSIVO;
+      x->falhas++;
+    }
     x->respondeu = 1;
-    nx = stream_extrair(cx, x->a->nome, &ax);
     free(cx);
     if (nx > 0) {
       Stream *tmp = realloc(x->l, sizeof(Stream) * (size_t)(x->n + nx));
@@ -3425,15 +3505,16 @@ static void *fioFontes(void *u) {
     tipos[0] = t1; tipos[1] = origem->tipoCanal;
     tipos[2] = "channel"; tipos[3] = "tv"; tipos[4] = "channels";
     tipos[5] = "live"; tipos[6] = "iptv";
-    nTipos = !strcmp(t1, "movie") || !strcmp(t1, "series") ? 1 : 7;
-    // Prazo da consulta (c->timeout): 30 s para filme/serie, 12 s para canal e
-    // prefetch. Ver ADD_PRAZO_VOD_S em consultar().
+    nTipos = c->vizinho || !strcmp(t1, "movie") || !strcmp(t1, "series") ? 1 : 7;
+    // A busca real e o proximo episodio usam os prazos de consultar().
+    // A antecipacao de canal tem um unico pedido de FONTECACHE_VIZINHO_S.
     prazoS = prazoDoAddon(c, i);
     RedeMedida medida = {0};
     uint64_t identidade = addonmodo_id(origem->base);
     Uint32 inicioAddon = SDL_GetTicks();
     if (exUsar) {
       memset(&ex, 0, sizeof ex);
+      atomic_init(&ex.parar, 0);
       ex.c = c; ex.a = origem; ex.inicio = inicioAddon; ex.prazoS = prazoS; ex.ac = ac;
       ex.nExtra = nExtra; ex.xi = xi;
       memcpy(ex.extra, extra, sizeof ex.extra);
@@ -3448,9 +3529,16 @@ static void *fioFontes(void *u) {
       if (exUsar) free(ex.l);
       free(corpo); break;
     }
+    if (exUsar && falhaDaConsulta(medida.status, semRecurso) == 429)
+      atomic_store(&ex.parar, 1);
     if (c->congelada && corpo && !arrayDeFontesCompleto(corpo)) { free(corpo); corpo = NULL; }
     achados = NULL; n = 0;
     if (corpo) n = stream_extrair(corpo, origem->nome, &achados);
+    // O extrator valida o JSON e retorna zero tanto para erro quanto para [].
+    // Distinguir os dois apenas no vazio, sem reprocessar as fontes validas.
+    if (vod && corpo && !n && (!aio_json_valid(corpo) || !arrayDeFontesCompleto(corpo))) {
+      free(corpo); free(achados); corpo = NULL; achados = NULL;
+    }
     // Retry the remaining type names after an empty or failed response.
     //
     // MEDIDO em 18/09 contra o addon de um relato ("canal aparece no guia e nao
@@ -3518,11 +3606,7 @@ static void *fioFontes(void *u) {
       else if (achados[a].infoHash[0]) torrents++;
     }
     if (c->progresso && !(c->cancelado && c->cancelado(c->ctx))) {
-      char vazio[8];
-      int valida = corpo && js_fim(corpo) &&
-          (js_array(corpo, NULL, "streams") ||
-           (js_bruto(corpo, NULL, "streams", vazio, sizeof vazio) &&
-            vazio[0] == '[' && vazio[strspn(vazio + 1, " \t\r\n") + 1] == ']'));
+      int valida = corpo && js_fim(corpo) && js_campo_array_raiz(corpo, "streams");
       addonmodo_resposta(identidade, medida.status ? medida.status : -1, valida, diretos, torrents);
     }
     // O mesmo episodio pelo id da outra familia que o addon aceita (Torrentio,
@@ -3543,8 +3627,18 @@ static void *fioFontes(void *u) {
           printf("[addons] %s: +%d fontes pelos ids do mesmo titulo\n", origem->nome, novos);
         }
       }
-      if (!corpo && ex.respondeu) corpo = strdup("{\"streams\":[]}");
     }
+    if (vod && !n) {
+      int causa = corpo ? 0 : falhaDaConsulta(medida.status, semRecurso);
+      c->baldes[meu].recusaVod = semRepetirVod(causa) || (exUsar && ex.recusaVod);
+      if (exUsar && ex.falhas)
+        causa = corpo ? ex.falhaVod : combinarFalhas(causa, ex.falhaVod);
+      if (exUsar && (ex.respondeu || corpo) && (!corpo || ex.falhas))
+        causa = VOD_INCONCLUSIVO;
+      if (corpo && avisoDeErroVod(corpo)) causa = VOD_INCONCLUSIVO;
+      c->baldes[meu].falhaVod = causa;
+    }
+    if (exUsar && !corpo && ex.respondeu) corpo = strdup("{\"streams\":[]}");
     // 200 SEM o array "streams" de um addon de canais cujo manifesto so
     // declara conteudo ao vivo (capPresumida + soVivo — ver
     // capacidadesDoManifesto): vale como "respondeu vazio", nao como falha.
@@ -3558,13 +3652,16 @@ static void *fioFontes(void *u) {
              origem->nome, (unsigned)(SDL_GetTicks() - inicioAddon), prazoS);
       // Desistiu de vez quando nao ha segunda chance pela frente: a mesma regra
       // de segundaChance (mudoSeg ainda e o da consulta anterior aqui).
-      if (c->progresso)
-        progMarcarSessao(c->sessao, i, NULL, 0, c->rodada == 2 || semSegunda(origem) ? 3 : 1);
+      if (c->progresso) {
+        int fim = c->rodada == 2 || c->baldes[meu].recusaVod || semSegunda(origem);
+        int estadoFim = c->baldes[meu].falhaVod ? PROG_INCONCLUSIVO : 3;
+        progMarcarSessao(c->sessao, i, NULL, 0, fim ? estadoFim : 1);
+      }
       continue;
     }
     fonteAddonCarimbar(achados, n, i, origem->base);
     if (c->progresso) progMarcarSessao(c->sessao, i, n > publicados ? achados + publicados : NULL,
-                                       n - publicados, 2);
+                                       n - publicados, c->baldes[meu].falhaVod ? PROG_INCONCLUSIVO : 2);
     c->baldes[meu].respondeu = 1;
     c->baldes[meu].ms = (unsigned)(SDL_GetTicks() - c->inicio);
     c->baldes[meu].n = n;
@@ -3628,7 +3725,7 @@ static void segundaChance(Consulta *c, int fios) {
   for (q = 0; q < c->nBaldes; q++) {
     int i = c->baldes[q].idx;
     if (c->baldes[q].respondeu || semStreamSondado(c, i)) continue;
-    if (semSegunda(&c->origens[i])) { pulados++; continue; }
+    if (c->baldes[q].recusaVod || semSegunda(&c->origens[i])) { pulados++; continue; }
     c2.baldes[m].idx = i; orig[m++] = q;
   }
   if (m > 0) {
@@ -3649,7 +3746,12 @@ static void segundaChance(Consulta *c, int fios) {
     if (!criados) fioFontes(&c2);
     for (q = 0; q < criados; q++) pthread_join(f[q], NULL);
     for (q = 0; q < m; q++) {
-      if (!c2.baldes[q].respondeu) continue;
+      if (!c2.baldes[q].respondeu) {
+        // Preservar a evidencia da ultima resposta, sem reter o corpo.
+        if (c2.baldes[q].falhaVod) c->baldes[orig[q]].falhaVod = c2.baldes[q].falhaVod;
+        c->baldes[orig[q]].recusaVod = c2.baldes[q].recusaVod;
+        continue;
+      }
       c->baldes[orig[q]] = c2.baldes[q];
       printf("[addons] %s: respondeu na segunda tentativa\n", c2.origens[c2.baldes[q].idx].nome);
     }
@@ -3706,6 +3808,16 @@ typedef struct {
   Stream *l; int n;
   _Atomic int pendentes, incompleta;
 } PedidoExtra;
+
+// Depois do join, inclusive quando só há plugins ou servidores. A folha
+// precisa da origem que participou desta busca, mesmo se ela já mudou.
+static void resumirExtra(Resumo *rs, const PedidoExtra *extra) {
+  if (!rs) return;
+  rs->extraConsultada = extra->id != NULL;
+  rs->extraIncompleta = extra->pendentes != 0 || extra->incompleta;
+  if (extra->n > 0) rs->comFontes++;
+}
+
 typedef struct {
   PedidoExtra *pai;
   OrigemExtra f;
@@ -3716,7 +3828,7 @@ typedef struct {
 } UmaOrigem;
 static int cancelaExtra(void *u) {
   PedidoExtra *p = u;
-  return !nv_perfil_sessao_atual(p->sessao) || (p->cancelado && p->cancelado(p->ctx));
+  return !nv_perfil_fonte_atual(p->sessao) || (p->cancelado && p->cancelado(p->ctx));
 }
 static void avisoExtra(void *u, int k, const char *nome, const char *id,
                        int estado, const void *fontes, int n) {
@@ -3737,12 +3849,12 @@ static void avisoExtra(void *u, int k, const char *nome, const char *id,
   if (!p->progresso) return;
   // Scraper que terminou (2) ou desistiu (3): entra na memoria de latencia.
   if ((estado == 2 || estado == 3) && nome && !(cancelaExtra(p)))
-    if (nv_perfil_sessao_travar(p->sessao)) {
+    if (nv_perfil_fonte_travar(p->sessao)) {
       char chave[32]; chaveEstatistica(nome, 1, chave);
       registrarLatencia(chave, (unsigned)(SDL_GetTicks() - progInicio), estado == 2);
       nv_perfil_sessao_destravar();
     }
-  if (nv_perfil_sessao_travar(p->sessao)) {
+  if (nv_perfil_fonte_travar(p->sessao)) {
     if (k == ORIGEM_SERVIDOR) progMarcarSrv((const Stream *)fontes, n);
     else progMarcarEx(k, nome, id, (const Stream *)fontes, n, estado);
     nv_perfil_sessao_destravar();
@@ -3799,7 +3911,7 @@ static void *fioExtra(void *u) {
   }
   // Scraper que o corte (30 s) deixou sem resposta: mudo nesta busca. Cancelada
   // a busca, nao prova nada.
-  if (p->progresso && !cancelaExtra(p) && nv_perfil_sessao_travar(p->sessao)) {
+  if (p->progresso && !cancelaExtra(p) && nv_perfil_fonte_travar(p->sessao)) {
     pthread_mutex_lock(&progTrava);
     for (i = 0; i < ADD_EXTRA_MAX; i++)
       if (progEstadoEx[i] == 1 && progNomeEx[i][0]) {
@@ -3825,7 +3937,7 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
   int temExtra = 0;
   *saida = NULL;
   if (!id || !*id || !tipo || !*tipo) return 0;
-  if (!nv_perfil_sessao_atual(sessao)) return -1;
+  if (!nv_perfil_fonte_atual(sessao)) return -1;
   memset(&c, 0, sizeof c); c.sessao = sessao;
   c.inicio = SDL_GetTicks();
   c.origens = capturarPedidos(sessao, &c.nOrigens, &c.versao);
@@ -3845,9 +3957,9 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
   }
   if (c.nOrigens <= 0) {
     if (temExtra) pthread_join(fioEx, NULL);
-    if (rs) rs->extraIncompleta = extra.pendentes != 0 || extra.incompleta;
+    resumirExtra(rs, &extra);
     free(c.origens);
-    if (!nv_perfil_sessao_atual(sessao) || (cancelado && cancelado(ctx))) { free(extra.l); return -1; }
+    if (!nv_perfil_fonte_atual(sessao) || (cancelado && cancelado(ctx))) { free(extra.l); return -1; }
     // Busca so com plugins tambem conclui: o mesmo evento do caminho com
     // add-ons (sem origens consultadas, `b` fica so com o extra incompleto).
     if (progresso)
@@ -3893,13 +4005,16 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
     // Sem origem conhecida, ou origem que nao esta (mais) na lista: todos,
     // como sempre. Melhor perguntar a mais do que nao perguntar a ninguem.
     // Menos quem ficou mudo de vez em busca de filme/serie (ver Addon.pularAte).
+    // Um id de canal pertence ao publicador. Se ele sumiu ou foi desligado,
+    // consultar os demais poderia devolver outro canal com o mesmo id.
+    int canalComOrigem = base && *base && nv_tipo_canal(tipo);
     // O add-on em quarentena de 24 h (Farol #17) fica de fora da busca ampla
     // ate o prazo vencer; so volta se SEM ele ninguem seria perguntado.
-    if (c.nBaldes == 0)
+    if (c.nBaldes == 0 && !canalComOrigem)
       for (i = 0; i < c.nOrigens; i++)
         if (!c.origens[i].isolado && !(c.origens[i].pularAte && (int)(c.origens[i].pularAte - SDL_GetTicks()) > 0) &&
             candidatoStream(&c.origens[i], tipo, id)) c.baldes[c.nBaldes++].idx = i;
-    if (c.nBaldes == 0)
+    if (c.nBaldes == 0 && !canalComOrigem)
       for (i = 0; i < c.nOrigens; i++) {
         const AddonPedido *o = &c.origens[i];
         // Ninguem mais para perguntar: quem ficou mudo tambem volta. Pular aqui
@@ -3946,7 +4061,7 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
       fflush(stdout);
     } }
 
-  if (progresso && c.baldes && nv_perfil_sessao_travar(sessao)) {
+  if (progresso && c.baldes && nv_perfil_fonte_travar(sessao)) {
     pthread_mutex_lock(&progTrava);
     for (q = 0; q < c.nBaldes; q++)
       if (c.baldes[q].idx < ADD_MAX) progEstado[c.baldes[q].idx] = 1;
@@ -3977,25 +4092,31 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
         continue;
       }
       // Late work cannot alter the health or retry budget of a new session.
-      if (!consultaCancelada(&c) && nv_perfil_sessao_travar(c.sessao)) {
+      if (!consultaCancelada(&c) && nv_perfil_fonte_travar(c.sessao)) {
         pthread_mutex_lock(&addonTrava);
         int idx = c.baldes[q].idx;
         const AddonPedido *a = &c.origens[idx];
         if (c.versao == versaoLista && idx < nAddon && !strcmp(addon[idx].base, a->base)) {
-          if (c.progresso)
+          int causa = c.baldes[q].falhaVod;
+          // Recusa ou limite nao medem a saude do provedor. Manter o
+          // orcamento de repeticao para falhas de servico e transporte.
+          int recusou = c.baldes[q].recusaVod;
+          if (c.progresso && !recusou)
             registrarLatencia(a->estatistica,
                 c.baldes[q].respondeu ? c.baldes[q].ms : (unsigned)(SDL_GetTicks() - c.inicio),
                 c.baldes[q].respondeu);
-          if (c.baldes[q].respondeu) { addon[idx].mudoSeg = 0; addon[idx].mudoVod = 0; addon[idx].pularAte = 0; }
-          else {
-            if (++addon[idx].mudoSeg == 1 && rs && rs->valido) foraAnotar(a->nome);
-            // So a busca de filme/serie (30 s + segunda chance) conta para a
-            // exclusao: canal e prefetch tem prazo de 12 s e nao provam que caiu.
-            if (c.progresso && ++addon[idx].mudoVod >= ADDONSTATS_MUDO_PULA) {
-              addon[idx].pularAte = SDL_GetTicks() + 10u * 60u * 1000u;
-              if (!addon[idx].pularAte) addon[idx].pularAte = 1;
-              printf("[addons] %s: sem resposta em %d buscas seguidas; fora da busca ampla por 10 min\n",
-                     a->nome, addon[idx].mudoVod);
+          if (!recusou) {
+            if (c.baldes[q].respondeu) { addon[idx].mudoSeg = 0; addon[idx].mudoVod = 0; addon[idx].pularAte = 0; }
+            else {
+              if (++addon[idx].mudoSeg == 1 && !causa && rs && rs->valido) foraAnotar(a->nome);
+              // So a busca de filme/serie (30 s + segunda chance) conta para a
+              // exclusao: canal e prefetch tem prazo de 12 s e nao provam que caiu.
+              if (c.progresso && ++addon[idx].mudoVod >= ADDONSTATS_MUDO_PULA) {
+                addon[idx].pularAte = SDL_GetTicks() + 10u * 60u * 1000u;
+                if (!addon[idx].pularAte) addon[idx].pularAte = 1;
+                printf("[addons] %s: sem resposta em %d buscas seguidas; fora da busca ampla por 10 min\n",
+                       a->nome, addon[idx].mudoVod);
+              }
             }
           }
         }
@@ -4005,7 +4126,13 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
       if (rs) {
         const char *nome = c.origens[c.baldes[q].idx].nome;
         rs->consultados++;
-        if (!c.baldes[q].respondeu) {
+        if (!c.baldes[q].respondeu || c.baldes[q].falhaVod) {
+          int causa = c.baldes[q].falhaVod;
+          if (causa) {
+            if (!rs->falhasVod) rs->causaVod = causa;
+            else if (rs->causaVod != causa) rs->causaVod = VOD_INCONCLUSIVO;
+            rs->falhasVod++;
+          }
           if (!rs->semResposta++) snprintf(rs->mudo, sizeof rs->mudo, "%s", nome);
         } else if (k > 0) rs->comFontes++;
         else if (!rs->responderam++) snprintf(rs->vazio, sizeof rs->vazio, "%s", nome);
@@ -4024,7 +4151,7 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
   pthread_mutex_destroy(&c.trava);
   pthread_mutex_destroy(&arm.trava);
   if (temExtra) pthread_join(fioEx, NULL);
-  if (rs) rs->extraIncompleta = extra.pendentes != 0 || extra.incompleta;
+  resumirExtra(rs, &extra);
   if (progresso) addonstats_salvar();
   if (extra.n > 0) {
     Stream *tmp = realloc(achados, sizeof(Stream) * (size_t)(n + extra.n));
@@ -4032,7 +4159,7 @@ static int consultar(const char *id, const char *tipo, const char *base, int fio
   }
   free(extra.l);
   // Cancelada, a lista pode estar pela metade: nao e resposta, e lixo.
-  if (!nv_perfil_sessao_atual(sessao) || (cancelado && cancelado(ctx))) { free(achados); return -1; }
+  if (!nv_perfil_fonte_atual(sessao) || (cancelado && cancelado(ctx))) { free(achados); return -1; }
   if (!progresso) stream_preparar_dica_p2p(achados, n);
   if (progresso)
     farol_ev(FM_ADDON, FE_ADDON_BUSCA, 0, SDL_GetTicks() - c.inicio,
@@ -4075,7 +4202,7 @@ AddonsConsulta *addons_consulta_capturar(void) {
   AddonsConsulta *c = calloc(1, sizeof *c);
   if (!c) return NULL;
   c->sessao = nv_perfil_sessao_ler();
-  if (!nv_perfil_sessao_travar(c->sessao)) { free(c); return NULL; }
+  if (!nv_perfil_fonte_travar(c->sessao)) { free(c); return NULL; }
   c->n = nAddon; c->versao = addons_versao();
   debrid_contexto_capturar(&c->debrid);
   if (c->n) c->addons = calloc((size_t)c->n, sizeof *c->addons);
@@ -4105,7 +4232,7 @@ AddonsConsulta *addons_consulta_capturar(void) {
   return c;
 }
 int addons_consulta_atual(const AddonsConsulta *c) {
-  if (!c || !nv_perfil_sessao_travar(c->sessao)) return 0;
+  if (!c || !nv_perfil_fonte_travar(c->sessao)) return 0;
   int atual = c->versao == addons_versao() && c->n == nAddon;
   for (int i = 0; atual && i < c->n; i++) {
     const AddonCapturado *a = &c->addons[i];
@@ -4129,7 +4256,7 @@ int addons_consulta_atual(const AddonsConsulta *c) {
         o->ops.consultar != ops->consultar || o->ops.liberar != ops->liberar ||
         (o->ativa && !o->ops.atual(o->dados))) return 0;
   }
-  return nv_perfil_sessao_atual(c->sessao);
+  return nv_perfil_fonte_atual(c->sessao);
 }
 void addons_consulta_liberar(AddonsConsulta *c) {
   if (!c) return;
@@ -4153,35 +4280,21 @@ static int arrayDeFontesCompleto(const char *corpo) {
   if (!corpo) return 0;
   const char *ini = pulaEspaco(corpo), *fim = js_fim(ini);
   if (*ini != '{' || !fim || fim <= ini || fim[-1] != '}' || *pulaEspaco(fim)) return 0;
-  int profundidade = 0;
-  for (const char *p = ini; p < fim; p++) {
-    if (*p == '"') {
-      const char *chave = p + 1, *fecha = chave;
-      while (fecha < fim && *fecha != '"') {
-        if (*fecha == '\\' && fecha + 1 < fim) fecha++;
-        fecha++;
-      }
-      if (fecha >= fim) return 0;
-      const char *v = pulaEspaco(fecha + 1);
-      if (profundidade == 1 && fecha - chave == 7 && !memcmp(chave, "streams", 7) && *v == ':') {
-        v = pulaEspaco(v + 1); const char *af = js_fim(v);
-        if (*v != '[' || !af || af <= v || af > fim || af[-1] != ']') return 0;
-        const char *q = pulaEspaco(v + 1);
-        while (q < af - 1) {
-          const char *of = js_fim(q);
-          if (*q != '{' || !of || of <= q || of > af - 1 || of[-1] != '}') return 0;
-          q = pulaEspaco(of);
-          if (q == af - 1) break;
-          if (*q != ',') return 0;
-          q = pulaEspaco(q + 1); if (q == af - 1) return 0;
-        }
-        return q == af - 1;
-      }
-      p = fecha;
-    } else if (*p == '{' || *p == '[') profundidade++;
-    else if (*p == '}' || *p == ']') profundidade--;
+  const char *v = js_campo_array_raiz(ini, "streams");
+  if (!v) return 0;
+  const char *af = js_fim(v);
+  if (!af || af <= v || af > fim || af[-1] != ']') return 0;
+  const char *q = pulaEspaco(v + 1);
+  while (q < af - 1) {
+    const char *of = js_fim(q);
+    if (*q != '{' || !of || of <= q || of > af - 1 || of[-1] != '}') return 0;
+    q = pulaEspaco(of);
+    if (q == af - 1) break;
+    if (*q != ',') return 0;
+    q = pulaEspaco(q + 1);
+    if (q == af - 1) return 0;
   }
-  return 0;
+  return q == af - 1;
 }
 // Farol #17: a quarentena vale na HORA da consulta (relogio de addonstats), nao
 // a gravada na captura: isolar, vencer as 24 h ou Desfazer depois dela contam.
@@ -4203,7 +4316,7 @@ int addons_consulta_filme(const AddonsConsulta *c, const char *id,
   for (int i = 0; i < c->n; i++)
     if (c->addons[i].ativo && c->addons[i].fonte && !iso[i]) { temNaoIsolado = 1; break; }
   for (int i = 0; i < c->n; i++) {
-    if (!nv_perfil_sessao_atual(c->sessao) || (cancelado && cancelado(ctx)) ||
+    if (!nv_perfil_fonte_atual(c->sessao) || (cancelado && cancelado(ctx)) ||
         SDL_GetTicks() - inicio >= 15000u) { resultado = -1; break; }
     const AddonCapturado *a = &c->addons[i];
     if (!a->ativo || !a->fonte || (temNaoIsolado && iso[i])) continue;
@@ -4221,7 +4334,7 @@ int addons_consulta_filme(const AddonsConsulta *c, const char *id,
     // AIOStreams tells the exact cache only to an "AIO..." User-Agent.
     static const char *const cabAio[] = { "User-Agent: AIO-NuvioLegacy", NULL };
     char *corpo = rede_baixar_medido_controle(url, restante < 5 ? restante : 5, !strncasecmp(a->nome, "AIOStreams", 10) ? cabAio : NULL, &teto, &medida);
-    if (!nv_perfil_sessao_atual(c->sessao) || (cancelado && cancelado(ctx))) { free(corpo); resultado = -1; break; }
+    if (!nv_perfil_fonte_atual(c->sessao) || (cancelado && cancelado(ctx))) { free(corpo); resultado = -1; break; }
     if (medida.limitado || !arrayDeFontesCompleto(corpo)) { free(corpo); resultado = -1; continue; }
     Stream *fontes = NULL;
     debrid_contexto_entrar(&c->debrid);
@@ -4244,7 +4357,7 @@ static void *fioConsultaCapturada(void *u) {
     int i = c->proximo++;
     pthread_mutex_unlock(&c->trava);
     if (i >= c->snapshot->n) break;
-    if (!nv_perfil_sessao_atual(c->snapshot->sessao) || (c->cancelado && c->cancelado(c->ctx))) break;
+    if (!nv_perfil_fonte_atual(c->snapshot->sessao) || (c->cancelado && c->cancelado(c->ctx))) break;
     AddonPedido *a = &c->snapshot->addons[i];
     if ((c->temNaoIsolado && c->isolado[i]) || !candidatoStream(a, c->tipo, c->id)) { c->baldes[i].respondeu = 1; continue; }
     // Use Detail's exact namespace translation, type and configured provider URL.
@@ -4255,7 +4368,8 @@ static void *fioConsultaCapturada(void *u) {
       .sessao = c->snapshot->sessao, .congelada = 1, .arm = &c->arm };
     pthread_mutex_init(&pedido.trava, NULL);
     fioFontes(&pedido);
-    if (!balde.respondeu && !consultaCancelada(&pedido)) {
+    if (!balde.respondeu && !balde.recusaVod && !consultaCancelada(&pedido)) {
+      balde.falhaVod = 0;
       pedido.proxBalde = 0;
       fioFontes(&pedido);
     }
@@ -4275,7 +4389,7 @@ typedef struct {
 } ResultadoExtraCapturado;
 static int cancelaConsultaCapturada(void *u) {
   ConsultaCapturada *c = u;
-  if (!nv_perfil_sessao_atual(c->snapshot->sessao)) return 1;
+  if (!nv_perfil_fonte_atual(c->snapshot->sessao)) return 1;
   return c->cancelado && c->cancelado(c->ctx);
 }
 static void avisoExtraCapturado(void *u, int k, const char *nome, const char *id,
@@ -4355,7 +4469,7 @@ static int consultaCapturadaFazer(const AddonsConsulta *snapshot, const char *id
   for (int i = 0; i < snapshot->nExtras; i++) if (extraVivo[i]) pthread_join(fe[i], NULL);
   int total = 0, faltou = 0, incompleta = cancelaConsultaCapturada(&c);
   for (int i = 0; i < snapshot->n; i++) {
-    if (!c.baldes[i].respondeu) faltou = 1;
+    if (!c.baldes[i].respondeu || c.baldes[i].falhaVod) faltou = 1;
     if (c.baldes[i].n > 0) total += c.baldes[i].n;
   }
   for (int i = 0; i < snapshot->nExtras; i++) {
@@ -4398,6 +4512,45 @@ int addons_consulta_consultar_parcial(const AddonsConsulta *snapshot, const char
   return consultaCapturadaFazer(snapshot, id, tipo, fios, cancelado, ctx, saida, 1);
 }
 
+// O fio do guia ja esta fora da UI. So o /stream do publicador exato,
+// sem sondar manifesto, perguntar a outros addons, tentar aliases ou mudar
+// o orcamento de segunda chance do pedido real. Reusa o parser, a validacao
+// do JSON completo e os mesmos carimbos de origem de fioFontes.
+int addons_consultar_vizinho(const char *id, const char *tipo, const char *base,
+                             int (*cancelado)(void *), void *ctx, Stream **saida, uint64_t sessao) {
+  if (!saida) return -1;
+  *saida = NULL;
+  if (!id || !*id || !nv_tipo_canal(tipo) || !base || !*base) return 0;
+  BaldeFonte balde = {0};
+  Consulta c = {.id = id, .tipo = tipo, .cancelado = cancelado, .ctx = ctx,
+                .timeout = FONTECACHE_VIZINHO_S, .inicio = SDL_GetTicks(), .sessao = sessao,
+                .congelada = 1, .vizinho = 1, .baldes = &balde, .nBaldes = 1};
+  if (consultaCancelada(&c)) return -1;
+  char alvo[NV_ADDON_URL_MAX], origem[NV_ADDON_URL_MAX];
+  baseNormalizada(base, alvo, sizeof alvo);
+  if (!alvo[0]) return 0;
+  c.origens = capturarPedidos(sessao, &c.nOrigens, &c.versao);
+  for (int i = 0; i < c.nOrigens; i++) {
+    const AddonPedido *a = &c.origens[i];
+    baseNormalizada(a->base, origem, sizeof origem);
+    if (strcmp(origem, alvo)) continue;
+    // O orcamento AIO e compartilhado com VOD. Nao gastar em especulacao.
+    if (!a->ativo || !a->fonte || a->aio || addonstats_isolado_s(a->estatistica) > 0) break;
+    balde.idx = i;
+    pthread_mutex_init(&c.trava, NULL);
+    RedePararEstado anterior = {0};
+    if (cancelado && rede_parar_trocar) anterior = rede_parar_trocar(cancelado, ctx);
+    fioFontes(&c);
+    if (anterior.instalado) rede_parar_trocar(anterior.parar, anterior.usuario);
+    pthread_mutex_destroy(&c.trava);
+    break;
+  }
+  free(c.origens);
+  if (consultaCancelada(&c) || c.versao != addons_versao()) { free(balde.achados); return -1; }
+  *saida = balde.achados;
+  return balde.n;
+}
+
 // Contagens da LISTA (nao da consulta), para "nao ha a quem perguntar".
 // Contagens da LISTA (nao da consulta), para "nao ha a quem perguntar".
 int addons_consultar_sessao(const char *id, const char *tipo, const char *base, int fios,
@@ -4413,6 +4566,8 @@ static void resumoDaLista(Resumo *rs) {
   int i;
   memset(rs, 0, sizeof *rs);
   rs->valido = 1;
+  rs->versao = versaoLista;
+  rs->sessao = nv_perfil_sessao_ler();
   rs->instalados = nAddon;
   for (i = 0; i < nAddon; i++) {
     if (!addon[i].fonte) continue;
@@ -4429,8 +4584,13 @@ static void resumoDaLista(Resumo *rs) {
 // CANAL TEM FRASE PROPRIA (issue #112). "nao tem este titulo" le como se o
 // canal nao existisse no addon; o que o FrostView diz com {"streams":[]} e que
 // AGORA nao ha link para ele — os mesmos canais voltam a ter fonte depois.
+static int resumoPublicado(void) {
+  // A lista tambem pode mudar depois do join, sem disparar outra busca.
+  return !addons_ocupado() && resumo.valido && resumo.versao == versaoLista &&
+         nv_perfil_fonte_atual(resumo.sessao);
+}
 int addons_busca_incompleta(void) {
-  return resumo.semResposta || resumo.extraIncompleta;
+  return resumoPublicado() && (resumo.semResposta || resumo.extraIncompleta);
 }
 
 static void addons_log765_scrapers(int term, int enq, int inst, int lig) {
@@ -4451,7 +4611,7 @@ static void addons_log765_scrapers(int term, int enq, int inst, int lig) {
 int addons_alvo_atual(char *id, unsigned nId, char *tipo, unsigned nTipo,
                       char *motivo, unsigned nMotivo) {
   (void)addons_estado();
-  if (addons_ocupado() || !resumo.valido || !nAddon || !alvoId[0] || !id || !nId) return 0;
+  if (!resumoPublicado() || !nAddon || !alvoId[0] || !id || !nId) return 0;
   snprintf(id, nId, "%s", alvoId);
   if (tipo && nTipo) snprintf(tipo, nTipo, "%s", alvoTipo);
   if (motivo && nMotivo) {
@@ -4462,14 +4622,36 @@ int addons_alvo_atual(char *id, unsigned nId, char *tipo, unsigned nTipo,
 }
 
 int addons_motivo_vazio(char *dst, unsigned n) {
+  return addons_motivo_vazio_dica(dst, n, NULL);
+}
+
+int addons_motivo_vazio_dica(char *dst, unsigned n, const char **dica) {
   const Resumo *r = &resumo;
+  if (dica) *dica = NULL;
+  if (!dst || !n || !resumoPublicado() || r->comFontes) return 0;
+  // Um plugin vazio não desfaz uma recusa. Com mais de uma origem
+  // possível, a orientação vale para a busca, sem atribuir uma causa única.
+  if (r->falhasVod) {
+    if (dica) *dica = i18n("Tente novamente mais tarde");
+    if (r->falhasVod != r->consultados || r->causaVod < 0 || r->extraConsultada) {
+      snprintf(dst, n, "%s", i18n("Não foi possível verificar"));
+    } else if (r->causaVod == 429) {
+      snprintf(dst, n, "%s", dica ? i18n("Limite atingido") :
+               i18n("Muitas tentativas. Tente de novo mais tarde."));
+    } else if (r->causaVod == 401 || r->causaVod == 403) {
+      snprintf(dst, n, i18n("O provedor recusou (HTTP %d)"), r->causaVod);
+      if (dica) *dica = i18n("Confira a conta ou a chave em Ajustes › Fontes e addons.");
+    } else {
+      snprintf(dst, n, i18n("Erro HTTP %d"), r->causaVod);
+    }
+    return 1;
+  }
   int canal = !strcmp(alvoTipo, "tv") || !strcmp(alvoTipo, "channel") ||
               !strcmp(alvoTipo, "channels") || !strcmp(alvoTipo, "live") ||
               !strcmp(alvoTipo, "iptv");
-  if (!dst || !n || !r->valido) return 0;
   PlugResumo plugins;
   plugins_resumo(alvoId, alvoTipo, &plugins);
-  if (plugins.enfileirados && !r->comFontes) {
+  if (plugins.enfileirados) {
     addons_log765_scrapers(plugins.terminados, plugins.enfileirados,
                            r->instalados, r->ligadosComFonte);
     snprintf(dst, n, i18n("Plugins não encontraram fontes (%d de %d scrapers verificados)"),
@@ -4482,7 +4664,7 @@ int addons_motivo_vazio(char *dst, unsigned n) {
     snprintf(dst, n, "%s", i18n("Nenhum add-on de fontes instalado"));
   else if (!r->ligadosComFonte)
     snprintf(dst, n, "%s", i18n("Os add-ons de fontes estão desligados"));
-  else if (!r->consultados || r->comFontes)
+  else if (!r->consultados)
     return 0;
   else if (!r->semResposta && canal)
     r->responderam == 1
@@ -4510,7 +4692,7 @@ typedef struct {
 } PedidoBusca;
 static int cancelarBusca(void *u) {
   PedidoBusca *p = u;
-  return atomic_load(&fioAbortar) || !nv_perfil_sessao_atual(p->escopo.sessao) || p->escopo.addons != addons_versao();
+  return atomic_load(&fioAbortar) || !nv_perfil_fonte_atual(p->escopo.sessao) || p->escopo.addons != addons_versao();
 }
 static void *buscar(void *u) {
   Stream *achados = NULL;
@@ -4522,12 +4704,14 @@ static void *buscar(void *u) {
                 pedido->progresso, pedido->escopo.sessao);
   if (n < 0) n = 0;
   // Only the original profile opening can publish or refill a cache.
-  if (nv_perfil_sessao_travar(pedido->escopo.sessao)) {
+  if (nv_perfil_fonte_travar(pedido->escopo.sessao)) {
     if (!cancelarBusca(pedido)) {
       resultadoQuando = SDL_GetTicks();
       resultadoCacheavel = n > 0 && rs.semResposta == 0 && !rs.extraIncompleta && !servidores_tem(pedido->id, pedido->tipo);
       resumo = rs;
-      fontecache_guardar_sessao(pedido->id, pedido->tipo, achados, n, pedido->escopo.sessao);
+      if (resultadoCacheavel && nv_tipo_canal(pedido->tipo))
+        fontecache_canal_guardar(pedido->id, pedido->tipo, pedido->base, achados, n,
+                                 pedido->escopo.sessao, pedido->escopo.geracao);
       resultado = achados; nResultado = n; achados = NULL;
       atomic_store(&estado, n ? ADD_PRONTO : ADD_VAZIO);
     } else atomic_store(&estado, ADD_PARADO);
@@ -4579,6 +4763,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   if (!imdb || !*imdb || id_youtube(imdb)) return;   // LegacyTube: never to an add-on
   stream_filtro_tipo(tipo);
   stream_folha_canal(nv_tipo_canal(tipo));
+  if (!nv_tipo_canal(tipo)) fontecache_sair_guia();
   if (jfid_e(imdb)) {
     // PERSONAL SERVER ITEM. No addon, no source cache, no "where to watch":
     // the target is already the exact movie/episode item on that server.
@@ -4592,7 +4777,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
       stream_invalidar("pending personal-server target");
       return;
     }
-    resumo.valido = 0;
+    invalidarResumo();
     adotado = 0;
     snprintf(alvoId, sizeof alvoId, "%s", imdb);
     snprintf(alvoTipo, sizeof alvoTipo, "%s", tipo && *tipo ? tipo : "movie");
@@ -4605,10 +4790,9 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   jfAlvo = 0;
   if (idbase_e_imdb(imdb))
     ondever_pedir(imdb, tipo && (!strcmp(tipo, "tv") || !strcmp(tipo, "series")), 0);
-  resumo.valido = 0;
   // Recusa de conta do debrid vale por busca: a nova volta a tentar todos.
   debrid_nova_busca();
-  if (!nAddon && !addons_origem_extra_ativa()) { stream_definir_lista(NULL, 0); resumoDaLista(&resumo); estado = ADD_VAZIO; return; }
+  if (!fioVivo && !nAddon && !addons_origem_extra_ativa()) { stream_definir_lista(NULL, 0); resumoDaLista(&resumo); estado = ADD_VAZIO; return; }
   // Only IMDb has a known episode convention. Custom IDs are opaque, including
   // videos[].id values without a numeric suffix: never append an episode.
   serie = tipo && !strcmp(tipo, "series");
@@ -4628,7 +4812,7 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
     // metade, entao o pedido espera por uma nova (A, um canal, A de novo em menos de um segundo).
     if (forcar || fioAbortar || fioLargada || !escopoAindaAtual(&fioEscopo) || strcmp(id, alvoId) ||
         (strcmp(tipo ? tipo : "movie", alvoTipo) &&
-         !(idOpaco(id) && (nv_tipo_canal(tipo) || nv_tipo_canal(alvoTipo))))) {
+         !(idOpaco(id) && (nv_tipo_canal(tipo) || nv_tipo_canal(alvoTipo)))) || (nv_tipo_canal(tipo) && strcmp(alvoBase, fioBase))) {
       snprintf(pendId, sizeof pendId, "%s", imdb);
       snprintf(pendTipo, sizeof pendTipo, "%s", tipo ? tipo : "movie");
       pendRenovar = forcar;
@@ -4649,6 +4833,9 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
     }
     return;
   }
+  // A busca repetida acima ainda pertence ao mesmo worker. Ele pode ter
+  // publicado o motivo, mesmo antes do join na UI.
+  invalidarResumo();
   // Um pedido novo desfaz a espera pelo prefetch do anterior; o prefetch em si
   // segue ou cede conforme o que vem abaixo.
   adotado = 0;
@@ -4682,19 +4869,26 @@ static void buscarPedido(const char *imdb, const char *tipo, int forcar) {
   // do ar) responde daqui, sem fio nenhum; canal cujo prefetch esta na rede
   // AGORA e adotado — esperar o que ja esta a caminho e mais curto que repetir
   // as mesmas requisicoes, e addons_estado publica quando chegar.
-  { Stream *l; int n;
-    int r = fontecache_pegar(alvoId, alvoTipo, &l, &n);
+  if (nv_tipo_canal(alvoTipo)) {
+    Stream *l; int n; Uint32 idade;
+    int r = fontecache_canal_pegar(alvoId, alvoTipo, alvoBase, &l, &n, &idade);
     if (forcar && r == FC_ACERTO) { free(l); r = FC_NADA; }
     if (forcar && r == FC_EM_CURSO) r = FC_NADA;
     if (r == FC_ACERTO) {
       printf("[addons] %s: %d fontes do cache\n", alvoId, n);
-      stream_definir_lista(l, n);
+      stream_definir_lista_idade(l, n, idade);
       free(l);
+      alvoBase[0] = 0;
       estado = n ? ADD_PRONTO : ADD_VAZIO;
       return;
     }
     if (r == FC_EM_CURSO) {
       printf("[addons] %s: prefetch em curso, esperando por ele\n", alvoId);
+      // Nao ha fio real durante a adocao. Preserva a origem mesmo apos
+      // addons_definir_origem(NULL) e em caso de resposta vazia.
+      addons_capturar_escopo(&fioEscopo);
+      snprintf(fioBase, sizeof fioBase, "%s", alvoBase);
+      alvoBase[0] = 0;
       adotado = 1;
       estado = ADD_BUSCANDO;
       return;

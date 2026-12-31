@@ -205,7 +205,7 @@ static int ajCenaSecao(int op) {
     case AJ_MDB_TOMATES: case AJ_MDB_AUDIENCIA: case AJ_MDB_META: case AJ_MDB_MAL:
     case AJ_MDB_CHAVE:   // a chave abre o bloco Notas: e ela que libera as notas do MDBList
       return AJC_TIT_NOTAS;
-    case AJ_TMDB_LIGADO: case AJ_TMDB_ARTE: case AJ_TMDB_BASICO: case AJ_TMDB_FICHA: case AJ_TMDB_DATAS:
+    case AJ_TMDB_LIGADO: case AJ_TMDB_ARTE: case AJ_TMDB_POSTER: case AJ_TMDB_BASICO: case AJ_TMDB_FICHA: case AJ_TMDB_DATAS:
     case AJ_TMDB_ELENCO: case AJ_TMDB_PROD: case AJ_TMDB_REDES: case AJ_TMDB_EPS: case AJ_TMDB_TRAILERS:
     case AJ_TMDB_MAIS: case AJ_TMDB_COL: case AJ_TMDB_CW: case AJ_DET_META_EXT: case AJ_DET_SO_CINEMETA:
       return AJC_TIT_DADOS;
@@ -255,7 +255,7 @@ static int ajCenaSecao(int op) {
       return AJC_REP_SEEKR;
     case AJ_IDIOMA: case AJ_TMDB_IDIOMA: return AJC_IDI_INTERFACE;
     case AJ_LEG_ESTILO_LIGADO: case AJ_LEG_MOSTRAR: case AJ_AUD_LINGUA: case AJ_AUD_ORIGINAL: case AJ_AUD_LINGUA2: case AJ_LEG_LINGUA: case AJ_ASS_MOTOR:
-    case AJ_LEG_SYNC_AUTO: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO: case AJ_LEG_FORCADA: case AJ_LEG_EVITAR_SDH: case AJ_LEG_TEMPORARIA: case AJ_LEG_ASS_PESO: return AJC_IDI_FAIXAS;
+    case AJ_LEG_SYNC_AUTO: case AJ_LEG_SYNC_AUDIO: case AJ_LEG_SYNC_AUDIO_MOVEL: case AJ_LEG_QUEIMAR: case AJ_TB_AUDIO: case AJ_LEG_FORCADA: case AJ_LEG_EVITAR_SDH: case AJ_LEG_TEMPORARIA: case AJ_TRAD_FLUXO: case AJ_LEG_ASS_PESO: return AJC_IDI_FAIXAS;
     case AJ_LEG_LINGUA2: case AJ_LEG2_POS: case AJ_LEG2_TAMANHO: case AJ_LEG2_COR: case AJ_LEG2_FUNDO: case AJ_LEG2_BORDA:
     case AJ_LEG_CONTORNO_COR:
       return AJC_IDI_LEGENDA2;
@@ -609,7 +609,7 @@ static void ajcTitDados(int A) {
     int o = OP[i], f = o == ajc.op;
     float al = mestre && lig(o) ? 1.0f : 0.3f;
     if (i == 1 && ajc.op == AJ_TMDB_CW) { o = AJ_TMDB_CW; f = 1; al = mestre && lig(o) ? 1.0f : 0.3f; }
-    if (i == 5 && (ajc.op == AJ_TMDB_ARTE || ajc.op == AJ_TMDB_BASICO || ajc.op == AJ_TMDB_DATAS || ajc.op == AJ_TMDB_PROD ||
+    if (i == 5 && (ajc.op == AJ_TMDB_ARTE || ajc.op == AJ_TMDB_POSTER || ajc.op == AJ_TMDB_BASICO || ajc.op == AJ_TMDB_DATAS || ajc.op == AJ_TMDB_PROD ||
                    ajc.op == AJ_TMDB_REDES)) { o = ajc.op; f = 1; al = mestre && lig(o) ? 1.0f : 0.3f; }
     CVIDA(bx, by, 180, 146, 18, 1);
     switch (i) {

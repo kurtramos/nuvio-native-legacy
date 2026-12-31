@@ -23,6 +23,7 @@
 #define NV_TXT_TELA   // NV_TELA_W/H = tela virtual da escala de texto (escala.h)
 #include "escala.h"
 #include "detail.h"
+#include "perfisessao.h"
 // Desktop content clears the pinned sidebar; the backdrop remains full bleed.
 #ifdef NV_DESKTOP_UI
 #undef NV_DETP_X
@@ -59,6 +60,7 @@ static TituloTempo detalheTempo;
 #include "extras.h"
 #include "sinopse.h"
 #include "trailer.h"
+#include "memlog.h"
 #include "trailerimdb.h"
 #include "trailerapple.h"
 #include "trailerfonte.h"
@@ -87,6 +89,7 @@ static TituloTempo detalheTempo;
 #include "focus.h"
 #include "anim.h"
 #include "trailercinema.h"
+#include "veuhero.h"
 #include "revela.h"
 #include "fusao.h"
 #include "textogate.h"
@@ -146,6 +149,9 @@ __attribute__((weak)) int juntosui_cobre_ilha(void) { return 0; }
 #include "dethero.h"
 #include "logotitulo.h"
 #include "okgesto.h"
+#ifdef NV_TPK
+#include "tpkteclas.h"
+#endif
 #include "video.h"
 #include "faroldetalhe.h"
 #include "proximo.h"
@@ -485,6 +491,10 @@ static int  amigosDoTitulo(AmigosTitulo *t) {
 // O ULTIMO EPISODIO da serie (a ultima temporada que o extras conhece), para
 // "Rafa terminou a série". 0/0 = nao se sabe ainda: a frase nunca e afirmada.
 static void ultimoEpisodio(int *t, int *e);
+// Os pedidos comuns da ficha usam 1. A origem da retomada vive no proprio
+// pedido e expira junto com ele ao consumir, cancelar ou abrir outra obra.
+// O 2 fica livre: e o "tocar da fala" da ficha em cinemab.inc, gravado como numero.
+enum { PED_PLAY = 1, PED_RETOMAR_PRIMARIO = 3, PED_RETOMAR_CONFIRMADO };
 static int  pedReproduzir = 0, pedReproduzirExterno = 0, pedMarcar = 0, pedFontes = 0;
 // Marcar como ASSISTIDO. Separado de pedMarcar, que e "adicionar a lista".
 static int  pedAssistido = 0;
@@ -496,6 +506,9 @@ static char pedAssistidoTipo[16];  // o tipo do titulo do pedido (com o id)
 static int  pedAssistidoIntencao = -1;
 static int  pedDoInicio = 0;         // botao "Reproduzir desde o inicio"
 static Uint32 okDesceEm = 0;
+#ifdef NV_TPK
+static TpkInicioOk okPrimarioTpk;
+#endif
 // O GESTO DE OK E DE UMA TECLA FISICA E DE UMA ACAO (okgesto.h): o .tpk manda
 // Return, KP_Enter e Select como SDLK_RETURN com o scancode da tecla. So o
 // KEYUP da MESMA tecla conclui; no hero [spec] vale a acao armada no KEYDOWN,
@@ -506,10 +519,20 @@ static int okTecla = 0, okAcaoArmada = -1;
 // indice da pagina apontar no KEYUP (o catalogo pode ser republicado no meio).
 // A tecla cancelada (outra tecla com o OK descido) e engolida no despacho
 // comum, app_evento, antes de qualquer camada (detail_ok_tecla_armada).
-typedef struct { int tem, temEp, t, e; char imdb[64], tipo[16]; } HeroAlvo;
-static HeroAlvo okAlvo;
+typedef struct {
+  int tem, temEp, t, e;
+  char imdb[64], tipo[16];
+  unsigned cicloRetomar;
+  NvPerfilSessao perfilRetomar;
+} HeroAlvo;
+static HeroAlvo okAlvo, pedRetomarAlvo;
 static int okBloqueadoEntrada;
-static void okLimpar(void) { okDesceEm = 0u; okTecla = 0; okAcaoArmada = -1; okAlvo.tem = 0; okBloqueadoEntrada = 0; }
+static void okLimpar(void) {
+  okDesceEm = 0u; okTecla = 0; okAcaoArmada = -1; okAlvo.tem = 0; okBloqueadoEntrada = 0;
+#ifdef NV_TPK
+  okPrimarioTpk = (TpkInicioOk){0};
+#endif
+}
 static float pg = 0.0f;              // 0..1: hero -> pagina rolada
 static float palcoRespirarShot = 0.0f; // NV_SHOT_HOOKS: o deslocamento da respiracao do palco no ultimo quadro
 static float alvoPg = 0.0f;         // destino do pg (detail_transicao)
@@ -577,7 +600,7 @@ static GfxRect detalheEscala(GfxRect r,float f,float escala) {
   return (GfxRect){r.x-dw*.5f,r.y-dh*.5f,r.w+dw,r.h+dh};
 }
 // C.13: every tile takes the user's "Foco no cartaz" (focoprof.h). On: the
-// mock's spring growth plus the white ring; off: no ring, the shared 6 %.
+// mock's spring growth plus the white ring; off: no ring, the shared 8 %.
 static float detalheFocoEscala(float escala) {
   (void)escala;
   return layout_desktop_ativo() ? .025f : FOCO_ZOOM;
@@ -640,6 +663,15 @@ static int    trailerTentado = 0;
 #ifndef __EMSCRIPTEN__
 static int    trailerYtFalhou = 0;
 static int    trailerAutoQual = 0;
+#endif
+#ifdef NV_ANDROID
+// No Android abrir o trailer descarta o preparo nativo. So a geracao aberta
+// pelo autoplay desta ficha pode ceder o video ao mesmo preparo.
+static struct {
+  unsigned geracao, token;
+  Uint32 desde;
+  int voltou;
+} trailerPreparo;
 #endif
 static int    trailerCartaoPend = -1;   // card whose native search is running; its YouTube opens if that finds nothing
 #ifdef NV_TPK
@@ -761,6 +793,24 @@ static float heroDx;                // deslocamento horizontal do bloco do heroi
 // A conta (borda de subida, mola, medidas do logo) e de trailercinema.h, que a
 // home divide (mesmo modo cinema no destaque).
 static TrailerCinema trailerCinema;
+static float cinemaVeu, cinemaTempo;
+static int cinemaAlvo;
+static void cinemaPasso(float dt) {
+  int alvo=trailerCinema.oculta;
+  if (alvo!=cinemaAlvo) { cinemaTempo=0; cinemaAlvo=alvo; }
+  cinemaTempo+=dt;
+  if (ajustes_animacoes_reduzidas()) { cinemaVeu=trailerCinema.v=(float)alvo; return; }
+  if (alvo) {
+    trailerCinema.v=fminf(1,trailerCinema.v+dt);
+    if (cinemaTempo>.15f) cinemaVeu=fminf(1,cinemaVeu+fminf(dt,cinemaTempo-.15f));
+  } else {
+    cinemaVeu=fmaxf(0,cinemaVeu-dt/1.2f);
+    if (cinemaTempo>.30f) trailerCinema.v=fmaxf(0,trailerCinema.v-fminf(dt,cinemaTempo-.30f)/1.2f);
+  }
+}
+static void cinemaPintar(float a) {
+  veuHero((GfxRect){0,0,NV_TELA_W,NV_TELA_H},VEU_DET,1-anim_suave(cinemaVeu),a);
+}
 // A FONTE do trailer `k` desta pagina, no formato que trailer_abrir espera:
 // URL (Apple HLS nos dois alvos, MP4 do IMDb na LG) ou id do YouTube (Samsung,
 // lista do TMDB). NULL quando ainda nao ha — ou quando nao vai haver, e ai
@@ -2276,6 +2326,9 @@ static void abrirInterno(const HomeItem *it) {
   relFoco = 0; colListaAberta = 0; colListaFoco = 0;
   colListaScroll = colListaVel = 0.0f; pedAbrir = -1; creditotoca_limpar(&tocaCredito); ratTemp = 0; ratSinc = 0;
   trailerDesde = 0; trailerTentado = 0;
+#ifdef NV_ANDROID
+  memset(&trailerPreparo, 0, sizeof trailerPreparo);
+#endif
 #ifndef __EMSCRIPTEN__
   trailerYtFalhou = 0; trailerAutoQual = 0;
 #endif
@@ -2283,6 +2336,7 @@ static void abrirInterno(const HomeItem *it) {
   trailerEtapa = 0; trailerPrazo = 0;
   trailerSemFonteLogado = 0;
   trailercinema_zerar(&trailerCinema);
+  cinemaVeu=cinemaTempo=0; cinemaAlvo=0;
   idx = it->indice;
   titulo_tempo_inicio(&detalheTempo, "detalhe", cat_item(idx));
   // O TRAILER DO CARTAZ CONTINUA AQUI, COM SOM (pedido do rawldon, canario
@@ -2680,6 +2734,9 @@ static void carPasso(int d) {
   // tentativa quando a tira chega).
   if (trailer_aberto() && !trailer_cheia()) trailer_fechar();
   trailerDesde = 0; trailerTentado = 0;
+#ifdef NV_ANDROID
+  memset(&trailerPreparo, 0, sizeof trailerPreparo);
+#endif
 #ifndef __EMSCRIPTEN__
   trailerYtFalhou = 0; trailerAutoQual = 0;
 #endif
@@ -3770,6 +3827,17 @@ static void maisDisponiveis(int d[DMAIS_N]) {
     // Sense/Farol: o comparativo de gosto sai do menu da prancha (NLM7t) —
     // "More like this" e o Explorar, nao o Compare do Farol.
     d[DMAIS_COMPARAR] = 0;
+    // Cinema B: o menu nao repete o que a tela ja mostra. Assistido tem botao
+    // na mesma linha; a sinopse so entra quando o hero a cortou.
+    if (estiloVitrine()) {
+      d[DMAIS_VISTO] = d[DMAIS_VISTO_SAI] = 0;
+      if (!dethero_sinopse_cortada()) d[DMAIS_SINOPSE] = 0;
+      // "Mais assim" e "Nao e pra mim" sao as reacoes do botao Avaliar; a
+      // resenha pelo celular esta em "Escrever resenha" na secao de resenhas,
+      // que so existe quando ja ha alguma.
+      d[DMAIS_MAIS_ASSIM] = d[DMAIS_NAO_PARA_MIM] = 0;
+      if (extras_n_comentarios() > 0) d[DMAIS_RESENHA_CELULAR] = 0;
+    }
   }
 }
 static int temMais(void) {
@@ -4299,7 +4367,7 @@ static int heroSpecPontoSalvo(void) { return heroSpecRetomadaPct(NULL, NULL) > 0
 // O TIPO vai junto do IMDb: o filme homonimo republicado no slot entre o OK e
 // o roteador nao e a obra do pedido (detail_ancorar_obra resolve ou descarta).
 static char pedAlvoImdb[64], pedAlvoTipo[16];
-static int pedAlvoT, pedAlvoE, pedAlvoTem;
+static int pedAlvoT, pedAlvoE, pedAlvoTem, pedAlvoOrbita;
 static unsigned pedAlvoCiclo;
 // A OBRA DA CONFIRMACAO, fixada NA ABERTURA dela (o gesto em "Play from the
 // beginning"): id, tipo normalizado (a obra da pagina, paginaObra), T/E e o
@@ -4346,8 +4414,9 @@ static void heroSpecConfirmacao(void) {
   snprintf(pedAlvoImdb, sizeof pedAlvoImdb, "%s", confObra.imdb);
   snprintf(pedAlvoTipo, sizeof pedAlvoTipo, "%s", confObra.tipo);
   pedAlvoT = t; pedAlvoE = e; pedAlvoCiclo = confObra.ciclo; pedAlvoTem = 1;
+  pedAlvoOrbita = confObra.orbita;
   if (p == RWC_RECOMECAR) pedDoInicio = 1;
-  else if (p == RWC_RETOMAR) { pedReproduzir = 1; pedReproduzirExterno = 0; }
+  else if (p == RWC_RETOMAR) { pedReproduzir = PED_RETOMAR_CONFIRMADO; pedReproduzirExterno = 0; }
 }
 // Os minutos que faltam do ponto salvo; 0 sem ponto salvo ou sem duracao.
 // "1 h 32 min", "2 h", "45 min": a duracao corrida do filme (CF-01, CF-02).
@@ -4363,12 +4432,27 @@ static int filmeMinTotal(void) {
   partirMeta(fichaDe(idx), ano, sizeof ano, dur, sizeof dur);
   return minutosDe(dur);
 }
+// Um restante igual ou maior que a duracao pode vir de outra versao
+// do filme. Nesse caso a capa e a fita usam o percentual do mesmo ponto.
+static double filmePosSeg(double durSeg, int restanteMin, int pct) {
+  if (restanteMin > 0 && restanteMin * 60.0 < durSeg)
+    return durSeg - restanteMin * 60.0;
+  return durSeg * pct / 100.0;
+}
+static int filmeVistoMin(int total, int restanteMin, int pct) {
+  return (int)(filmePosSeg(total * 60.0, restanteMin, pct) / 60.0 + 0.5);
+}
 static int heroSpecRestanteMin(void) {
   const CatItem *ci = cat_item(idx);
   int pct = heroSpecRetomadaPct(NULL, NULL), min = 0;
   if (!ci || pct <= 0) return 0;
   // restanteMin e do ponto do catalogo; na reassistida o ponto e outro.
   if (!rewatch_ativa(ci->imdb)) min = ci->restanteMin;
+  if (!ehSerie()) {
+    int total = filmeMinTotal();
+    if (total > 0) return total - filmeVistoMin(total, min, pct);
+    return min > 0 ? min : 0;
+  }
   if (min <= 0) {
     char ano[32], dur[64];
     partirMeta(fichaDe(idx), ano, sizeof ano, dur, sizeof dur);
@@ -4532,6 +4616,7 @@ static void pedirAssistido(const char *id, const char *tipo, int marcar) {
   snprintf(pedAssistidoId, sizeof pedAssistidoId, "%s", id ? id : "");
   snprintf(pedAssistidoTipo, sizeof pedAssistidoTipo, "%s", tipo ? tipo : "");
 }
+static int cbAtivo(void);   // cinemab.inc
 static void heroSpecAbrirMais(void) {
   int d[DMAIS_N], t, e;
   char fontes[64];
@@ -4543,6 +4628,7 @@ static void heroSpecAbrirMais(void) {
   maisInstantaneo(heroSpecMaisT, heroSpecMaisE);
   detmais_definir_fontes(fontes);
   maisDisponiveis(d);
+  detmais_estilo_cb(cbAtivo());
   detmais_abrir(d);
 }
 
@@ -4756,6 +4842,31 @@ static void heroSpecAlvo(HeroAlvo *a) {
   a->temEp = heroSpecEpisodio(&a->t, &a->e);
   a->tem = 1;
 }
+static int focoPrimario(void) {
+  return nivel == 0 && botao == 0 && !focoVersao && !focoTrava && !focoAmigos &&
+         focoServidor < 0 && !faroldetalhe_focado();
+}
+static int pedidoReproducaoAtual(void);
+static void armarPrimario(void) {
+  NvPerfilSessao perfil = nv_perfil_sessao_ler();
+  heroSpecAlvo(&okAlvo);
+  // Progresso sozinho nao identifica o que retomar. Enquanto o tipo ou
+  // episodio nao estiver definido, conservar o Play comum do primeiro OK.
+  if (okAlvo.tem && (!strcmp(okAlvo.tipo, "movie") ||
+      (maisEhSerie(okAlvo.tipo) && okAlvo.temEp)) && temInicio()) {
+    okAlvo.cicloRetomar = detail_ciclo();
+    okAlvo.perfilRetomar = perfil;
+  }
+}
+static void pedirPlayPrimario(void) {
+  pedReproduzirExterno = 0;
+  pedReproduzir = PED_PLAY;
+  if (okAlvo.tem && okAlvo.cicloRetomar) {
+    pedRetomarAlvo = okAlvo;
+    pedReproduzir = PED_RETOMAR_PRIMARIO;
+    (void)pedidoReproducaoAtual(); // o historico pode ter mudado com o OK descido
+  }
+}
 // O OK curto numa acao do hero [spec] que nao e o primario. `alvo` = o titulo
 // do gesto (heroSpecAlvo no KEYDOWN); NULL ou vazio = o que a pagina mostra agora.
 static void heroSpecAgir(int acao, const HeroAlvo *alvoGesto) {
@@ -4776,9 +4887,12 @@ static void heroSpecAgir(int acao, const HeroAlvo *alvoGesto) {
     // "marcar"; gravarLote leva ao rewatch_registrar), como a linha "Mark as
     // rewatched" do menu de episodios — nunca o Unmark do historico original.
     if (!a->tem) return;
-    if (serie && a->temEp)
-      episodios_marcar_episodio_id(a->imdb, a->tipo, a->t, a->e,
-                                   rewatch_ativa(a->imdb) || vistoep_estado(a->imdb, a->t, a->e) != 1);
+    if (serie && a->temEp) {
+      const int m = rewatch_ativa(a->imdb) || vistoep_estado(a->imdb, a->t, a->e) != 1;
+      episodios_marcar_episodio_id(a->imdb, a->tipo, a->t, a->e, m);
+      ilha_avisar("assistido", ILHA_OK, m ? "aj_check-check" : "aj_x",
+                  i18n(m ? "Marcado como assistido" : "Marcado como não assistido"), 3000u, 0);
+    }
     else if (!serie && ci && !strcmp(ci->imdb, a->imdb) && !strcmp(ci->tipo, a->tipo))
       pedirAssistido(a->imdb, a->tipo, !cat_visto(ci));
   }
@@ -4956,7 +5070,7 @@ static void assistirPrimario(void) {
   extras_progresso_serie(&vistos, &total);
   if (ci && ehSerie() && (rewatch_ativa(ci->imdb) ? !episodioAlvo(NULL, NULL, NULL) : total > 0 && vistos >= total))
     rewatchui_abrir(ci, RW_ORIGEM_TITULO, 0, 0);
-  else { pedReproduzir = 1; pedReproduzirExterno = 0; }
+  else pedirPlayPrimario();
 }
 static void detail_evento_(const SDL_Event *e) {
   // OUTRA TECLA COM O OK DESCIDO CANCELA O GESTO: a seta muda o foco (ou o
@@ -5236,7 +5350,13 @@ static void detail_evento_(const SDL_Event *e) {
       okBloqueadoEntrada = heroSpecAtivo() && rolagemTransitando();
       okAcaoArmada = nivel == 0 && heroSpecAtivo() && !focoVersao && focoServidor < 0 && !focoAmigos &&
                      !faroldetalhe_focado() ? acaoEm(botao) : -1;
-      if (okAcaoArmada >= 0) heroSpecAlvo(&okAlvo);
+      if (focoPrimario()) {
+#ifdef NV_TPK
+        okPrimarioTpk = tpkteclas_inicio_ok(e, okDesceEm, ponteiro_ok_longo());
+#endif
+        armarPrimario();
+      } else if (okAcaoArmada >= 0) heroSpecAlvo(&okAlvo);
+      else okAlvo.tem = 0;
     }
     return;
   }
@@ -5262,6 +5382,9 @@ static void detail_evento_(const SDL_Event *e) {
       return;
     }
     dur = ponteiro_ok_longo() ? NV_HOLD_MS : SDL_GetTicks() - okDesceEm;
+#ifdef NV_TPK
+    TpkInicioOk inicioPrimario = okPrimarioTpk;
+#endif
     // Solto o OK, "Solte para abrir opcoes" sai ja: os 400 ms do vencimento dela
     // passavam por cima da folha de Fontes abrindo.
     if (dur >= 150u) ilha_atividade("", -1.0f);
@@ -5332,6 +5455,9 @@ static void detail_evento_(const SDL_Event *e) {
         if (det_ok_soltar(0, dur, NV_HOLD_MS) == DET_OK_AGIR) heroSpecAgir(acao, &okAlvo);
         okAlvo.tem = 0;
       } else if (acao == ACAO_PRIMARIO) {
+#ifdef NV_TPK
+        dur = tpkteclas_duracao_ok(inicioPrimario, e, SDL_GetTicks(), ponteiro_ok_longo(), dur);
+#endif
         if (heroSpecAtivo() ? det_ok_soltar(1, dur, NV_HOLD_MS) == DET_OK_FONTES : dur >= NV_HOLD_MS)
           pedFontes = 1;
         else assistirPrimario();
@@ -5374,6 +5500,7 @@ static void detail_evento_(const SDL_Event *e) {
         int d[DMAIS_N];
         maisInstantaneo(0, 0);
         maisDisponiveis(d);
+        detmais_estilo_cb(cbAtivo());
         detmais_abrir(d);
       } else {
         pedFontes = 1;
@@ -6285,6 +6412,65 @@ static void toquePessoaFocar(int i, int b) { (void)b; pessoaFoco = i; }
 
 static float blocoAnt[3] = { -1.0f, -1.0f, -1.0f };   // Notas / Numeros / Progresso no quadro anterior
 
+#ifdef NV_ANDROID
+static void trailerNavegacao(const SDL_Event *e, int estava, unsigned anterior) {
+  SDL_Keycode k = e->type == SDL_KEYDOWN ? e->key.keysym.sym : 0;
+  if (okgesto_perdeu_foco(e)) trailerPreparo.voltou = 0;
+  if (k != SDLK_LEFT && k != SDLK_RIGHT && k != SDLK_UP && k != SDLK_DOWN) return;
+  if (anterior != ciclo || !focoPrimario()) trailerPreparo.voltou = 0;
+  else if (!estava) {
+    trailerPreparo.voltou = 1;
+    trailerPreparo.desde = SDL_GetTicks();
+  }
+}
+// A ficha JA abre em Assistir. So conta voltar a ele com uma seta, e ficar
+// ali por meio segundo. O OK longo e de Fontes, o curto confirma no KEYUP.
+static int trailerIntencaoPlay(Uint32 agora) {
+  if (!aberto || saindo || pedFontes || sobMenu || pediuMenu || pediuRelogio ||
+      trailer_cheia() || trailerCartaoPend >= 0 || cbTrPrevia()) return 0;
+  if (pedReproduzir && !pedReproduzirExterno) return 1;
+  return trailerPreparo.voltou && (Sint32)(agora - trailerPreparo.desde) >= 500 &&
+         !okDesceEm && layout_tv_ativo() && detail_assentado() && focoPrimario() &&
+         !pessoaAberta && !colListaAberta && !ilha_relogio_focado() &&
+         !detail_cobre_ilha() && detail_relogio_navegavel() && !ctx_aberto();
+}
+void detail_trailer_preparo(unsigned token) { trailerPreparo.token = token; }
+
+static int trailerPreservarPreparo(Uint32 agora) {
+  if (!trailerPreparo.token) return 0;
+  if (player_precarregar_estado(trailerPreparo.token) <= 0) trailerPreparo.token = 0;
+  if (!trailerPreparo.token || !trailerIntencaoPlay(agora)) return 0;
+  trailerTentado = 1;
+  return 1;
+}
+static void trailerRegistrarAuto(void) {
+  trailerPreparo.geracao = trailer_aberto() ? trailer_geracao() : 0;
+  // abrirPosicao invalida o token ja na chamada, antes de postar no Android.
+  if (trailerPreparo.token && player_precarregar_estado(trailerPreparo.token) != 0)
+    trailerPreparo.token = 0;
+}
+int detail_trailer_prioriza_play(void) {
+  return trailerPreparo.geracao && trailer_aberto() &&
+         trailer_geracao() == trailerPreparo.geracao && trailer_dono() != TRAILER_DONO_HOME &&
+         trailerIntencaoPlay(SDL_GetTicks());
+}
+int detail_trailer_ceder_preparo(unsigned token) {
+  if (!detail_trailer_prioriza_play()) return 0;
+  // Um buffer criado antes da previa so pode ser reposto se foi o que esta
+  // abertura descartou. Um token valido ou uma falha nao sao motivo de retry.
+  if (token && (token != trailerPreparo.token || player_precarregar_estado(token) != 0)) return 0;
+  // MemAvailable consulta /proc. Uma leitura por gesto, nunca por quadro.
+  if (memlog_pouca_memoria()) { trailerPreparo.voltou = 0; return 0; }
+  trailer_fechar();
+  memset(&trailerPreparo, 0, sizeof trailerPreparo);
+  trailerTentado = 1;
+  trailerAutoQual = 0;  // fechar de proposito nao arma o fallback do YouTube
+  trailerFade = 0.0f;
+  trailercinema_zerar(&trailerCinema);
+  return 1;
+}
+#endif
+
 static void detail_atualizar_(float dt, Uint32 agora) {
   if (musicaui_visivel()) { musicaui_atualizar(agora); return; }
   if (nivel && foco.fileira == SEC_MUSICAS && !saindo) {
@@ -6450,6 +6636,10 @@ static void detail_atualizar_(float dt, Uint32 agora) {
     // A previa da secao Trailers do Cinema B toca fora do topo de proposito.
     if (trailer_aberto() && !trailer_cheia() && !topo && !cbTrPrevia()) trailer_fechar();
     if (saindo && trailer_aberto()) trailer_fechar();
+#ifdef NV_ANDROID
+    if (trailerPreparo.voltou && (!topo || !focoPrimario() || sobMenu ||
+        ilha_relogio_focado() || trailer_cheia() || trailerCinema.oculta)) trailerPreparo.voltou = 0;
+#endif
     // Com um video ou canal no canto o trailer nao abre sozinho: o player e um so,
     // e ele tomava o video do canto (e o ponto em que a pessoa estava).
     if (!trailer_aberto() && !trailerTentado && trailerDesde && topo && !player_mini_ativo() &&
@@ -6458,6 +6648,9 @@ static void detail_atualizar_(float dt, Uint32 agora) {
       int qual = 0;
       int ytTipo = TRYT_TIPO_DESCONHECIDO;
       const char *u = trailerFonte(0, &qual, 0, &ytTipo, NULL);
+#ifdef NV_ANDROID
+      if (u && trailerPreservarPreparo(agora)) u = NULL;
+#endif
       if (u) {
         GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
         trailerTentado = 1;
@@ -6466,6 +6659,9 @@ static void detail_atualizar_(float dt, Uint32 agora) {
         video_definir_mp4(qual == TRF_IMDB ||
                           (qual == TRF_YOUTUBE && ytTipo == TRYT_TIPO_MP4));
         trailer_abrir(u, tela, ajustes_trailer_som(), 0);
+#ifdef NV_ANDROID
+        trailerRegistrarAuto();
+#endif
         trailerCheioFonte(qual, 0);   // o autoplay tambem diz o que toca (promovido, a moldura le)
 #ifdef __EMSCRIPTEN__
         // A etapa e a FONTE aberta (TRF_*), para o prazo saber qual e a
@@ -6500,7 +6696,9 @@ static void detail_atualizar_(float dt, Uint32 agora) {
       // A previa da secao Trailers do Cinema B nao esconde nada nem come tecla.
       int toca = alvo > 0.5f && !trailer_cheia() && !(carro && cartao > 0.01f) && !cbTrPrevia();
       trailerFade = cbFunde(trailerFade, alvo, dt, NV_MOLA_SCROLL);
+      float anterior=trailerCinema.v;
       trailercinema_passo(&trailerCinema, toca, dt, ajustes_animacoes_reduzidas());
+      if (heroSpecAtivo()) { trailerCinema.v=anterior; cinemaPasso(dt); }
       if (sobMenu) trailercinema_tecla(&trailerCinema); }   // starting under the menu: the next key is not eaten
   }
   // O CATALOGO TROCOU: OS EPISODIOS FORAM JUNTO, E NINGUEM OS REPEDIA.
@@ -8012,12 +8210,18 @@ static int heroSpec(float a, float desloc, int sala) {
   nota[0] = 0;
   if (notaDe(idx) > 0 && ajustes_nota_titulo(EX_IMDB)) badge_nota_texto(nota, sizeof nota, notaDe(idx));
   d.imdb = nota;
-  // CB-01/CF-01: a nota do TMDB no selo claro, quando a pessoa a poe antes da do IMDb (ou o titulo nao tem IMDb).
-  { static char nTmdb[16];
-    int nt10 = extras_nota(EX_TMDB) / (extras_fonte_percentual(EX_TMDB) ? 10 : 1);
-    nTmdb[0] = 0;
-    if (estiloVitrine() && nt10 > 0 && notaDoHero() == EX_TMDB) badge_nota_texto(nTmdb, sizeof nTmdb, nt10);
-    d.tmdb = nTmdb; }
+  // CB-01/CF-01: no Cinema B o destaque segue Ajustes > Notas no titulo, na
+  // ordem da pessoa, com no maximo tres.
+  if (estiloVitrine()) {
+    static NotasPlano plano;
+    unsigned char q[EX_NFONTES] = {0};
+    int i, f;
+    for (i = 0; i < 3 && (f = notaFonte(i)) >= 0; i++) q[f] = 1;
+    // No score from the chosen ones: TMDB stands in for IMDb, as in the plain header.
+    if (!i && (f = notaDoHero()) >= 0) q[f] = 1;
+    notasui_planejar(&plano, notasDados()->cru, 900.0f, 0.0f, q);
+    d.notas = &plano;
+  }
   d.servidores = servidoresDisponiveis;
   // Primario: a regra da TV (Continue/Watch + episodio; reassistida).
   if (heroSpecEpisodio(&t, &e)) {
@@ -8040,6 +8244,8 @@ static int heroSpec(float a, float desloc, int sala) {
   d.primario = prim;
   for (b = 0; b < n; b++) d.tem[heroSpecAcao(acaoEm(b))] = 1;
   d.salvo = ci && ci->naLista;
+  { int vt = 0, ve = 0;
+    d.visto = ci && (heroSpecEpisodio(&vt, &ve) ? vistoep_estado(ci->imdb, vt, ve) == 1 : cat_visto(ci)); }
   d.etiqueta[DET_HERO_SALVAR] = i18n("Salvar na biblioteca");
   heroSpecEtiquetaAssistido(etqAss, sizeof etqAss);
   d.etiqueta[DET_HERO_ASSISTIDO] = etqAss;
@@ -8101,8 +8307,14 @@ static int heroSpec(float a, float desloc, int sala) {
   d.vitrine = estiloVitrine();
   d.filme = !ehSerie();
   if (sala) {
-    logotitulo_desenhar(ci, tituloDe(idx), TXT_CB_96B, 120, 478, 640, 106, 760, a);
-    dethero_meta_sala(meta, d.tmdb, d.imdb, a);
+    float dy;
+    dethero_desenhar(&d, 0.0f, NULL);      // so mede: a ancora e a da pagina do titulo
+    dy = dethero_sala_dy(d.progressoPct >= 0 && d.progresso && d.progresso[0]);
+    logotitulo_desenhar(ci, tituloDe(idx), TXT_CB_96B, 120, 478 + dy, 640, 106, 760, a);
+    { GfxTransforma ant = gfx_transforma_ler();
+      gfx_transformar_sobre(0, 0, 1, 0, dy);
+      dethero_meta_sala_notas(meta, d.notas, a);
+      gfx_transforma_por(ant); }
     return 1;
   }
   // Com um overlay do hero aberto (nota, confirmacao, ficha) o foco mora nele:
@@ -10620,7 +10832,7 @@ static void desenhaRelacionados(float x, float y, float a, int primeiro, int lim
       txt_desenhar_alpha(lt,cx,y+REL_CARD_H+18,a);
       if (ano[0]) {
         int cy = aceso ? 174 : 156;
-        TxtLinha la = txt_linha(TXT_MINI, ano, cy, cy + 2, cy + 9, 255);
+        TxtLinha la = txt_linha(TXT_ANO_CARTAZ, ano, cy, cy + 2, cy + 9, 255);
         txt_desenhar_alpha(la,cx,y+REL_CARD_H+50,
                            a * 0.95f);
       } }
@@ -12295,7 +12507,8 @@ static void carFundo(void) {
         gfx_tex_aspect_atual = tex ? tex_aspecto(arte) : 0.0f;
         if (tex && trailerFade < 0.995f)
           gfx_rect(r, tex, GFX_JANELA, veu, 0.85f * pg, 1.0f - cartao, raio / r.h, 1, 1, 1, ak * (1.0f - trailerFade));
-        if (veusCb) dethero_veus_janela(r, raio, r.x - h.x, ak);
+        if (veusCb && cartao<=.01f) cinemaPintar(ak);
+        else if (veusCb) dethero_veus_janela(r, raio, r.x - h.x, ak);
         else gfx_rect(r, 0, GFX_JANELA,
                  veu * (1.0f - 0.85f * trailercinema_t(&trailerCinema) * expandida),
                  0.85f * pg, expandida, raio / r.h, 0, 0, 0, ak * trailerFade);
@@ -12444,7 +12657,8 @@ static int detalheFundo(float s) {
     if (cbAtivo() && !saindo && s == 1.0f &&
         !rolagemTransitando() && arteAlpha == 1.0f && aEntrada == 1.0f && cruza == 1.0f &&
         alvo.x == 0 && alvo.y == 0 && alvo.w == NV_TELA_W && alvo.h == NV_TELA_H &&
-        gfx_fundo_fixo(tex, tex_aspecto(arte), -1, cbFundoFixo)) return 1;
+        cinemaVeu == 0 &&
+        gfx_fundo_fixo_tom(tex, tex_aspecto(arte), -1, veuTemperatura(), cbFundoFixo)) return 1;
     fundoEsperaArte(alvo, aEntrada * (1.0f - arteAlpha));
     if (cruza < 1.0f) desenhaArteDetalhe(alvo, tex_obter_hero(arteCruza.de), arteCruza.de, 0, arteAlpha * aEntrada, pg);
     desenhaArteDetalhe(alvo, tex, arte, 0, arteAlpha * aEntrada * cruza, pg);
@@ -12565,7 +12779,7 @@ static void detail_desenhar_(Uint32 agora) {
     int veusFixos = detalheFundo(s);
     float veus = carro ? carFolha() : paginaOpac();   // os veus andam presos a arte
     if (heroSpecAtivo() && !carDesenhaFundo()) rolagemVeus(veus, veusFixos);
-    else if (heroSpecAtivo() && !fundoCarEspecial() && !carVeusCb()) dethero_veus(veus * anim_suave(1.0f - cartao));
+    else if (heroSpecAtivo() && !fundoCarEspecial() && !carVeusCb()) cinemaPintar(veus * anim_suave(1.0f - cartao));
   }
   if (heroSpecAtivo() && !estiloPalco() && !estiloVitrine() && !rolagemTransitando() && pg > .85f)
     rolagemLogo(a2 * rolagemPouso * anim_clamp((pg-.85f)/.15f,0,1));
@@ -12606,6 +12820,7 @@ static void detail_desenhar_(Uint32 agora) {
     float gh = textogate_aberto(&gateHero) ? 1.0f : 0.0f;
     { int pend0 = txt_pendentes;
       float k = (1.0f - c) * trocaSaiTexto();
+      if (heroSpecAtivo()) k *= 1.0f-c;
       if (gh > 0.0f) {
         float f = textogate_passo(&gateHero, 0, SDL_GetTicks());
         if (heroSobreEm) {
@@ -12779,7 +12994,49 @@ static void ultimoEpisodio(int *t, int *e) {
 // frame (another title's sources, then Play started that title).
 int detail_indice(void) { if (aberto) revalidarIdx(); return idx; }
 int detail_tem_servidores(void) { return aberto && servidoresDisponiveis; }
-int detail_pediu_reproduzir(void) { int v = pedReproduzir; pedReproduzir = 0; pedReproduzirExterno = 0; return v && aberto && !saindo; }
+static int retomadaMesmoAlvo(int confirmado) {
+  if (!detail_ciclo() || confirmado != pedAlvoTem) return 0;
+  if (!confirmado && !nv_perfil_fonte_atual(pedRetomarAlvo.perfilRetomar)) return 0;
+  const char *id = confirmado ? pedAlvoImdb : pedRetomarAlvo.imdb;
+  const char *tipo = confirmado ? pedAlvoTipo : pedRetomarAlvo.tipo;
+  unsigned origem = confirmado ? pedAlvoCiclo : pedRetomarAlvo.cicloRetomar;
+  const CatItem *ci = cat_item(detail_indice());
+  if (origem != detail_ciclo() || !id[0] || strcmp(idxImdb, id) ||
+      !maisMesmaObra(ci, id, tipo) ||
+      (idxTemCopia && !maisMesmaObra(ci, idxImdb, idxCopia.tipo))) return 0;
+  int tt = confirmado ? pedAlvoT : pedRetomarAlvo.t;
+  int ee = confirmado ? pedAlvoE : pedRetomarAlvo.e;
+  if (!strcmp(tipo, "movie")) return tt == 0 && ee == 0 && (confirmado || temInicio());
+  if (!maisEhSerie(tipo) || tt < 0 || ee <= 0) return 0;
+  // O episodio confirmado na orbita e o alvo travado que o roteador recebe,
+  // mesmo quando o primario do hero aponta para outro episodio.
+  if (confirmado && pedAlvoOrbita) return 1;
+  int atualT, atualE, de;
+  return ehSerie() && episodioAlvo(&atualT, &atualE, &de) && tt == atualT && ee == atualE &&
+         (confirmado || de == 2); // mesmo criterio de temInicio, na mesma leitura do T/E
+}
+// O Retomar do primario segue o foco. Se perdeu a identidade do gesto, ele
+// expira por inteiro. Uma confirmacao ja tem alvo travado e o roteador ainda
+// pode reancorar a obra em outro slot. O Play comum nunca passa por esse filtro.
+static int pedidoReproducaoAtual(void) {
+  if (pedReproduzir == PED_RETOMAR_PRIMARIO && !retomadaMesmoAlvo(0)) {
+    pedReproduzir = 0;
+    pedReproduzirExterno = 0;
+  }
+  return pedReproduzir;
+}
+int detail_retomar_explicito(void) {
+  if (pedReproduzirExterno || pedDoInicio) return 0;
+  if (pedReproduzir == PED_RETOMAR_CONFIRMADO) return retomadaMesmoAlvo(1);
+  return pedidoReproducaoAtual() == PED_RETOMAR_PRIMARIO;
+}
+const char *detail_fala_pendente(void) { return pedReproduzir == 2 ? seriefrases_texto(cbCiFoco) : NULL; }
+int detail_pediu_reproduzir(void) {
+  int v = pedidoReproducaoAtual();
+  pedReproduzir = 0;
+  pedReproduzirExterno = 0;
+  return v && aberto && !saindo;
+}
 // Pedido de reproducao vindo de FORA da tela (OK no card de "Continuar
 // assistindo", issue #93): o quadro seguinte cai no mesmo ramo de
 // detail_pediu_reproduzir do app.c, com a pagina ja aberta por baixo.
@@ -12787,7 +13044,9 @@ int detail_pediu_reproduzir(void) { int v = pedReproduzir; pedReproduzir = 0; pe
 void detail_pedir_reproduzir(void) { if (aberto && !saindo && !pedReproduzir) { pedReproduzir = 1; pedReproduzirExterno = 1; } }
 // "Do inicio" pedido de fora (O3-01): o quadro seguinte consome em app.c.
 void detail_pedir_do_inicio(void) { if (aberto && !saindo) pedDoInicio = 1; }
-int detail_pedido_usuario_pendente(void) { return aberto && !saindo && ((pedReproduzir && !pedReproduzirExterno) || pedDoInicio); }
+int detail_pedido_usuario_pendente(void) {
+  return aberto && !saindo && ((pedidoReproducaoAtual() && !pedReproduzirExterno) || pedDoInicio);
+}
 extern __attribute__((weak)) void farolsinal_uso_limpar_alvo(const CatItem *ci);
 
 int detail_pediu_abrir(void) {
@@ -12988,7 +13247,12 @@ int detail_pediu_alvo_travado_obra(char *imdb, size_t n, char *tipo, size_t nt, 
   if (ciclo) *ciclo = pedAlvoCiclo;
   return 1;
 }
-int detail_pediu_do_inicio(void)  { int v = pedDoInicio;   pedDoInicio = 0;   return v && aberto && !saindo; }
+int detail_pediu_do_inicio(void) {
+  int v = pedDoInicio;
+  pedDoInicio = 0;
+  if (v && pedReproduzir) pedReproduzir = PED_PLAY;
+  return v && aberto && !saindo;
+}
 
 // Uma vez por pedido: a pagina saiu por ESQUERDA e quer a barra lateral no
 // lugar. app.c le depois de detail_aberto() virar 0.
@@ -13021,7 +13285,18 @@ int detail_sob_menu_ativo(void) { return sobMenu; }
 // ESCALA DE TEXTO E COMPONENTES (escala.h): as entradas publicas ligam a camada
 // de texto; o corpo mede NV_TELA_W/H na tela virtual dela.
 #define DET_INI() TXT_INI()
-void detail_evento(const SDL_Event *e) { DET_INI(); detail_evento_(e); TXT_FIM(); }
+void detail_evento(const SDL_Event *e) {
+  DET_INI();
+#ifdef NV_ANDROID
+  int estava = e->type == SDL_KEYDOWN && focoPrimario();
+  unsigned anterior = ciclo;
+#endif
+  detail_evento_(e);
+#ifdef NV_ANDROID
+  trailerNavegacao(e, estava, anterior);
+#endif
+  TXT_FIM();
+}
 void detail_atualizar(float dt, Uint32 agora) { DET_INI(); detail_atualizar_(dt, agora); TXT_FIM(); }
 void detail_desenhar(Uint32 agora) {
   navigationCount=0; DET_INI(); detail_desenhar_(agora);

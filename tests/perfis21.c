@@ -48,6 +48,11 @@ void plugins_perfil_mudou(void) {}
 void trava_invalidar_autorizacoes(void) {}
 void audiomem_definir_perfil(int p) { (void)p; }
 void senseregras_apagar_perfil(int p) { (void)p; }
+static int permissoes[CONTA_PERFIL_MAX + 1];
+void farolconsent_esquecer_perfil(int p) {
+  assert(p > 0 && p <= CONTA_PERFIL_MAX);
+  permissoes[p] = 0;
+}
 void sensesofa_reavaliar(void) {}
 
 // --- pasta de dados de mentira (o mesmo molde do tests/perfilsel.c) ----------
@@ -387,9 +392,11 @@ static void prepararVagaDeCrianca(void) {
   int limite = 0;
   for (int i = 0; i < 400 && !limite; i++) limite = perfil_regra_tempo(9.0f);
   assert(limite);
+  permissoes[1] = permissoes[2] = 1;
   // A criança é removida no servidor e a vaga 2 volta a ser a menor livre.
   snprintf(pushResposta, sizeof pushResposta, "[{\"profile_index\":1,\"name\":\"Casa\"}]");
   assert(perfis_puxar() == 1);
+  assert(permissoes[1] == 1 && permissoes[2] == 0);
   perfis_definir_ativo(1);
   assert(perfis_indice_livre() == 2);
 }
@@ -575,7 +582,9 @@ int main(int argc, char **argv) {
     assert(strstr(pushCorpo, "\"avatar_url\":null")); }
 
   // 5) REMOVER: o corpo leva p_profile_id com o INDICE do perfil.
+  permissoes[4] = 1;
   assert(perfis_remover(4) == 1);
+  assert(permissoes[4] == 0);
   assert(strstr(removerCorpo, "\"p_profile_id\":4"));
   assert(!strstr(removerCorpo, "p_profiles"));
 
@@ -607,7 +616,9 @@ int main(int argc, char **argv) {
   // 6) SEM REDE: -1, nao crash, nao 0. A tela mostra "Sem conexão".
   redeCaida = 1;
   assert(perfis_push_lista(l, n) == -1);
+  permissoes[2] = 1;
   assert(perfis_remover(2) == -1);
+  assert(permissoes[2] == 1);
 
   // 7) BUG_0001: 401 token renewal keeps edit alive and exits PEX_SALVANDO;
   //    identity switch or renewal failure also never leaves the modal stuck.
@@ -644,6 +655,12 @@ int main(int argc, char **argv) {
     perfisedit_atualizar(0.016f, 0);
     assert(atomic_load(&pexFiosEmVoo) == 0);
     assert(perfis_sessao_geracao() > sessAntes && perfis_identidade_atual(idAntes));
+    // As fontes pedidas antes da renovacao continuam do mesmo dono.
+    uint64_t baseAntes = perfis_fonte_base();
+    assert(!perfis_sessao_atual(sessAntes) && perfis_fonte_atual(sessAntes));
+    assert(perfis_fonte_atual(perfis_sessao_geracao()) && baseAntes <= sessAntes);
+    assert(!perfis_fonte_atual(baseAntes - 1) && !perfis_fonte_atual(perfis_sessao_geracao() + 1));
+    assert(perfis_fonte_travar(sessAntes)); perfis_sessao_destravar();
     assert(recusas == 1 && pushTentativas == 2 && !strcmp(ultimoPushToken, "test-token-2"));
     assert(aberto && est == PEX_LISTA && !strcmp(perfis_item(0)->nome, "Ana Maria"));
     perfisedit_evento(&back);
@@ -669,6 +686,10 @@ int main(int argc, char **argv) {
     assert(atomic_load(&pexFiosEmVoo) == 0);
     assert(recusas == 1 && pushTentativas == 1 && strcmp(ultimoPushToken, "other-token") != 0);
     assert(!perfis_identidade_atual(idAntes) && !aberto);
+    // Outro dono: nenhuma sessao anterior serve, nem a ja renovada.
+    assert(perfis_fonte_base() > baseAntes && !perfis_fonte_atual(sessAntes));
+    assert(!perfis_fonte_atual(perfis_fonte_base() - 1) && !perfis_fonte_travar(sessAntes));
+    assert(perfis_fonte_atual(perfis_sessao_geracao()));
 
     // C) 401 -> failed renewal (token unchanged) moves modal to PEX_ERRO, Back recovers.
     pthread_mutex_lock(&stubTrava);

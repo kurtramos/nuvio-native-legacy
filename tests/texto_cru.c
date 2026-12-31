@@ -86,7 +86,7 @@ static const char *fala(const char *s, int segunda) {
   memset(&c, 0, sizeof c); snprintf(c.texto, sizeof c.texto, "%s", s);
   tela[0] = 0; legEstilo.borda = 0;
   if (segunda) quebrar(&c, &legEstilo, TXT_LEG_100, 255, 255, 255, 0, 0, 1660.0f, ln, 4);
-  else montarBloco(&c, TXT_LEG_100, 255, 255, 255, &bl);
+  else montarBloco(&c, TXT_LEG_100, 255, 255, 255, &bl, 1660.0f);
   return tela;
 }
 

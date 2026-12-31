@@ -128,6 +128,7 @@ static double credFinal(const IntroTrecho *v, int n) {
 static pthread_mutex_t fakeTrava = PTHREAD_MUTEX_INITIALIZER;
 static char ultimaUrl[400], ultimaAni[400], ultimaBackup[400];
 static int fakeStatus500;
+static int aniFora;   // so o AniSkip responde 500
 static int mapPedidos, aniPedidos, dbPedidos, mapFora, backupPedidos;
 static int backupErro,backupBloquear,backupEntrou,backupLiberar;
 static pthread_cond_t backupCond=PTHREAD_COND_INITIALIZER;
@@ -181,6 +182,26 @@ static int fakeBuscar(const char *url, char **corpo, int *status) {
       "{\"imdb_id\":[\"tt5607616\",\"tt5607617\"],\"mal_id\":42203,\"themoviedb_id\":{\"tv\":65942},\"season\":{\"tvdb\":2,\"tmdb\":1},\"episode_offset\":{\"tvdb\":13,\"tmdb\":38}}]");
     return *status;
   }
+  if (aniFora && strstr(url, "api.aniskip.com")) { *status = 500; return 500; }
+  if (strstr(url, "skip-times/494/1?")) {
+    *corpo = strdup(
+      "{\"results\":["
+      "{\"skipType\":\"op\",\"skipId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\","
+        "\"startTime\":5,\"endTime\":95,\"episodeLength\":1440},"
+      "{\"skipType\":\"mixed-op\",\"skipId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\","
+        "\"startTime\":10,\"endTime\":100,\"episodeLength\":1500},"
+      "{\"skipType\":\"mixed-ed\",\"skipId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\","
+        "\"startTime\":1410,\"endTime\":1500,\"episodeLength\":1500},"
+      "{\"skipType\":\"recap\",\"skipId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaax\","
+        "\"startTime\":0,\"endTime\":4,\"episodeLength\":1500}]}");
+    *status = 200;
+    return 200;
+  }
+  if (strstr(url, "skip-times/494/2?")) {
+    *corpo = strdup("{\"results\":[{\"skipType\":\"op\",\"startTime\":10,\"endTime\":100}]}");
+    *status = 200;
+    return 200;
+  }
   if (strstr(url, "skip-times/39587/1?") || strstr(url, "skip-times/42203/1?")) {
     *corpo = strdup("{\"results\":[{\"skipType\":\"op\",\"interval\":{\"startTime\":10,\"endTime\":100},\"episodeLength\":1440},{\"skipType\":\"ed\",\"interval\":{\"startTime\":1350,\"endTime\":1440},\"episodeLength\":1440}]}");
     *status = 200; return 200;
@@ -220,6 +241,122 @@ static const IntroTrecho *achar(const IntroTrecho *v, int n, int tipo) {
 static int mesmoSeg(double a, double esperado) {
   double d = a - esperado;
   return d < 0.001 && d > -0.001;
+}
+
+int intro_identidade_aniskip(int tipo,long *mal,int *episodio,char id[37],char subtipo[9]);
+
+static void testarIdentidadeAni(void){
+  long mal;
+  int ep;
+  char id[37],subtipo[9];
+  IntroTrecho v[8],local={10,100,INTRO_ABERTURA,0};
+  intro_pedir("mal:494",1,1);
+  assert(esperar(3)==3);
+  // Sem duracao os dois OP empatam. O player continua com o primeiro.
+  assert(intro_trechos(v,8)==3&&v[0].inicio==5&&v[0].fim==95);
+  assert(!intro_identidade_aniskip(INTRO_ABERTURA,&mal,&ep,id,subtipo));
+  assert(!intro_identidade_aniskip(INTRO_RESUMO,&mal,&ep,id,subtipo));
+  intro_definir_duracao(1500,0);
+  for(int i=0;i<300;i++){
+    if(intro_trechos(v,8)==3&&v[0].inicio==10)break;
+    usleep(10000);
+  }
+  assert(v[0].inicio==10&&v[0].fim==100&&v[0].ani);
+  assert(intro_identidade_aniskip(INTRO_ABERTURA,&mal,&ep,id,subtipo));
+  assert(mal==494&&ep==1&&!strcmp(subtipo,"mixed-op"));
+  assert(!strcmp(id,"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"));
+  IntroAlvoAni abertura,creditos;
+  assert(intro_capturar_aniskip(INTRO_ABERTURA,&abertura));
+  IntroAlvoAni exibido;
+  double inicio,fim;
+  assert(intro_ativo_contrib(20,&inicio,&fim,NULL,NULL,NULL,NULL,&exibido));
+  assert(exibido.inicio==inicio && exibido.fimPulo==fim && !strcmp(exibido.skipId,id));
+  assert(intro_confirmar_aniskip(&exibido));
+  assert(abertura.inicio==10 && abertura.fim==100 && !strcmp(abertura.skipId,id));
+  assert(intro_confirmar_aniskip(&abertura));
+  IntroAlvoAni outro=abertura;
+  outro.skipId[0]='a';
+  assert(!intro_confirmar_aniskip(&outro));
+  outro=abertura;
+  outro.fim++;
+  assert(!intro_confirmar_aniskip(&outro));
+  assert(intro_capturar_aniskip(INTRO_CREDITOS,&creditos));
+  assert(!intro_identidade_aniskip(INTRO_RESUMO,&mal,&ep,id,subtipo));
+
+  // Um capitulo com os mesmos tempos substitui o OP, mas preserva o ED.
+  intro_definir_capitulos(&local,1);
+  assert(!intro_confirmar_aniskip(&abertura));
+  assert(intro_ativo_contrib(20,NULL,NULL,NULL,NULL,NULL,NULL,&exibido));
+  assert(!exibido.skipId[0]);
+  assert(intro_confirmar_aniskip(&creditos));
+  assert(!intro_identidade_aniskip(INTRO_ABERTURA,&mal,&ep,id,subtipo));
+  assert(!mal&&!ep&&!*id&&!*subtipo);
+  assert(intro_identidade_aniskip(INTRO_CREDITOS,&mal,&ep,id,subtipo));
+  assert(!strcmp(subtipo,"mixed-ed")&&!strcmp(id,"cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
+  intro_definir_capitulos(NULL,0);
+  assert(intro_identidade_aniskip(INTRO_ABERTURA,&mal,&ep,id,subtipo));
+  intro_definir_duracao(1440,0);
+  IntroAlvoAni vencedor;
+  for(int i=0;i<300;i++){
+    if(intro_capturar_aniskip(INTRO_ABERTURA,&vencedor) && vencedor.inicio==5)break;
+    usleep(10000);
+  }
+  assert(!strcmp(vencedor.skipId,"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"));
+  assert(!intro_confirmar_aniskip(&abertura));
+  assert(intro_confirmar_aniskip(&vencedor));
+  assert(!intro_ativo_contrib(200,NULL,NULL,NULL,NULL,NULL,NULL,&vencedor));
+  assert(!vencedor.skipId[0]);
+  // Mesmo UUID em outra reproducao nao renova o consentimento.
+  assert(intro_capturar_aniskip(INTRO_CREDITOS,&creditos));
+  intro_pedir("mal:494",1,1);
+  assert(esperar(3)==3);
+  IntroAlvoAni novos;
+  assert(intro_capturar_aniskip(INTRO_CREDITOS,&novos));
+  assert(!strcmp(novos.skipId,creditos.skipId) && novos.geracao!=creditos.geracao);
+  assert(!intro_confirmar_aniskip(&creditos));
+  assert(intro_confirmar_aniskip(&novos));
+  intro_pedir("mal:494",1,2);
+  assert(!intro_confirmar_aniskip(&novos));
+  assert(esperar(1)==1);
+  assert(intro_trechos(v,8)==1&&v[0].inicio==10&&v[0].ani);
+  assert(!intro_identidade_aniskip(INTRO_ABERTURA,&mal,&ep,id,subtipo));
+  intro_desligar();
+  puts("ok  AniSkip: identidade do vencedor, empate, UUID invalido, capitulo e troca de episodio");
+}
+
+// AniSkip pedido SEM a duracao aceita qualquer corte: o botao aparece, mas o
+// pulo automatico espera a resposta filtrada pela duracao deste arquivo.
+static void testarAutoAniSemDuracao(void){
+  double fim;int tipo;
+  intro_definir_duracao(0,0);
+  intro_pedir("mal:494",1,1);
+  assert(esperar(3)==3);
+  assert(intro_ativo(20,&fim,&tipo)&&tipo==INTRO_ABERTURA);
+  assert(!intro_auto_ativo(20,&fim,&tipo));
+  // A duracao chega: o pedido e refeito e o automatico volta.
+  intro_definir_duracao(1500,0);
+  for(int i=0;i<300&&!intro_auto_ativo(20,&fim,&tipo);i++)usleep(10000);
+  assert(intro_auto_ativo(20,&fim,&tipo)&&tipo==INTRO_ABERTURA&&fim==100);
+  // Outra fonte: os trechos da anterior ficam no botao, sem pular sozinhos.
+  aniFora=1;
+  intro_trocar_fonte();
+  usleep(200000);
+  assert(intro_ativo(20,&fim,&tipo));
+  assert(!intro_auto_ativo(20,&fim,&tipo));
+  // E com a duracao nova falhando tambem (5xx): continua sem pular.
+  intro_definir_duracao(1420,0);
+  usleep(200000);
+  assert(!intro_auto_ativo(20,&fim,&tipo));
+  aniFora=0;
+  // Duracao conhecida ANTES do pedido: o quadro seguinte refaz com ela.
+  intro_definir_duracao(1500,0);
+  intro_pedir("mal:494",1,1);
+  assert(esperar(3)==3&&!intro_auto_ativo(20,&fim,&tipo));
+  intro_definir_duracao(1500,0);
+  for(int i=0;i<300&&!intro_auto_ativo(20,&fim,&tipo);i++)usleep(10000);
+  assert(intro_auto_ativo(20,&fim,&tipo)&&fim==100);
+  intro_desligar();intro_definir_duracao(0,0);
+  puts("ok  AniSkip sem duracao: so o botao; com duracao, pula sozinho");
 }
 
 static void testarBackup(void){
@@ -622,6 +759,8 @@ int main(int argc,char **argv) {
     puts("ok  URLs: tmdb_id + par do TMDB + duration_ms; imdb sozinho no filme; AniSkip");
   }
   intro_definir_buscador(fakeBuscar);
+  testarIdentidadeAni();
+  testarAutoAniSemDuracao();
   { IntroTrecho t[8]; int nt;
     // One Piece pelo TMDB (o par confirmado pelo TMDB, T4E92): marcadores proprios.
     intro_pedir_ids("tt0388629", 37854, 4, 92, 0, 0);

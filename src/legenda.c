@@ -1,5 +1,4 @@
 #include "legenda.h"
-#include "ialegtrad.h"
 #include "assrender.h"
 #include "assperf.h"
 #include "asspeso.h"
@@ -18,12 +17,29 @@ static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static LegendaCue *cues;
 static int nCues, ligada;
 static unsigned geracao;
+static unsigned geracaoMkv, donoMkv, revisaoMkv;
 // A MAIOR DURACAO DO ARQUIVO, e o motivo dela existir esta em legenda_cues:
 // com os blocos ordenados por INICIO, achar os que estao vivos num instante
 // exige olhar para tras — e sem saber ate onde, "para tras" e o arquivo
 // inteiro, a cada quadro.
 static double maiorDur;
 static int docAss;   // the current document is ASS/SSA (sob trava)
+static int externaIngles; // pertence a geracao, sob a mesma trava dos cues
+static void (*observadorTroca)(void);
+
+void legenda_observar_troca(void (*aoTrocar)(void)) {
+  pthread_mutex_lock(&trava);
+  observadorTroca = aoTrocar;
+  pthread_mutex_unlock(&trava);
+}
+
+void legenda_notificar_troca(void) {
+  pthread_mutex_lock(&trava);
+  void (*f)(void) = observadorTroca;
+  pthread_mutex_unlock(&trava);
+  if (f) f();
+}
+
 /* Copia do documento ASS da faixa aberta (sob trava). A troca de motor ASS
  * repensa a preferencia "libass" sobre ele: os cues sao re-extraidos (o
  * letreiro entra ou sai) e o corpo volta ao libass — sem mexer na geracao,
@@ -1374,6 +1390,24 @@ static PreDownload *downloadSessao(const char *url) {
   p->next = downloadsSessao; downloadsSessao = p;
   return p;
 }
+LegendaDocumento *legenda_documento_cache(const char *url, const LegendaDocumentoInfo *info) {
+  if (!url || !*url || !info) return NULL;
+  pthread_mutex_lock(&trava);
+  PreDownload *p = downloadSessao(url);
+  while (p && !p->terminou) pthread_cond_wait(&prePronto, &trava);
+  pthread_mutex_unlock(&trava);
+  if (!p) return NULL;
+  // O consumidor retem os bytes imutaveis mesmo se a sessao terminar.
+  char *corpo = p->bruto && p->nb > 0 && p->nb <= 16L * 1024 * 1024
+      ? legenda_utf8_idioma(p->bruto, p->nb, info->idioma, url, NULL) : NULL;
+  LegendaDocumento *doc = corpo ? legenda_documento_criar(corpo, info) : NULL;
+  free(corpo);
+  pthread_mutex_lock(&trava);
+  preLiberar(p);
+  pthread_mutex_unlock(&trava);
+  return doc;
+}
+
 void legenda_pre_baixar(const char *url) {
   PreDownload *p;
   if (!url || !*url) return;
@@ -1452,14 +1486,49 @@ void legenda_carregar(const char *url) { legenda_carregar_com(url, NULL, NULL); 
 unsigned legenda_carregar_com(const char *url, LegendaBaixada pronto, void *u) {
   return legenda_carregar_idioma(url, NULL, pronto, u);
 }
-static char idiomaCarga[16];
+static int ingles(const char *idioma) {
+  if (!idioma) return 0;
+  size_t n = strcspn(idioma, "-_");
+  return (n == 2 && !strncasecmp(idioma, "en", n)) ||
+         (n == 3 && !strncasecmp(idioma, "eng", n)) ||
+         !strcasecmp(idioma, "english");
+}
+
+unsigned legenda_ingles_ativa(void) {
+  unsigned g;
+  pthread_mutex_lock(&trava);
+  g = ligada && externaIngles && !docAss && nCues > 0 ? geracao : 0;
+  pthread_mutex_unlock(&trava);
+  return g;
+}
+
+int legenda_ingles_copiar(unsigned dono, LegendaCue **saida) {
+  int n = 0;
+  if (!saida) return 0;
+  *saida = NULL;
+  if (!dono) return 0;
+  pthread_mutex_lock(&trava);
+  if (ligada && externaIngles && !docAss && dono == geracao) n = nCues;
+  pthread_mutex_unlock(&trava);
+  if (n <= 0) return 0;
+  LegendaCue *v = malloc((size_t)n * sizeof *v);
+  if (!v) return 0;
+  pthread_mutex_lock(&trava);
+  if (ligada && externaIngles && !docAss && dono == geracao && n == nCues)
+    memcpy(v, cues, (size_t)n * sizeof *v);
+  else n = 0;
+  pthread_mutex_unlock(&trava);
+  if (!n) free(v);
+  else *saida = v;
+  return n;
+}
+
 unsigned legenda_carregar_idioma(const char *url, const char *idioma, LegendaBaixada pronto, void *u) {
   Pedido *p; pthread_t fio; unsigned g;
   if(!url||!*url){ if(pronto)pronto(NULL,0,0,u); return 0; }
   p=calloc(1,sizeof *p);if(!p){ if(pronto)pronto(NULL,0,0,u); return 0; }
   p->pronto=pronto;p->u=u;
   snprintf(p->idioma, sizeof p->idioma, "%s", idioma ? idioma : "");
-  snprintf(idiomaCarga, sizeof idiomaCarga, "%s", idioma ? idioma : "");
   assperf_motor_aviso(motorTrocou);
   pthread_mutex_lock(&trava);
   if (preDownload && !strcmp(preDownload->url, url)) {
@@ -1469,8 +1538,10 @@ unsigned legenda_carregar_idioma(const char *url, const char *idioma, LegendaBai
     p->pre = downloadSessao(url);
   }
   ligada=1;p->g=++geracao;free(cues);cues=NULL;nCues=0;maiorDur=0;docAss=0;
+  externaIngles = ingles(p->idioma);
   corpoGuardar(NULL, 0);
   pthread_mutex_unlock(&trava);
+  legenda_notificar_troca();
   assrender_geracao(p->g);
   assrender_limpar_fontes();
   snprintf(p->url,sizeof p->url,"%s",url);
@@ -1500,8 +1571,13 @@ static unsigned definirCorpo(const char *corpo, int checar, unsigned dono) {
   pthread_mutex_lock(&trava);
   if(checar && geracao!=dono){ pthread_mutex_unlock(&trava); free(v); free(plain); free(corpoLimpo); return 0; }
   ligada=1;geracao++;g=geracao;free(cues);cues=v;nCues=n;maiorDur=dur;docAss=ass;
+  externaIngles = 0;
+  geracaoMkv = checar ? g : 0;
+  donoMkv = dono;
+  revisaoMkv++;
   corpoGuardar(corpo, ass);
   pthread_mutex_unlock(&trava);
+  legenda_notificar_troca();
   assrender_geracao(g);
   assrender_limpar();
   if (ass && !libassDesligado()) {
@@ -1516,13 +1592,18 @@ static unsigned definirCorpo(const char *corpo, int checar, unsigned dono) {
 
 void legenda_definir_corpo(const char *corpo) {
   definirCorpo(corpo, 0, 0);
-  // Traducao experimental (worker, consentimento proprio): o driver so arma
-  // com ingles; fora disso retorna na hora, sem custo. A 2a faixa publica.
-  ialegtrad_alimentar(corpo, idiomaCarga, 0);
 }
 
 unsigned legenda_definir_corpo_se(const char *corpo, unsigned dono) {
   return definirCorpo(corpo, 1, dono);
+}
+
+unsigned legenda_embutida_ativa(unsigned dono, unsigned *revisao) {
+  pthread_mutex_lock(&trava);
+  unsigned g = ligada && geracaoMkv == geracao && donoMkv == dono && nCues > 0 ? geracao : 0;
+  if (revisao) *revisao = revisaoMkv;
+  pthread_mutex_unlock(&trava);
+  return g;
 }
 
 int legenda_ass_ativa(void) {
@@ -1584,6 +1665,7 @@ int legenda_atualizar_corpo_se(const char *corpo, unsigned dono) {
   pthread_mutex_lock(&trava);
   if(!ligada||geracao!=dono){ pthread_mutex_unlock(&trava); free(v); free(plain); free(corpoLimpo); return 0; }
   free(cues);cues=v;nCues=n;maiorDur=dur;docAss=ass;
+  revisaoMkv++;
   corpoGuardar(corpo, ass);
   pthread_mutex_unlock(&trava);
   if (ass && !libassDesligado()) assrender_atualizar(render, strlen(render), dono);
@@ -1631,8 +1713,10 @@ void legenda_desligar(void) {
   pthread_mutex_lock(&trava);
   preDescartar(i18n("legenda desligada"));
   ligada=0;geracao++;free(cues);cues=NULL;nCues=0;maiorDur=0;docAss=0;
+  externaIngles=0;
   corpoGuardar(NULL, 0);
   pthread_mutex_unlock(&trava);
+  legenda_notificar_troca();
   assrender_geracao(geracao);
   assrender_limpar_fontes();
 }
@@ -1694,7 +1778,7 @@ static uint64_t documentoHash(uint64_t h, const void *bytes, size_t n) {
 }
 
 /* Takes ownership even on error; sort/hash never run under the overlay lock. */
-static LegendaDocumento *documentoAdotar(LegendaCue *v,int n,
+LegendaDocumento *legenda_documento_adotar(LegendaCue *v,int n,
                                         const LegendaDocumentoInfo *info) {
   LegendaDocumento *d; int i;
   if (!info || !v || n<=0 || n>LEG_MAX_CUES ||
@@ -1733,7 +1817,7 @@ LegendaDocumento *legenda_documento_de_cues(const LegendaCue *v,int n,
   if(!v||!info||n<=0||n>LEG_MAX_CUES)return NULL;
   LegendaCue *copia=malloc((size_t)n*sizeof *v);if(!copia)return NULL;
   memcpy(copia,v,(size_t)n*sizeof *v);
-  return documentoAdotar(copia,n,info);
+  return legenda_documento_adotar(copia,n,info);
 }
 
 LegendaDocumento *legenda_documento_criar(const char *corpo,
@@ -1747,7 +1831,7 @@ LegendaDocumento *legenda_documento_criar(const char *corpo,
   /* Legacy playback can render a valid prefix after OOM/malformed timings;
    * AutoSync must never mistake that useful prefix for a complete reference. */
   if(parcial)real.flags&=~LEGENDA_DOC_COMPLETO;
-  return documentoAdotar(v,n,&real);
+  return legenda_documento_adotar(v,n,&real);
 }
 
 LegendaDocumento *legenda_documento_bytes(const char *bytes,long n,
@@ -1770,7 +1854,7 @@ LegendaDocumento *legenda_documento_ativo(unsigned dono,
   if(!ligada||geracao!=dono||nCues!=n){pthread_mutex_unlock(&trava);free(v);return NULL;}
   memcpy(v,cues,(size_t)n*sizeof *v);
   pthread_mutex_unlock(&trava);
-  return documentoAdotar(v,n,info);
+  return legenda_documento_adotar(v,n,info);
 }
 
 LegendaDocumento *legenda_documento_reter(LegendaDocumento *d) {

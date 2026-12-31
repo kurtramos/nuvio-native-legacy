@@ -3,8 +3,7 @@
 // PROTOTIPO, para o dono comparar no aparelho: `movfoco_ligado` alterna com a
 // tecla M (app.c). Desligado, todo desenho sai como antes.
 //
-//   - o botao em foco cresce com um repique curto e sobe 2,5 px;
-//   - ele chega do lado de onde veio a seta, e os vizinhos abrem espaco;
+//   - o botao em foco acende parado; o icone e o brilho se mexem (movfoco_calmo);
 //   - OK apertado afunda o botao; soltar devolve com repique;
 //   - seta alem da ponta: o botao cede e volta.
 //
@@ -15,9 +14,15 @@
 #include <string.h>
 #include "movimento.h"
 #include "acetinado.h"
+#include "herocontraste.h"
 #include "gfx.h"
 
 __attribute__((weak)) int movfoco_ligado = 1;
+// O BOTAO PARADO e o padrao (dono, 29/12: "o foco legal e o da hero da home"):
+// o corpo nao cresce, nao sobe, nao salta 9 px nem empurra os vizinhos; quem se
+// mexe e o de dentro (icone, brilho) e a cor. Rostos e emojis ainda crescem,
+// porque so o tamanho diz qual esta em foco. 0 volta ao foco anterior.
+__attribute__((weak)) int movfoco_calmo = 1;
 
 #define MOVF_N        24
 #define MOVF_FOCO_W   22.0f
@@ -33,6 +38,7 @@ __attribute__((weak)) int movfoco_ligado = 1;
 #define MOVF_SOBE_PX   2.5f
 #define MOVF_BORDA_V 190.0f    // px/s
 #define MOVF_BOTAO     1.06f
+#define MOVF_CARTAZ    1.08f   // cartaz em pe: o FOCO_ZOOM do app (dono, 30/12/2026)
 #define MOVF_CIRCULO   1.10f
 #define MOVF_EMOJI     1.30f
 #define MOVF_FOCO_ROSTO 1.16f
@@ -52,7 +58,7 @@ static inline void movfoco_passo(MovFoco *m, int foco, int apertado, float dt) {
   int i;
   if (!m->nasceu) { memset(m, 0, sizeof *m); m->foco = -1; m->nasceu = 1; }
   if (foco != m->foco) {
-    if (foco >= 0 && m->foco >= 0 && !anim_politica_reduzida) {
+    if (foco >= 0 && m->foco >= 0 && !anim_politica_reduzida && !movfoco_calmo) {
       m->lado = foco > m->foco ? -MOVF_LADO_PX : MOVF_LADO_PX;
       m->ladoV = 0.0f;
     }
@@ -60,8 +66,9 @@ static inline void movfoco_passo(MovFoco *m, int foco, int apertado, float dt) {
     if (foco >= 0 && foco < MOVF_N) { m->idade[foco] = 0.0f; m->kv[foco] += 9.0f; }
   }
   for (i = 0; i < MOVF_N; i++)
-    m->x[i] = mov_mola_assenta(&m->v[i], m->x[i], i == foco ? 1.0f : 0.0f, dt, MOVF_FOCO_W,
-                               i == foco ? MOVF_FOCO_Z : MOVF_SAI_Z);
+    m->x[i] = mov_mola_assenta(&m->v[i], m->x[i], i == foco ? 1.0f : 0.0f, dt,
+                               movfoco_calmo ? (i == foco ? 24.0f : 30.0f) : MOVF_FOCO_W,
+                               i == foco && !movfoco_calmo ? MOVF_FOCO_Z : MOVF_SAI_Z);
   for (i = 0; i < MOVF_N; i++) {
     m->idade[i] += dt;
     m->k[i] = mov_mola_assenta(&m->kv[i], m->k[i], 0.0f, dt, 20.0f, 0.42f);
@@ -83,9 +90,9 @@ static inline MovPose movfoco_pose_faixa(const MovFoco *m, int i, float escala, 
   if (!movfoco_ligado || !m->nasceu || i < 0 || i >= MOVF_N) return p;
   p.s = 1.0f;
   if (!anim_politica_reduzida) {
-    p.s = 1.0f + (escala - 1.0f) * m->x[i];
-    p.dy = -MOVF_SOBE_PX * m->x[i];
-    for (j = ini < 0 ? 0 : ini; j <= fim && j < MOVF_N; j++) if (j != i) p.dx += (i > j ? MOVF_VIZ_PX : -MOVF_VIZ_PX) * m->x[j];
+    p.s = movfoco_calmo && escala <= MOVF_CIRCULO ? 1.0f : 1.0f + (escala - 1.0f) * m->x[i];
+    p.dy = movfoco_calmo ? 0.0f : -MOVF_SOBE_PX * m->x[i];
+    if (!movfoco_calmo) for (j = ini < 0 ? 0 : ini; j <= fim && j < MOVF_N; j++) if (j != i) p.dx += (i > j ? MOVF_VIZ_PX : -MOVF_VIZ_PX) * m->x[j];
     if (i == m->foco) {
       p.dx += m->lado;
       p.s *= 1.0f - (1.0f - MOVF_TOQUE) * m->toque;
@@ -144,10 +151,11 @@ static inline unsigned movfoco_cor(float r, float g, float b, float a) {
 // a cor muda; enquanto ela troca com a arte, uma vez por quadro.
 static inline const Acetinado *movfoco_acento(void) {
   static Acetinado o; static float de[3] = { -1, -1, -1 }; static int fam = -1;
+  int viva = ajustes_cor_receita();
   float r, g, b; int clara;
   ajustes_acento(&r, &g, &b);
   clara = ajustes_acento_tinta(NULL, NULL, NULL) <= 0.5f;
-  if (r != de[0] || g != de[1] || b != de[2] || clara != fam) { de[0] = r; de[1] = g; de[2] = b; fam = clara; o = acetinado(r, g, b, clara); }
+  if (r != de[0] || g != de[1] || b != de[2] || (clara | viva << 1) != fam) { de[0] = r; de[1] = g; de[2] = b; fam = clara | viva << 1; o = acetinado(r, g, b, clara, viva); }
   return &o;
 }
 // A TINTA SOBRE O ACENTO (dono, 25/12: "a cor da letra ser dinamica"): clara em
@@ -172,7 +180,7 @@ static inline void movfoco_fio(GfxRect r, float forte, float a) {
 }
 // Repouso dos botoes da pagina: a pilula de vidro com o fio. Foco: a cor, com a
 // sombra justa e a sombra larga.
-static inline void movfoco_acetinado(GfxRect r, float s, float f, float a) {
+static inline void movfoco_acetinado_rotulo(GfxRect r, float s, float f, float a, const HeroRotulo *rotulo) {
   const float p2[2] = { 0, 1 };
   const Acetinado *o = movfoco_acento();
   unsigned c2[2];
@@ -183,23 +191,35 @@ static inline void movfoco_acetinado(GfxRect r, float s, float f, float a) {
   gfx_sombra_caixa(r, r.h * 0.5f, 0, 2, 5, movfoco_cor(0, 0, 0, 0.40f * k));
   c2[0] = movfoco_cor(o->cima[0], o->cima[1], o->cima[2], k);
   c2[1] = movfoco_cor(o->baixo[0], o->baixo[1], o->baixo[2], k);
+  float teto = 0.20f;
+  if (rotulo && rotulo->w > 0 && r.h > 0 && o->tinta[0] > 0.5f) {
+    HeroFaixa faixa = hero_faixa(c2[0], c2[1], r.h, *rotulo);
+    teto = faixa.teto;
+    if (faixa.escala < 255) {
+      c2[0] = hero_atenuar(c2[0], faixa.escala / 255.0f);
+      c2[1] = hero_atenuar(c2[1], faixa.escala / 255.0f);
+    }
+  }
   gfx_degrade(r, r.h * 0.5f, 0, 2, p2, c2);
   movfoco_fio(r, 0.26f, k);
   // O brilho que cruza, uma vez por foco: quase so um reflexo.
   if (t > 0 && t < 1 && r.w > r.h * 1.4f && !anim_politica_reduzida && !ajustes_animacoes_reduzidas()) {
-    const float p3[3] = { 0, .5f, 1 };
-    float m = r.h * 0.22f, x = r.x - 200 + anim_suave(t) * (r.w + 360), q = 0.20f, meio = x + 80;
+    const float meia = 80.0f;
+    float m = r.h * 0.22f, x = r.x - 200 + anim_suave(t) * (r.w + 360), q = 0.20f, meio = x + meia;
     unsigned c3[3] = { 0xFFFFFF00u, 0, 0xFFFFFF00u };
-    GfxRecorteAnt g = gfx_recorte_dentro(r.x + m, r.y, r.w - 2 * m, r.h);
     q *= anim_clamp((meio - r.x - m) / (r.h * 0.9f), 0, 1) * anim_clamp((r.x + r.w - m - meio) / (r.h * 0.9f), 0, 1);
+    if (rotulo && teto < q) q = hero_reflexo(q, meio - r.x, meia, teto, *rotulo);
     c3[1] = movfoco_cor(1, 1, 1, q * k);
-    gfx_degrade((GfxRect){ x, r.y, 160, r.h }, 0, 1, 3, p3, c3);
-    gfx_recorte_voltar(g);
+    { const float pb[3] = { (x - r.x) / r.w, (meio - r.x) / r.w, (x + 2 * meia - r.x) / r.w };
+      gfx_degrade(r, r.h * 0.5f, 1, 3, pb, c3); }
   }
+}
+static inline void movfoco_acetinado(GfxRect r, float s, float f, float a) {
+  movfoco_acetinado_rotulo(r, s, f, a, NULL);
 }
 // O branco dos botoes de dentro da Ilha.
 static inline void movfoco_volume_raio(GfxRect r, float raio, float ar, float ag, float ab, float s, float a) {
-  const float p2[2] = { 0, 1 }, p3[3] = { 0, .5f, 1 };
+  const float p2[2] = { 0, 1 };
   float t = (s - 0.09f) / 0.9f, claro = ar + ag + ab > 2.4f ? 0.0f : 0.13f;
   unsigned c2[2];
   if (a <= 0.01f) return;
@@ -214,9 +234,8 @@ static inline void movfoco_volume_raio(GfxRect r, float raio, float ar, float ag
     float meio = x + 55;      // nas pontas a pilula e curva: o brilho some antes delas
     q *= anim_clamp((meio - r.x - m) / (r.h * 0.9f), 0, 1) * anim_clamp((r.x + r.w - m - meio) / (r.h * 0.9f), 0, 1);
     unsigned c3[3] = { movfoco_cor(1, 1, 1, 0), movfoco_cor(1, 1, 1, q * a), movfoco_cor(1, 1, 1, 0) };
-    GfxRecorteAnt g = gfx_recorte_dentro(r.x + m, r.y, r.w - 2 * m, r.h);
-    gfx_degrade((GfxRect){ x, r.y, 110, r.h }, 0, 1, 3, p3, c3);
-    gfx_recorte_voltar(g);
+    { const float pb[3] = { (x - r.x) / r.w, (meio - r.x) / r.w, (x + 110 - r.x) / r.w };
+      gfx_degrade(r, raio, 1, 3, pb, c3); }
   }
 }
 static inline void movfoco_volume(GfxRect r, float ar, float ag, float ab, float s, float a) { movfoco_volume_raio(r, r.h * 0.5f, ar, ag, ab, s, a); }
@@ -234,11 +253,11 @@ static inline void movfoco_fio_imagem(GfxRect r, float raio, float s, float a) {
   if (a <= 0.01f || t <= 0 || t >= 1 || anim_politica_reduzida || ajustes_animacoes_reduzidas()) return;
   x = r.x - l + anim_suave(t) * (r.w + l);
   q = 0.30f * a * anim_clamp(4.0f * t, 0, 1) * anim_clamp(4.0f * (1.0f - t), 0, 1);
-  { const float p3[3] = { 0, .5f, 1 };
+  // O reflexo e desenhado NA PECA, com o mesmo canto: um retangulo proprio
+  // vazava pelos cantos arredondados (dono, 29/12: "um quadrado saindo").
+  { const float pb[3] = { (x - r.x) / r.w, (x + l * 0.5f - r.x) / r.w, (x + l - r.x) / r.w };
     unsigned c3[3] = { movfoco_cor(1, 1, 1, 0), movfoco_cor(1, 1, 1, q), movfoco_cor(1, 1, 1, 0) };
-    GfxRecorteAnt g = gfx_recorte_dentro(r.x + raio * 0.3f, r.y, r.w - raio * 0.6f, r.h);
-    gfx_degrade((GfxRect){ x, r.y, l, r.h }, 0, 1, 3, p3, c3);
-    gfx_recorte_voltar(g); }
+    gfx_degrade(r, raio, 1, 3, pb, c3); }
 }
 // O icone que reage ao foco: gira e cresce um instante (`k` do MovFoco).
 static inline void movfoco_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float ca, float k, float graus) {

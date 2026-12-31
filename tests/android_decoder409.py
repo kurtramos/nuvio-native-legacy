@@ -30,11 +30,6 @@ abrir = bloco('    private fun abrirMain(')
 # Mantem espera, inicializacao do ganho e publicacao do player reais;
 # substitui somente a construcao Android/Media3 pelos doubles abaixo.
 prefixo = abrir.split('        novaSuperficie(act)')[0]
-prefixo = prefixo.replace('preparada?.recursos?.let { soltarRecursosPreparo(it) }', '')
-prefixo = prefixo.replace('preparada: Preparo? = null', 'preparada: Any? = null')
-prefixo = prefixo.replace('limitedNext || limitedSession || preparada?.proximo == true || (semRecriar && preparada == null)', 'semRecriar')
-prefixo = prefixo.replace('(limitedNext || limitedSession || ms < 3000)', 'ms < 3000')
-prefixo = prefixo.replace('        limitedSession = limitedNext\n', '')
 abrir = (prefixo
          + '        urlAtual = url; cabAtual = cabecalhos; inicioAtualMs = inicioMs\n'
          + '        geracaoNative = geracao; fracaoAtual = fracao; abriuEm = SystemClock.elapsedRealtime()\n'
@@ -55,12 +50,14 @@ import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.source.MergingMediaSource
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 class RecusaHttp(val codigo: Int, texto: String) : java.io.IOException(texto)
 object C { const val TRACK_TYPE_UNKNOWN = -1; const val TRACK_TYPE_AUDIO = 1; const val TRACK_TYPE_VIDEO = 2 }
 object Player { interface Listener { fun onPlayerError(error: PlaybackException) } }
+object AudioFeedDiagnostics { fun resetContinuity() {} }
 object SystemClock { var agora = 100L; fun elapsedRealtime() = agora }
 object Log {
     val linhas = mutableListOf<String>()
@@ -73,7 +70,7 @@ open class PlaybackException(val errorCode: Int) : Exception() {
 }
 class ExoPlaybackException(code: Int, val rendererIndex: Int, val type: Int = TYPE_RENDERER) : PlaybackException(code) {
     val rendererName = "fixture"
-    companion object { const val TYPE_RENDERER = 1 }
+    companion object { const val TYPE_RENDERER = 1; const val TYPE_UNEXPECTED = 2 }
 }
 class ExoPlayer(val tipos: List<Int>) {
     var playWhenReady = false
@@ -92,6 +89,9 @@ class ExoPlayer(val tipos: List<Int>) {
     }
 }
 class FrameLayout { fun removeView(sv: SurfaceView) {} }
+class HttpPreparo { fun adotar() = true }
+class Recursos { val httpPreparo: HttpPreparo? = HttpPreparo() }
+class Preparo(val rede: Long, val proximo: Boolean = true) { val recursos: Recursos? = Recursos() }
 class SurfaceView { val parent: Any? = FrameLayout() }
 class GanhoAudioProcessor { var ganho = 1f }
 class Fila {
@@ -108,6 +108,15 @@ class Fila {
     }
 }
 object Fixture {
+    var redeLivre = 1L
+    var descartados = 0
+    fun soltarRecursosPreparo(r: Any) { descartados++ }
+    var limitedNext = false; var limitedSession = false
+    var doadorDaAbertura: Any? = null; var doadorProximo: Any? = null
+    var doadorPendente: Any? = null; var doadorPedido: Any? = null
+    fun doadorSaiu(motivo: String) { error("unexpected donor failure: $motivo") }
+    var volumePct = 100
+    var thumbnailIncidentCause = ""; var thumbnailIncidentAtMs = -1L
     const val TAG = "NvPlayer"; const val EV_ERRO = 5; const val EV_PAUSADO = 3; const val RETRY_DECODER_MS = 5000L
     val principal = Fila(); var activity: Any? = Any()
     val pedidos = AtomicInteger(1); var pedidoAtivo = 1
@@ -149,6 +158,7 @@ object Fixture {
         ERRO
     }
     fun abrir(u: String) { abrirMain(u, "", false, 0, 0, pedidos.get()) }
+    fun abrirPreparada(u: String) { abrirMain(u, "", false, 0, 0, pedidos.get(), preparada = Preparo(redeLivre), pausado = true) }
     fun reset() {
         principal.itens.clear(); SystemClock.agora = 100; pedidos.set(1); pedidoAtivo = 1
         liberacoesEmCurso.set(0); criados.clear(); releases = 0; semRecriar = true; releaseMs = 0
@@ -289,6 +299,11 @@ fun main(args: Array<String>) {
         println("PASS ganho: 50%/150% durante release aplicados ao novo player/processador; nova abertura em 100%")
         return
     }
+    f.reset(); f.releaseMs = 600; f.abrirPreparada("rota")
+    f.redeLivre = 0
+    f.principal.ate(725)
+    check(f.criados == listOf("rota") && f.descartados == 1 && f.releases == 1)
+    check(f.player?.playWhenReady == false) { "network change bypassed lobby pause" }
     f.reset(); f.releaseMs = 600; f.abrir("nova")
     check(f.criados.isEmpty()) { "player novo criado antes do release anterior" }
     f.principal.ate(699); check(f.criados.isEmpty())

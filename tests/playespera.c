@@ -107,8 +107,9 @@ static int stream_proxima_vod(int de) {
   for (int q = 0; q < nLista; q++) { int i = naOrdem(q, nLista); if (i != de && !excl[i]) return i; }
   return -1;
 }
-static int stream_verificar_proxima_vod_sessao(int de, int n, int *conferidas, uint64_t ses) {
-  (void)ses; *conferidas = 0;
+static int stream_verificar_proxima_vod_pedido(int de, int n, int *conferidas, uint64_t ses, unsigned ger, int curta,
+                                               int (*cancelado)(void *), void *ctx) {
+  (void)ses; (void)ger; (void)curta; (void)cancelado; (void)ctx; *conferidas = 0;
   while (n-- > 0) {
     int i = stream_proxima_vod(de);
     if (i < 0) break;
@@ -118,7 +119,7 @@ static int stream_verificar_proxima_vod_sessao(int de, int n, int *conferidas, u
   }
   return -1;
 }
-static int stream_falha_verificar(FonteFalhaSessao *s, unsigned ger, int escolhida, int completa,
+static int stream_falha_verificar(FonteFalhaSessao *s, unsigned ger, int escolhida,
                                   int (*cancelado)(void *), void *ctx, int *idx, int *serv, char *url, unsigned tam) {
   static FonteFalhaCandidata c[MAXL];
   static char id[MAXL][32];
@@ -131,7 +132,7 @@ static int stream_falha_verificar(FonteFalhaSessao *s, unsigned ger, int escolhi
   }
   for (;;) {
     FonteFalhaRota r;
-    int e = fontefalha_proxima(s, c, fioN, completa, &r);
+    int e = fontefalha_proxima(s, c, fioN, fontefalha_lista_definida(s), &r);
     if (cancelado(ctx)) return FONTEFALHA_FIM;
     if (e != FONTEFALHA_PROXIMA) return e;
     assert(fontefalha_tentar(s, &c[r.candidata], r.servico));
@@ -149,7 +150,9 @@ static int stream_falha_renovar(int i, unsigned l, int s, int (*c)(void *), void
 static int stream_falha_aplicar_sessao(int i, unsigned l, int s, const char *u, uint64_t ses) {
   (void)l; (void)s; (void)u; (void)ses; return i >= 0;
 }
-static int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned l, int c) { (void)s; (void)l; (void)c; return 0; }
+#define stream_falha_verificar_pedido(s, g, e, f, u, i, v, d, n, curta) stream_falha_verificar(s, g, e, f, u, i, v, d, n)
+static int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned l) { (void)s; (void)l; return 0; }
+static int stream_falha_tem_saida(const FonteFalhaSessao *s, unsigned l) { (void)s; (void)l; return 0; }
 
 // --- add-ons, lista e escolha -----------------------------------------------------------------
 static int addons_busca_parcial(void) { return buscando; }
@@ -222,7 +225,7 @@ static void player_toast(const char *t, unsigned ms) { (void)t; (void)ms; }
 static void player_toast_ex(const char *t, unsigned ms, const char *i, int k) { (void)t; (void)ms; (void)i; (void)k; }
 static void deuErro(void) { if (!erroEm) erroEm = agora; }
 #define player_erro_fonte deuErro
-#define erroSemFonte deuErro
+static const char *erroSemFonte(void) { deuErro(); return NULL; }
 static void player_erro_fonte_motivo(const char *t, const char *d) { (void)t; (void)d; deuErro(); }
 static int player_fonte_fora_cache(void) { return 0; }
 static int player_fonte_falhou(void) { return 0; }
@@ -257,7 +260,7 @@ static void video_definir_cabecalhos(const char *c) { (void)c; }
 #define FA_CONSTANTE 0
 enum { PF_NADA };
 static int parteFase, tbRecForcarMotivo, sondarN;
-static struct { int fase; } tbRec;
+static struct { int fase, indice; unsigned lista; uint64_t perfil; } tbRec;
 static int aguardandoFonte, folhaParaTocar, canalFonteIdx, canalViaProxy, stalkerRenovando, stalkerTentativas;
 static int fonteVODAutomatica, fonteVODTentativas, fonteVODRetentou, voltaAtiva, antAberta = -1, vodRenovou;
 static Uint32 fonteVODDesde, fonteManualDesde, canalFonteDesde, canalFontePrazo, vodRenovandoDesde;
@@ -375,6 +378,30 @@ static void definirFonteVOD(const char *u) {
   abriuEm = agora;
 }
 #define preparoGuardar(j) ((void)(j))
+// The short swap, the early preview and the Sense sheet have tests of their own.
+typedef struct { uint64_t perfil; unsigned lista; } OrigemPedidoFonte;
+static OrigemPedidoFonte fontePendenteOrigem, fonteRespostaOrigem, fonteParcialOrigem;
+static int temRespostaVOD, fonteParcial, guardadaTocando, falhaVODOrientada;
+static int fonteCurtaOrigem = -1, fonteCurtaMantida, fonteCurtaServico;
+static unsigned fonteCurtaLista, fonteCurtaPedido;
+static uint64_t fonteCurtaPerfil;
+static Uint32 fonteCurtaDesde;
+static char fonteCurtaUrl[NV_MEDIA_URL_MAX];
+#define NV_ADDON_URL_MAX 2048
+#define NV_PLAY_PARCIAL_RECUPERACAO 2
+#define nv_perfil_fonte_atual nv_perfil_sessao_atual
+static int nv_perfil_fonte_mesma(uint64_t a, uint64_t b) { return a == b; }
+static void player_inicio_conferencia(int c) { (void)c; }
+static void player_inicio_decisao(int p) { (void)p; }
+static void player_inicio_falha(void) {}
+static const char *player_linha_episodio(void) { return ""; }
+static FonteFalhaSessao *previaFalhaParcial(const char *a, const char *b, int f) { (void)a; (void)b; (void)f; return NULL; }
+static void senseEscalarErroVOD(int m) { (void)m; deuErro(); }
+#define stream_definir_atual_automatico stream_definir_atual
+static int stream_falha_proxima_sem_perda(const FonteFalhaSessao *s, unsigned l) { (void)s; (void)l; return -1; }
+static int stream_troca_sem_perda(unsigned l, int o, int d) { (void)l; (void)o; (void)d; return 0; }
+static unsigned stream_lista_revisao(void) { return 1; }
+static int travadaPedeTroca(void) { return 0; }
 #define printf(...) ((void)(sizeof(snprintf(NULL, 0, __VA_ARGS__))))
 #include "app.inc"
 #undef printf

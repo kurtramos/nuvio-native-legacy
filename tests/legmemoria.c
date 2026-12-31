@@ -19,9 +19,10 @@
 // ---- stubs de bancada: IA do worker (modulo #1115) — fora do escopo deste harness
 #include "../src/ialegenda.h"
 int ialegenda_ativo(void) { return 0; }
-int ialegenda_desempate_pedir(const char *c, const char *i, const IaLegCandidata *v, int n) {
-  (void)c; (void)i; (void)v; (void)n; return 0;
+int ialegenda_desempate_pedir_midia(const char *c, const char *i, const IaLegCandidata *v, int n, int t, int e) {
+  (void)c; (void)i; (void)v; (void)n; (void)t; (void)e; return 0;
 }
+void player_episodio_atual(int *t, int *e) { *t = *e = 0; }
 int ialegenda_desempate_estado(unsigned *g) { if (g) *g = 0; return IALEG_DESOCUPADO; }
 int ialegenda_desempate_resultado(unsigned g, char out[][24], int max) {
   (void)g; (void)out; (void)max; return 0;
@@ -54,7 +55,9 @@ const VideoFaixa *video_audio(int i) { return i == 0 ? &aud[0] : NULL; }
 int video_audio_atual(void) { return 0; }
 int video_legenda_atual(void) { return ativa; }
 void video_escolher_legenda(int i) { ativa = i; }
-int video_mkv_sondado(void) { return 2; }      // Android: "nao ha sonda"
+// 2 sem sonda, 1 concluída. Pendente e rodando ainda devolvem 0 à UI.
+static int estadoSondaLegMem = 2, pedidosSondaLegMem;
+int video_mkv_sondado(void) { return estadoSondaLegMem == 3 ? 0 : estadoSondaLegMem; }
 int video_legenda_ordinal_mkv(int i) { (void)i; return -1; }
 const char *video_url_atual(void) { return "http://x/The.Grand.Tour.mkv"; }
 void video_escolher_audio(int i) { (void)i; }
@@ -74,7 +77,10 @@ const char *i18n(const char *s) { return s; }
 
 Uint32 SDL_GetTicks(void) { return 0; }
 int faixasmkv_overlay(const char *c, int t) { (void)c; (void)t; return 0; }
-void video_sondar_mkv_agora(void) {}
+void video_sondar_mkv_agora(void) {
+  // webOS/TPK recebem o gatilho a cada quadro, sem reiniciar uma sonda viva.
+  if (!estadoSondaLegMem) { estadoSondaLegMem = 3; pedidosSondaLegMem++; }
+}
 uint64_t legsync_hash_url(const char *u) { uint64_t h = 1469598103934665603ull; while (*u) h = (h ^ (unsigned char)*u++) * 1099511628211ull; return h; }
 // Mesma identidade de legendasui.c: provedor + url.
 void legendasui_id_addon(const Legenda *l, char out[24]) {

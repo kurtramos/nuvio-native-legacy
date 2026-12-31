@@ -26,6 +26,14 @@ void player_abrir(int indiceCatalogo, const char *url);
 // Quantas vezes player_abrir recebeu uma URL PRONTA (LegacyTube, gravacao, video do celular): essas
 // nao passam pela escolha de fonte de app.c, que larga a espera e o vigia do titulo anterior.
 unsigned player_aberturas_diretas(void);
+// A chamada imediatamente anterior à abertura identifica uma intenção nova.
+// As tentativas automáticas não repetem o pedido nem reiniciam o cronômetro.
+typedef enum { PLR_INICIO_ASSISTIR, PLR_INICIO_RETOMAR, PLR_INICIO_PROXIMO } PlrEntrada;
+void player_inicio_pedido(Uint32 inicio, PlrEntrada entrada, int preparado, int emCurso);
+void player_inicio_cancelar(void);
+void player_inicio_conferencia(int conferindo);
+void player_inicio_falha(void);
+void player_inicio_decisao(int parcial);
 // A3: o logo e o Play do detalhe neste quadro; a abertura que comeca logo
 // depois parte deles (o logo vai ao centro, o Play vira o anel).
 void player_morph_de(GfxRect logo, GfxRect play);
@@ -42,6 +50,9 @@ void player_do_inicio(void);
 void player_recomecar(void);
 // 1 = o guarda do Start over desta sessao ainda vale (nao passou do ponto antigo).
 int  player_recomeco_ativo(void);
+// 1 = o ponto do arquivo (partes.h) nao pode descer agora: o guarda do Start
+// over, ou o ponto salvo que nao coube numa fonte mais curta.
+int  player_guarda_arquivo(void);
 // 1 = a sessao aberta tocou de fato; *pos = a posicao (s) do arquivo agora.
 int  player_tocou_real(double *pos);
 #ifdef NV_SHOT_HOOKS
@@ -106,6 +117,8 @@ int  player_retomar_pergunta_aberta(void);
 // A proxima abertura deste titulo retoma sem perguntar: a pessoa ja escolheu
 // "Retomar" (cartao da ilha). Vale para uma abertura; "" ou NULL desfaz.
 void player_retomar_decidido(const char *imdb);
+// Comecar o proximo play deste titulo (t/e = 0 no filme) em `seg`, sem perguntar.
+void player_pedir_posicao(const char *imdb, int t, int e, double seg);
 void player_retomar_pergunta_responder(int retomar);
 #ifdef NV_ANDROID
 // Prepara a mesma retomada do Play sem abrir sessao nem gravar progresso.
@@ -136,6 +149,9 @@ int player_pediu_pessoa(long *tmdb, const char **nome, const char **foto);   // 
 int player_pediu_marcar_cena(void);   // tecla de marcar cena (cenas.h); zera ao ler
 // Troca pelo caminho VOD existente: 1 = OK no aviso, 2 = salto automatico.
 int player_pediu_proxima_fonte(void);
+// A contagem do aviso de duracao venceu e nao ha outra fonte: o aviso volta,
+// sem contagem, com o OK que abre Fontes.
+void player_duracao_sem_alternativa(void);
 // A explicacao da espera na ilha do player (inicio.h, #202): texto ja traduzido
 // por quadro, "" = nada. O OK no cartao de abertura com texto pede Ajustes >
 // Fontes e addons > Escolha da fonte; o app.c consome com este.
@@ -296,6 +312,9 @@ float player_posicao_seg(void);
 // posSeg no eixo do FILME INTEIRO (partes.h): marcas de cena de filme em
 // partes gravam este, nao o segundo do arquivo que toca.
 double player_posicao_filme_seg(void);
+// Instante de busca na legenda principal, com relogio, mapa do AutoSync
+// e atraso do usuario ja aplicados. Nao somar offsets novamente.
+double player_posicao_legenda_efetiva(void);
 int   player_pausado(void);
 // Rever um trecho do canal, `atrasS` segundos atras, no que a TV guardou; 0 = ao vivo.
 // Devolve 0 quando nao ha gravacao que chegue la.
@@ -624,6 +643,7 @@ void player_dir(const char *dir);
 #ifdef NV_SHOT_HOOKS
 // Capturas (Fluxo 02): o ponto de retomada desta abertura (% do episodio).
 int player_shot_retomada_pct(void);
+int player_shot_retomar_perguntado(void);  // abertura ja tinha Retomar decidido
 double player_shot_retomada_fonte(void);   // s do arquivo; -1 = nenhum
 // Capturas (tests/player_glass_shot.c): estado de tela sem pipeline.
 void player_shot_estado(Uint32 agora, float pos, float dur, int tocando, int botao,
