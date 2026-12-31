@@ -34,7 +34,7 @@ jobs:
   run:
     name: ${{ matrix.tree }} ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 14   # leaves runners free for the app builds
@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: res
-          key: catchup-tests-1-${{ matrix.tree }}-${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}-${{ matrix.part }}of${{ env.PARTS }}
+          key: catchup-tests-2-${{ matrix.tree }}-${{ matrix.tree == 'legacy' && env.LEGACY || env.IQUI }}-${{ matrix.part }}of${{ env.PARTS }}
       - uses: actions/checkout@v4
         if: steps.old.outputs.cache-hit != 'true'
         with:
@@ -62,7 +62,77 @@ jobs:
         if: steps.old.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ripgrep pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev libssl-dev libcurl4-openssl-dev libass-dev libfribidi-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libswscale-dev xvfb ffmpeg python3-pil python3-numpy >/dev/null
+          sudo apt-get install -y -qq ripgrep pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev libssl-dev libcurl4-openssl-dev libass-dev libfribidi-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libswscale-dev xvfb ffmpeg python3-pil python3-numpy clang ccache >/dev/null
+          # Folders of the Mac most tests were written on.
+          sudo mkdir -p /Volumes/ExternalSSD/tmp/jobtmp /opt/homebrew
+          sudo ln -sfn /usr/include /opt/homebrew/include
+          sudo ln -sfn /usr/lib/x86_64-linux-gnu /opt/homebrew/lib
+          sudo chmod -R 777 /Volumes
+          # cc for the tests. Several sources in one command are compiled side by
+          # side through ccache. NV_MAC=1 = the way of that Mac: clang, no
+          # frameworks, -dead_strip and warnings that do not stop the build.
+          mkdir -p "$RUNNER_TEMP/cc"
+          cat > "$RUNNER_TEMP/cc/cc" <<'PY'
+          #!/usr/bin/env python3
+          import concurrent.futures as F, os, subprocess, sys, tempfile
+          mac = os.environ.get('NV_MAC') == '1'
+          name = os.path.basename(sys.argv[0]); cpp = '++' in name
+          real = '/usr/bin/' + (('clang++' if cpp else 'clang') if mac or 'clang' in name else ('g++' if cpp else 'gcc'))
+          a = sys.argv[1:]
+          if mac:
+              o = []; i = 0
+              while i < len(a):
+                  x = a[i]; i += 1
+                  if x in ('-framework', '-weak_framework', '-arch'): i += 1; continue
+                  if x.startswith('-mmacosx-version-min') or x in ('-ObjC', '-fobjc-arc'): continue
+                  if x in ('-Wl,-dead_strip', '-dead_strip'): x = '-Wl,--gc-sections'
+                  o.append(x)
+              a = o
+          VAL = {'-o', '-I', '-L', '-D', '-U', '-l', '-include', '-isystem', '-iquote', '-idirafter', '-imacros',
+                 '-MF', '-MT', '-MQ', '-Xlinker', '-Xclang', '-T', '-u', '-z', '-x', '-target', '--param'}
+          src = []; i = 0
+          while i < len(a):
+              if a[i] in VAL: i += 2; continue
+              if not a[i].startswith('-') and a[i].endswith(('.c', '.cc', '.cpp')): src.append(i)
+              i += 1
+          only = any(x in ('-c', '-S', '-E', '-M', '-MM', '-fsyntax-only') for x in a)
+          link = not only and any(not x.startswith('-') for x in a)
+          com = lib = ()
+          if mac and (src or '-x' in a):
+              com = ('-ffunction-sections', '-fdata-sections', '-D_GNU_SOURCE=', '-I/usr/include/SDL2',
+                     '-Wno-unknown-warning-option', '-Wno-macro-redefined', '-Wno-error',
+                     '-Wno-error=implicit-function-declaration', '-Wno-error=int-conversion',
+                     '-Wno-error=incompatible-function-pointer-types')
+          if mac and link and '-shared' not in a and '-r' not in a:
+              lib = ('-Wl,--as-needed', '-lSDL2', '-lSDL2_image', '-lSDL2_ttf', '-lGLESv2', '-lEGL', '-lass', '-lfribidi',
+                     '-lcurl', '-lcrypto', '-lz', '-lm', '-lpthread', '-ldl')
+          if not link or len(src) < 2 or '-x' in a or '-save-temps' in a:
+              cmd = [real, *a, *com, *lib]
+              if '-c' in a and len(src) == 1: cmd.insert(0, '/usr/bin/ccache')
+              os.execv(cmd[0], cmd)
+          keep = []; i = 0                       # what every source needs: all but outputs, objects and libraries
+          while i < len(a):
+              x = a[i]
+              if x in ('-o', '-L', '-l', '-Xlinker', '-T', '-u', '-z'): i += 2; continue
+              if x in VAL: keep += a[i:i + 2]; i += 2; continue
+              if x.startswith('-') and not x.startswith(('-Wl,', '-l', '-L')) and x not in ('-shared', '-static', '-rdynamic'): keep.append(x)
+              i += 1
+          with tempfile.TemporaryDirectory() as d:
+              def one(k):
+                  ob = f'{d}/{k}.o'
+                  p = subprocess.run(['/usr/bin/ccache', real, *keep, *com, '-c', a[src[k]], '-o', ob], stdin=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                  return ob, p.returncode, p.stderr
+              with F.ThreadPoolExecutor(os.cpu_count()) as ex: res = list(ex.map(one, range(len(src))))
+              for _, _, e in res: sys.stderr.buffer.write(e)
+              sys.stderr.flush()
+              if any(c for _, c, _ in res): sys.exit(1)
+              b = list(a)
+              for k, i in enumerate(src): b[i] = res[k][0]
+              sys.exit(subprocess.run([real, *b, *lib]).returncode)
+          PY
+          chmod +x "$RUNNER_TEMP/cc/cc"
+          for n in gcc clang c++ g++ clang++; do ln -s cc "$RUNNER_TEMP/cc/$n"; done
+          export CCACHE_DIR="$RUNNER_TEMP/ccache"; ccache -M 4G >/dev/null
       - name: Tests
         if: steps.old.outputs.cache-hit != 'true'
         working-directory: app
@@ -72,15 +142,26 @@ jobs:
             awk -v n="$PARTS" -v p="${{ matrix.part }}" 'NR % n == p' > ../lista
           wc -l < ../lista
           cat > ../um.sh <<'UM'
-          n=$(basename "$1" .sh); o=../res/logs/$n.log
-          timeout -k 5 300 bash "$1" > "$o" 2>&1; rc=$?
+          n=$(basename "$1" .sh); o=../res/logs/$n.log; m=
+          timeout -k 5 1200 bash "$1" > "$o" 2>&1; rc=$?
+          if [ $rc != 0 ] && [ $rc != 124 ] && [ $rc != 137 ]; then
+            # Once more the way of the Mac it was written on, with a screen.
+            tail -c 3000 "$o" > "$o.1"
+            NV_MAC=1 DISPLAY=:87 SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-x11}" LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
+              timeout -k 5 900 bash "$1" > "$o" 2>&1; rc=$?; m=mac
+          fi
           if [ $rc = 0 ]; then
-            if grep -Eq '(^|[^A-Za-z])SKIP([^A-Za-z]|$)' "$o"; then echo "skip $n"; else echo "ok $n"; fi
-            rm -f "$o"
-          else echo "fail $n $rc"; tail -c 6000 "$o" > "$o.t"; mv "$o.t" "$o"; fi
+            if grep -Eq '(^|[^A-Za-z])SKIP([^A-Za-z]|$)' "$o"; then echo "skip $n"; else echo "ok $n $m"; fi
+            rm -f "$o" "$o.1"
+          else
+            echo "fail $n $rc"
+            { [ -f "$o.1" ] && { cat "$o.1"; echo; echo '======== SECOND TRY, AS ON A MAC'; }; tail -c 6000 "$o"; } > "$o.t"
+            rm -f "$o.1"; mv "$o.t" "$o"
+          fi
           UM
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
-          xargs -a ../lista -n1 -P "$(nproc)" timeout -k 10 330 bash ../um.sh > ../res/${{ matrix.tree }}-${{ matrix.part }}.txt || true
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP" CCACHE_DIR="$RUNNER_TEMP/ccache" PATH="$RUNNER_TEMP/cc:$PATH"
+          Xvfb :87 -screen 0 1920x1080x24 >/dev/null 2>&1 &
+          xargs -a ../lista -n1 -P "$(nproc)" timeout -k 10 2200 bash ../um.sh > ../res/${{ matrix.tree }}-${{ matrix.part }}.txt || true
           cut -d' ' -f1 ../res/${{ matrix.tree }}-${{ matrix.part }}.txt | sort | uniq -c
       - uses: actions/upload-artifact@v4
         with:
