@@ -31,6 +31,8 @@
 #include <poll.h>
 #include <android/api-level.h>
 #include "nvbackend.h"
+#include "streams.h"
+#include "video.h"
 
 #define AND_TAG "nuvio"
 
@@ -372,6 +374,7 @@ void android_iniciar(void) {
   limiarSegurar();
   armarRelatorDeQueda();
   assAmbiente();
+  stream_cdn_lembrar = video_android_destino_lembrar;
 }
 
 // SUPERFICIE 4K. A TCL Smart TV Pro (Android 14) tem painel 3840x2160 mas poe

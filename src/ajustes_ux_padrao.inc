@@ -635,3 +635,5 @@
   1, /* tmdbPosterLocal: Desligado */
   0, /* traducaoFluxoLocal: A partir da posição atual (#1538) */
   1, /* homeRtlLocal: Desligado */
+  0, /* bibFundoLocal: Preto (de fabrica) */
+  0, /* outroCorteLocal: Perguntar */

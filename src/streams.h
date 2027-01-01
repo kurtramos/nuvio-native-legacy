@@ -230,6 +230,9 @@ const Stream *stream_fonte_reproducao(const char *url, const char *cabecalhos);
 int stream_kbps(const Stream *s);
 int stream_kbps_atual(void);   // declared kbps of stream_atual() (0 = unknown)
 void stream_folha_contexto(const char *texto);
+// Frase inteira na linha do contexto, sem o nome na frente; some na abertura
+// seguinte e com qualquer stream_folha_contexto.
+void stream_folha_aviso(const char *texto);
 // O nome do conteudo da lista (titulo do filme ou da serie), para o titulo de
 // cada linha no modo "Do Nuvio" ("Silo  Temporada 2 Episodio 5"). Chamar antes
 // de stream_folha_abrir; vazio cai no nome do addon.
@@ -369,6 +372,13 @@ int  stream_verificar_proxima_vod(int atual, int tentativas, int *conferidas);
 int stream_falha_tem_proxima(const FonteFalhaSessao *sessao, unsigned lista);
 // Com a fonte atual ja perdida, o arquivo adiado tambem serve.
 int stream_falha_tem_saida(const FonteFalhaSessao *sessao, unsigned lista);
+// A fonte `atual` falhou e a fila so tem outro corte? Nao gasta cota. `sessao`
+// NULL = troca comum; o teto de tentativas dela fica com quem chama.
+int stream_resta_outro_corte(const FonteFalhaSessao *sessao, unsigned lista, int atual);
+// O mesmo na troca comum, com add-ons ainda por responder: cabe esperar por eles.
+int stream_outro_corte_por_ora(unsigned lista, int atual);
+// `destino` e de outro corte que `origem` (o guardado, quando ela e a atual)?
+int stream_troca_de_corte(int origem, int destino);
 // Mesmo critério do prazo de abertura, sobre a rota efetiva da política.
 int stream_falha_proxima_sem_perda(const FonteFalhaSessao *sessao, unsigned lista);
 int stream_falha_proxima_mesma(const FonteFalhaSessao *sessao, unsigned lista);
@@ -462,6 +472,18 @@ int  stream_automatico_disponivel(int indice);
 // O player nao conseguiu abrir a fonte; so VOD, nao canais nem simples sonda.
 void stream_vod_falhou(int indice);
 void stream_vod_tocou(int indice);
+// Prova recente de reproducao (streams.c): so no Android, onde foi medida.
+#ifndef NV_PROVA_RECENTE
+#ifdef NV_ANDROID
+#define NV_PROVA_RECENTE 1
+#else
+#define NV_PROVA_RECENTE 0
+#endif
+#endif
+#if NV_PROVA_RECENTE
+void stream_prova_renovar(int indice);   // a fonte segue tocando agora
+void stream_prova_esquecer(void);        // ela falhou ou foi largada
+#endif
 long stream_vod_falhou_ha(int indice);
 int  stream_automatico_excluir(int indice);
 int  stream_automatico_excluida(int indice); // Current-list retry exclusion.

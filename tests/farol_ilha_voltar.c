@@ -134,6 +134,10 @@ GfxTransforma modal21_botao_mover(GfxRect r, const char *rotulo, float f, int li
 }
 void gfx_transforma_por(GfxTransforma t) { (void)t; }
 float gfx_opacidade_grupo = 1.0f;
+float gfx_escala(void) { return 1.0f; }
+void gfx_arte_cover(GfxRect r, GLuint tex, float texAsp, float raioPx, int soTopo, float a) {
+  (void)r; (void)tex; (void)texAsp; (void)raioPx; (void)soTopo; (void)a;
+}
 void gfx_transformar(float ox, float oy, float s, float dx, float dy) { (void)ox; (void)oy; (void)s; (void)dx; (void)dy; }
 void gfx_sem_transformar(void) {}
 GfxRecorteAnt gfx_recorte_dentro(float x, float y, float w, float h) {
@@ -280,6 +284,7 @@ void  desempenho_corpo(int forma, GfxRect r, float a)          { (void)forma; (v
 void  desempenho_corpo_tam(int forma, float *w, float *h)      { (void)forma; if (w) *w = 0; if (h) *h = 0; }
 int   desempenho_forma(void)                                   { return DS_DESLIGADO; }
 void  desempenho_linha(int forma, float x, float yc, float a)  { (void)forma; (void)x; (void)yc; (void)a; }
+void  desempenho_linha_tv(int f, float e, float x, float yc, float a) { (void)f; (void)e; (void)x; (void)yc; (void)a; }
 float desempenho_linha_w(int forma)                            { (void)forma; return 0.0f; }
 void  menu_avatar(float x, float y, float size, float alpha)   { (void)x; (void)y; (void)size; (void)alpha; }
 void menu_avatar_perfil(float x, float y, float size, float alpha) { menu_avatar(x, y, size, alpha); }

@@ -93,6 +93,8 @@ extern int ajustes_guia_transparente(void);
 #include "tex_cache.h"
 #include "anim.h"
 #include "layout.h"
+#define NV_TXT_TELA
+#include "escala.h"     /* so o guia rapido da TV liga o fator (TXT_INI) */
 #include "segurar.h"
 #include "idioma.h"
 #include "m3uchaves.h"
@@ -138,8 +140,8 @@ extern int ajustes_guia_transparente(void);
 // direita) e o video, que se mexe, nao precisa de leitura: e o olho que vai
 // ate ele. Com o preview a esquerda o titulo do programa caia no meio da
 // tela, longe da coluna de canais da grade, que e onde a pessoa esta.
-#define G_AREA_X   NV_MARGEM_X
-#define G_AREA_W   (NV_TELA_W - 2.0f * NV_MARGEM_X)
+#define G_AREA_X   96.0f
+#define G_AREA_W   (NV_TELA_W - 2.0f * 96.0f)
 #define G_AREA_DIR (G_AREA_X + G_AREA_W)
 static int gRetrato(void) {
 #ifdef NV_TOUCH_UI
@@ -1062,7 +1064,10 @@ static void favAplicar(void) {
 }
 
 static void vistaMontar(void);
+static unsigned favRevisao;   /* sobe quando a pessoa marca ou tira um favorito */
+unsigned guia_favoritos_revisao(void) { return favRevisao; }
 static void favAlternar(GCanal *c) {
+  favRevisao++;
   int raiz = varianteRaiz((int)(c-canais)), i, tinha = 0;
   for (int j = 0; j < nCanais; j++) if (varianteRaiz(j) == raiz && favIndiceCanal(&canais[j]) >= 0) tinha = 1;
   if (tinha) {
@@ -4041,6 +4046,33 @@ static void canalParaItem(const GCanal *c, CatItem *dst);
 // O mesmo id pode pertencer a mais de um publicador. Com uma origem
 // explicita, consulte o indice ate encontra-la e nunca aceite a primeira
 // linha de outra fonte. Dados antigos sem base preservam a busca por id.
+/* Passada pela lista inteira (guia_lote): se a fonte esta ligada e se a categoria esta
+ * oculta valem para todos os canais delas, e recalcular por canal pesava. So o fio de
+ * desenho, e nada muda no meio da passada. */
+static int loteAtivo, loteCatCap;
+static signed char loteFonte[G_MAX_LTV], *loteCat;
+void guia_lote(int ligar) {
+  loteAtivo = 0;
+  if (!ligar) return;
+  if (nCats > loteCatCap) {
+    signed char *novo = realloc(loteCat, (size_t)nCats);
+    if (!novo) return;
+    loteCat = novo; loteCatCap = nCats;
+  }
+  memset(loteFonte, -1, sizeof loteFonte);
+  if (loteCat) memset(loteCat, -1, (size_t)loteCatCap);
+  loteAtivo = 1;
+}
+static int fonteAtivaLote(int f) {
+  if (!loteAtivo || f < 0 || f >= nLtvF) return fonteAtiva(f);
+  if (loteFonte[f] < 0) loteFonte[f] = fonteAtiva(f) != 0;
+  return loteFonte[f];
+}
+static int categoriaOcultaLote(int cat) {
+  if (!loteAtivo || cat < 0 || cat >= nCats) return categoriaOculta(cat);
+  if (loteCat[cat] < 0) loteCat[cat] = categoriaOculta(cat) != 0;
+  return loteCat[cat];
+}
 static GCanal *canalPorIdBase(const char *id, const char *base) {
   if (!id || !*id) return NULL;
   unsigned slot = canalIndiceCap ? ltv_hash(id) & (canalIndiceCap - 1) : 0;
@@ -4048,7 +4080,7 @@ static GCanal *canalPorIdBase(const char *id, const char *base) {
     int i = canalIndiceCap ? canalIndice[slot] - 1 : k;
     if (i < 0) break;
     if (!strcmp(canais[i].id, id) && (!base || !*base || !strcmp(canais[i].base, base)) &&
-        fonteAtiva(canais[i].fonte)) return &canais[i];
+        fonteAtivaLote(canais[i].fonte)) return &canais[i];
     if (canalIndiceCap) slot = (slot + 1) & (canalIndiceCap - 1);
   }
   return NULL;
@@ -8987,7 +9019,7 @@ static int vizinhoLista(int *l, int *c, int dir) {
 // que da, dois de cada lado. O canal no ar tem a barra na cor de realce.
 #include "guia_rapido.inc"
 static void desenharBanda(float a, Uint32 agora) {
-  if (layout_tv_ativo()) { grDesenhar(a, agora); return; }
+  if (layout_tv_ativo()) { TXT_INI(); grDesenhar(a, agora); TXT_FIM(); return; }
   time_t agoraT = time(NULL);
   time_t iniAlvo = janelaIni(agoraT);
   time_t tFoco = fabsf(tempoDesloc()) >= 1.0f ? iniAlvo + 10 * 60 : agoraT;
@@ -9842,7 +9874,7 @@ void guia_desenhar(Uint32 agora) {
         msgY = 560.0f;
       }
       TxtLinha t = txt_linha_corta_bruta(TXT_BODY, msg, 200, 202, 210, 255,
-                                   NV_TELA_W - 2 * NV_MARGEM_X);
+                                   NV_TELA_W - 2 * 96.0f);
       txt_desenhar_alpha(t, G_AREA_X, msgY, a);
     }
   }
@@ -10012,7 +10044,7 @@ int guia_fonte_alternar(int i){
 int guia_canal_campos(int i, const char **id, const char **nome, const char **logo,
                       const char **cat, const char **base) {
   if (i < 0 || i >= nCanais) return 0;
-  if(!varianteVisivel(i)||!fonteAtiva(canais[i].fonte)||categoriaOculta(canais[i].cat)||!gLiberado(&canais[i]))return 0;
+  if(!varianteVisivel(i)||!fonteAtivaLote(canais[i].fonte)||categoriaOcultaLote(canais[i].cat)||!gLiberado(&canais[i]))return 0;
   int ok = guia_canal_regra_campos(i,id,nome,logo,cat,base);
   if (nome) *nome = canalNome(&canais[i]);
   return ok;

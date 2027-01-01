@@ -63,6 +63,9 @@ int fontefalha_lista_parcial(const FonteFalhaSessao *s) { return s && parcial; }
 int stream_falha_tem_proxima(const FonteFalhaSessao *s, unsigned g) { (void)s; (void)g; return 1; }
 int stream_falha_tem_saida(const FonteFalhaSessao *s, unsigned g) { (void)s; (void)g; return 1; }
 static void player_voltar_a_esperar(void) { failed = 0; }
+static int resta;   // so outro corte na fila: a troca segue e la vira pergunta
+static int restaOutroCorte(void) { return resta; }
+static int esperarOutroCorte(void) { return 0; }
 static int pedirProximaFonteVOD(int i, int motivo) { (void)i; assert(!motivo); requested++; return 1; }
 static int nv_res_tem(const char *s, const char *part) { return strstr(s, part) != NULL; }
 static int searching, waited;
@@ -73,6 +76,8 @@ static int esperarOutrosAddons(int i) { (void)i; if (!searching) return 0; waite
 // guardada ou a preferida) e a sessao de partes no app (PF_NADA fora dela).
 static int fonteEscolhida, parteFase;
 enum { PF_NADA = 0 };
+#define player_inicio_motivo(m) ((void)0)
+#define player_inicio_folha() ((void)0)
 #include "decision.c"
 
 static void reset(void) {
@@ -106,6 +111,9 @@ int main(void) {
   reset(); searching = 1; durFonteAtualizar(27, 100); tentarProximaFonteVOD();
   assert(waited == 1 && !requested && fonteVODAutomatica && !failed);
   searching = 0;
+  reset(); resta = 1; durFonteAtualizar(27, 100); tentarProximaFonteVOD();
+  assert(requested == 1 && fonteVODAutomatica && !failed);
+  resta = 0;
   n = 5;
   reset(); kept = 1; durFonteAtualizar(90, 100);
   assert(!stopped && !failed && comVideo && !durFonteForaCache && !durFonteSkipEm);

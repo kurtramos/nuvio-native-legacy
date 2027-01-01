@@ -12811,6 +12811,9 @@ static void em_v335(void) {
   pcDisco(43.0f, 26.0f, 2.4f, PC_C(NV_C_GLASS_FG), 1.0f);
   pcDisco(49.0f, 26.0f, 2.4f, PC_C(NV_C_GLASS_FG), 1.0f);
 }
+static void em_v335(void) {
+  pcIcone("aj_hand", 20.0f, 8.0f, 24.0f, PC_C(NV_C_GLASS_FG), 1.0f);
+}
 static void em_v336(void) {
   pcRet(5.0f, 8.0f, 16.0f, 24.0f, 2.0f, PC_C(NV_C_GLASS_FG), 0.5f);
   pcRet(24.0f, 8.0f, 16.0f, 24.0f, 2.0f, PC_C(NV_C_GLASS_FG), 1.0f);
@@ -13800,13 +13803,15 @@ static const struct { short op, em; const char *valor; } VALORES_EM[] = {
   { AJ_SENSE_BYOK_PROVEDOR, 438, "OpenAI" },
   { AJ_SENSE_BYOK_PROVEDOR, 439, "Claude" },
   { AJ_SENSE_BYOK_PROVEDOR, 171, "Groq" },
-  { AJ_PLR_BOTOES_LADO, 440, "Direita" },
-  { AJ_PLR_BOTOES_LADO, 441, "Esquerda" },
-  { AJ_PLR_INFO_POS, 442, "Ao lado" },
-  { AJ_PLR_INFO_POS, 443, "Acima" },
+  { AJ_PLR_BOTOES_LADO, 439, "Direita" },
+  { AJ_PLR_BOTOES_LADO, 440, "Esquerda" },
+  { AJ_PLR_INFO_POS, 441, "Ao lado" },
+  { AJ_PLR_INFO_POS, 442, "Acima" },
+  { AJ_OUTRO_CORTE, 243, "Perguntar" },
+  { AJ_OUTRO_CORTE, 443, "Manual" },
   { AJ_BUSCA_CELULAR, 243, "Perguntar" },
-  { AJ_BUSCA_CELULAR, 397, "Sempre" },
-  { AJ_BUSCA_CELULAR, 431, "Nunca" },
+  { AJ_BUSCA_CELULAR, 396, "Sempre" },
+  { AJ_BUSCA_CELULAR, 430, "Nunca" },
   { AJ_CARTAO_FORMA, 444, "Pôsteres" },
   { AJ_CARTAO_FORMA, 445, "Rico" },
   { AJ_CARTAO_FORMA, 446, "Pôster grande" },

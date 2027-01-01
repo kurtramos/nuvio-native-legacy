@@ -48,7 +48,13 @@
 #include "audioinfo.h"
 #include "video_faixa_rotulo.h"
 #include "video_reconexao.h"
+#if NV_QUALIDADE_ADAPTAVEL
+#include "qualadapt.h"
+#include "redesaude.h"
+#include "redesonda.h"
+#endif
 #include "video_android_avoffset.h"
+#include "destinoconferido.h"
 #include "farolprodutor.h"
 #include "idioma.h"
 #include "linguas.h"
@@ -123,6 +129,7 @@ static jmethodID mMudo;
 // aplica fracao/10000 da duracao do CONTAINER antes do primeiro quadro.
 static jmethodID mAbrirRetomada, mAbrirPausada;
 static jmethodID mPreparar, mPrepararProximo, mPrepararEstado, mCancelarPreparo, mAbrirPreparada;
+static jmethodID mDestinoConferido, mDestinoEsquecer;
 static jmethodID mPararMantendoPreparo;
 static unsigned preparoAdotar;
 // F07 (optional, like abrirPosicao): cache(mb) and ganho(pct). A shell without
@@ -144,6 +151,13 @@ static int qualMaxPedida, qualEnviada;
 // Legacy+ step 3 (opcional): som(int[]) -- equalizador, reforco, normalizacao
 // e pular silencio da reproducao que abre (som.h).
 static jmethodID mSom, mRecorte;
+#if NV_QUALIDADE_ADAPTAVEL
+static jmethodID mSegurarCarga;
+// Tempo do arquivo -> tempo do player: so difere na versao menor.
+#define NV_PLAYER_MS(ms) ((ms) - qa_correcao_ms() > 0 ? (ms) - qa_correcao_ms() : 0)
+#else
+#define NV_PLAYER_MS(ms) (ms)
+#endif
 // Audio from another source (AudioDeOutraFonte.kt; optional as a set): a shell
 // without them never registers the track reader, and the menus stay hidden.
 static jmethodID mOutroAudio, mDoadorAjustar, mDoadorSondar, mDoadorSondaResultado, mDoadorSondaCancelar,
@@ -224,6 +238,14 @@ static int resolverMetodosEm(JNIEnv *env, jclass cls) {
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSom = NULL; }
   mRecorte = (*env)->GetStaticMethodID(env, cls, "definirRecorte", "(Ljava/lang/String;JJ)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mRecorte = NULL; }
+#if NV_QUALIDADE_ADAPTAVEL
+  mSegurarCarga = (*env)->GetStaticMethodID(env, cls, "segurarCarga", "(I)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mSegurarCarga = NULL; }
+#endif
+  mDestinoConferido = (*env)->GetStaticMethodID(env, cls, "destinoConferido", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDestinoConferido = NULL; }
+  mDestinoEsquecer = (*env)->GetStaticMethodID(env, cls, "destinoEsquecer", "(Ljava/lang/String;)V");
+  if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mDestinoEsquecer = NULL; }
   mPreparar = (*env)->GetStaticMethodID(env, cls, "preparar", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); mPreparar = NULL; }
   mPrepararProximo = (*env)->GetStaticMethodID(env, cls, "prepararProximo", "(Ljava/lang/String;Ljava/lang/String;IIIIILjava/lang/String;I)V");
@@ -485,6 +507,24 @@ Java_space_nuvio_nativelegacy_NvPlayer_nativePartidaKbps(JNIEnv *env, jclass cls
   return (jint)kbps;
 }
 
+// stream_cdn_lembrar no Android (android.c liga). Fio da verificacao, sem JNI.
+void video_android_destino_lembrar(const char *orig, const char *fim, const char *cab, uint64_t sessao) {
+  (void)sessao;   // a mesma URL com os mesmos cabecalhos ja e da mesma conta
+  destinoGuardar(orig, fim, cab, nv_ticks64());
+}
+// Antes de abrir ou preparar `url`: o player comeca no CDN que a verificacao
+// acabou de ver. Falhar aqui so custa o redirecionamento de sempre.
+static void destinoEntregar(JNIEnv *env, const char *url, const char *cab, jstring u, jstring c) {
+  char *fim = mDestinoConferido ? destinoTomar(url, cab, nv_ticks64()) : NULL;
+  jstring f;
+  if (!fim) return;
+  f = paraJString(env, fim);
+  free(fim);
+  if (f && !(*env)->ExceptionCheck(env)) (*env)->CallStaticVoidMethod(env, gCls, mDestinoConferido, u, c, f);
+  if (f) (*env)->DeleteLocalRef(env, f);
+  fimChamada(env);
+}
+
 static int precarregarVideo(const char *url, const char *cab, double segundos,
                             double pct, int buffer, int cacheMb, unsigned token,
                             const char *idiomaAudio, int kbps, int proximo) {
@@ -510,6 +550,7 @@ static int precarregarVideo(const char *url, const char *cab, double segundos,
     if (a) (*env)->DeleteLocalRef(env, a);
     fimChamada(env); return 0;
   }
+  destinoEntregar(env, url, cab, u, c);
   (*env)->CallStaticVoidMethod(env, gCls, metodo, u, c, (jint)inicioMs,
       (jint)fracao, (jint)token, (jint)buffer, (jint)cacheMb, a, (jint)kbps);
   ok = !(*env)->ExceptionCheck(env);
@@ -1465,6 +1506,16 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeFaixasFim(JN
   int releitura = (nAudio || nLeg) && !nNovasL && nLeg;
   int i, nA = 0, nD = 0, sel = -1;
   (void)env; (void)cls;
+#if NV_QUALIDADE_ADAPTAVEL
+  // Os menus seguem com as faixas do arquivo; a menor so tem uma.
+  if (qa_ativa()) {
+    printf("[qualidade] a versao menor tem %d audio (%s, %d canais) e %d legenda\n", nNovasA,
+           nNovasA ? novasA[0].codec : "", nNovasA ? novasA[0].canais : 0, nNovasL);
+    fflush(stdout);
+    nNovasA = nNovasL = 0;
+    return;
+  }
+#endif
   // Only the audio list changed hands (-2 another file's tracks, -3 this
   // file's again): nothing to choose, the subtitles stay.
   if (selLeg == -2 || selLeg == -3) {
@@ -1574,6 +1625,9 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativePos(JNIEnv *
       pthread_mutex_unlock(&travaRetomada);
       return;   // a tick queued before the seek ran: the old place
     }
+#if NV_QUALIDADE_ADAPTAVEL
+    if (conhecida && !live) ms += qa_correcao_ms();
+#endif
     posMs = posNativoMs = !conhecida || ms < 0 ? 0 : ms > INT_MAX ? INT_MAX : (int)ms;
     pthread_mutex_lock(&travaAmostra);
     posAmostraMs = posMs; posAmostraEm = nv_ticks64();
@@ -1673,6 +1727,9 @@ void video_informacoes(VideoInfo *s) {
   pthread_mutex_unlock(&travaStats);
 }
 static RedeFit redeFit;
+#if NV_QUALIDADE_ADAPTAVEL
+static int qaVazaoKbps = -1;   // do ultimo segundo, com travaStats
+#endif
 static int statsValido, redeMinMs = -1, redeMaxMs = -1, redeMaxMb = -1;
 static double redeMbps = -1;
 JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStats(JNIEnv *env, jclass cls,
@@ -1699,6 +1756,13 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeStats(JNIEnv
   statsAndroid.quadros = quadros;
   snprintf(statsAndroid.host, sizeof statsAndroid.host, "%s", h);
   statsValido = 1;
+#if NV_QUALIDADE_ADAPTAVEL
+  { static long long antes; static Uint32 em;
+    Uint32 agora = SDL_GetTicks(), dt = agora - em;
+    qaVazaoKbps = carregando && bytes >= antes && antes >= 0 && dt >= 500 && dt < 3000
+      ? (int)((bytes - antes) * 8 / dt) : -1;
+    antes = bytes; em = agora; }
+#endif
   sinal = redeFit.sinal;
   redeMinMs = minMs; redeMaxMs = alvoMs; redeMaxMb = alvoMb;
   redeFit.semImagem = !tocandoDesde;   // windows before playback started are not judged
@@ -1963,7 +2027,12 @@ JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeEvento(JNIEn
 #endif
   if (interno && tipo == EV_BUFFER) acaoMs = SDL_GetTicks();   // the quiet seek's own buffering: not a network stall
   switch (tipo) {
-    case EV_PRONTO:  if (!prontoLoad) marco("video: pronto (android)"); durMs = a; prontoLoad = 1; break;
+    case EV_PRONTO:  if (!prontoLoad) marco("video: pronto (android)");
+#if NV_QUALIDADE_ADAPTAVEL
+      if (!qa_ativa() || durMs <= 0)
+#endif
+      durMs = a;
+      prontoLoad = 1; break;
     case EV_TOCANDO:
       if (!tocandoVisto) {
         tocandoDesde = SDL_GetTicks();
@@ -2050,8 +2119,20 @@ int  video_iniciar_auto(void) { return video_iniciar(); }
 int  video_registro_negado(void) { return 0; }
 
 // Abre urlAtual no Kotlin. Serve a fonte nova e ao recarregar da reconexao.
+#if NV_QUALIDADE_ADAPTAVEL
+static const QaHost qaHost;
+static int qaPlayerMs = -1;      // o ponto exato que foi aquecido
+static double qaReabrindo = -1;  // o alvo, enquanto o player reabre
+#endif
 static int abrirSessao(int inicioMs, int fracao) {
   unsigned preparado = preparoAdotar;
+#if NV_QUALIDADE_ADAPTAVEL
+  const char *menor = qa_url_player();
+  int faixasA = nAudio, faixasL = nLeg, faixaA = audioAtual, faixaL = legAtual, durArquivo = durMs;
+  if (qaPlayerMs >= 0) inicioMs = qaPlayerMs;
+  else if (menor && inicioMs > 0) { qa_buscou(inicioMs / 1000.0); inicioMs = NV_PLAYER_MS(inicioMs); }
+  qaPlayerMs = -1;
+#endif
   preparoAdotar = 0;
   JNIEnv *env;
   superficieEstavel = 0; prontoLoad = primeiroQuadro = falhou = terminou = tocando = seekDesistiu = 0;
@@ -2072,8 +2153,15 @@ static int abrirSessao(int inicioMs, int fracao) {
   memset(&infoAndroid, 0, sizeof infoAndroid);
   redeMbps = -1; redeMinMs = redeMaxMs = redeMaxMb = -1;
   memset(&redeFit, 0, sizeof redeFit); redeKbps = playerSessao ? fonteKbpsSessao : 0;
+#if NV_QUALIDADE_ADAPTAVEL
+  if (menor) redeKbps = qa_kbps();
+  qaVazaoKbps = -1;
+#endif
   pthread_mutex_unlock(&travaStats);
   nAudio = nLeg = 0; audioAtual = 0; legAtual = -1; legAte = 0;
+#if NV_QUALIDADE_ADAPTAVEL
+  if (menor) { nAudio = faixasA; nLeg = faixasL; audioAtual = faixaA; legAtual = faixaL; durMs = durArquivo; }
+#endif
   nNovasA = nNovasL = 0; listaDoador = 0;
   publicarFaixaAtraso();
   prevista = 0;
@@ -2122,6 +2210,10 @@ static int abrirSessao(int inicioMs, int fracao) {
     // TorBox burn-in (tbqueima.h): the player reads TorBox's playlist (its
     // token is in the URL, no add-on headers); urlAtual stays the original.
     const char *tbu = tbq_url_player();
+#if NV_QUALIDADE_ADAPTAVEL
+    // O endereco da versao menor e do provedor: nao leva os cabecalhos da fonte.
+    if (!tbu) tbu = menor;
+#endif
     jstring u = paraJString(env, tbu ? tbu : nv_media_url(urlAtual));
     jstring c = u && !(*env)->ExceptionCheck(env) ? paraJString(env, tbu ? "" : cabecalhos) : NULL;
     if (!u || !c) {
@@ -2131,6 +2223,7 @@ static int abrirSessao(int inicioMs, int fracao) {
       if (preparado) video_precarregar_cancelar(preparado);
       falhou = 1; return 0;
     }
+    destinoEntregar(env, urlAtual, cabecalhos, u, c);
     // abrirPosicao also when starting at 0: it is how the Kotlin side learns
     // this session's generation (StreamFit passive telemetry). At 0 the
     // resume state stays -1, exactly as the plain abrir path left it.
@@ -2261,6 +2354,11 @@ int video_tocar_retomada(const char *u, double segundos, double pct) {
 #else
   if (playerSessao && !limited && !player_eh_canal()) audioext_inicio_reproducao(urlAtual);
   doaPedidoVisto = audioext_pedido_geracao(); doaVersao = 0;
+#if NV_QUALIDADE_ADAPTAVEL
+  qa_ligar(&qaHost, NV_QUALIDADE_ADAPTAVEL);
+  qa_abrir(playerSessao && !limited && !player_eh_canal() ? fonte : NULL, urlAtual, cabecalhos);
+  qaPlayerMs = -1; qaReabrindo = -1;
+#endif
   return abrirSessao(inicioMs, fracao);
 #endif
 }
@@ -2324,7 +2422,78 @@ int video_tocar_trailerio(const char *url, int hls) {
   return video_tocar(url);
 }
 
+#if NV_QUALIDADE_ADAPTAVEL
+
+// --- QUALIDADE ADAPTAVEL (qualadapt.h): o lado do player ------------------------
+static unsigned qaToken;
+static int qaPreparar(const char *url, int ms, int kbps) {
+  const char *u = url[0] ? url : urlAtual, *c = url[0] ? "" : cabecalhos;
+  qaToken = player_precarregar_novo_token();
+  // Um quarto de ms: a conta de volta em precarregarVideo trunca.
+  return precarregarVideo(u, c, (ms + 0.25) / 1000.0, 0, bufferPreset, cacheSessao, qaToken,
+                          ling_audio_preferido(), kbps, 1);
+}
+static int qaEstado(void) { return qaToken ? video_precarregar_estado(qaToken) : 0; }
+static void qaCancelar(void) { if (qaToken) video_precarregar_cancelar(qaToken); qaToken = 0; }
+static void qaSegurar(int sim) { if (mSegurarCarga) kInt(mSegurarCarga, sim); }
+// A MESMA sessao da pessoa, outro endereco: a troca e um corte (decoder e
+// superficie novos), curto quando `preparado`.
+static void qaAbrir(int ms, double alvo, int preparado, int audio, int legenda) {
+  int pausado = pausaPedida;
+  if (!qa_ativa()) {
+    reconAudio = audio >= 0 ? audio : listaDoador ? audioProprio : audioAtual;
+    reconLeg = legenda; reconFaixasPend = 1;
+  } else reconFaixasPend = 0;
+  nv_recon_zerar(&recon);
+  reconBuscarMs = -1; recarregarPausa = -1;
+  qaPlayerMs = ms; qaReabrindo = alvo;
+  if (preparado && qaToken) preparoAdotar = qaToken;
+  qaToken = 0;
+  if (abrirSessao(ms, 0) && pausado) video_pausar(1);
+}
+static const QaHost qaHost = { qaPreparar, qaEstado, qaCancelar, qaSegurar, qaAbrir };
+
+static void qaBombear(double pos) {
+  static unsigned respostas; static Uint32 respondeu;
+  Uint32 agora = SDL_GetTicks();
+  QaVista v;
+  if (prontoLoad) qaReabrindo = -1;
+  if (redesonda_respostas() != respostas) { respostas = redesonda_respostas(); respondeu = agora ? agora : 1; }
+  memset(&v, 0, sizeof v);
+  v.agoraMs = nv_ticks64();
+  v.permitido = playerSessao && !player_eh_canal() && !juntos_ativo() && !listaDoador && !doaLigado &&
+                video_taxa_efetiva() == 100 && !xtream_url_limitada(urlAtual);
+  v.pronto = prontoLoad && primeiroQuadro && !falhou;
+  v.tocando = !pausaPedida && !falhou && reconIniciou && !nv_recon_ativa(&recon);
+  v.pos = pos; v.dur = durMs / 1000.0;
+  pthread_mutex_lock(&travaStats);
+  v.vazaoKbps = statsValido ? qaVazaoKbps : -1;
+  v.reservaMs = statsValido && statsAndroid.bufferSeg >= 0 ? (int)(statsAndroid.bufferSeg * 1000) : -1;
+  pthread_mutex_unlock(&travaStats);
+  v.internet = rede_saude_offline() ? 0 : respondeu && agora - respondeu < 20000u ? 1 : -1;
+  v.altura = altura; v.hdr = strcmp((const char *)hdrAtual, "none") != 0 || dvAtual; v.atmos = atmosAtual;
+  v.audio = audioAtual; v.nAudio = nAudio; v.legenda = legAtual;
+  if (audioAtual >= 0 && audioAtual < nAudio) {
+    v.canais = faixaAudio[audioAtual].canais;
+    snprintf(v.idioma, sizeof v.idioma, "%s", faixaAudio[audioAtual].idioma);
+  }
+  qa_bombear(&v);
+}
+#endif
+
 void video_definir_reconexao(int sim) { reconProxima = sim ? 1 : 0; }
+void video_android_destino_esquecer(void) {
+  JNIEnv *env;
+  jstring u;
+  if (!urlAtual[0]) return;
+  destinoEsquecer(urlAtual);
+  if (!mDestinoEsquecer || !(env = ambiente())) return;
+  // So a URL: `cabecalhos` ja pode ser o da fonte que vem depois.
+  u = paraJString(env, nv_media_url(urlAtual));
+  if (u && !(*env)->ExceptionCheck(env)) (*env)->CallStaticVoidMethod(env, gCls, mDestinoEsquecer, u);
+  if (u) (*env)->DeleteLocalRef(env, u);
+  fimChamada(env);
+}
 int video_recarregar(void) {
   int alvo = posNativoMs, pausado = pausaPedida;
   if (!video_ativo() || !prontoLoad || !urlAtual[0] || falhou || terminou ||
@@ -2333,6 +2502,7 @@ int video_recarregar(void) {
   reconAudio = listaDoador ? audioProprio : audioAtual; reconLeg = legAtual; reconFaixasPend = 1;
   reconBuscarMs = -1;
   recarregarPosMs = alvo;
+  video_android_destino_esquecer();   // quem recarrega quer outro caminho
   if (!abrirSessao(alvo, 0)) {
     recarregarPausa = -1;
     if (recon.tentativa) recon.esgotou = 1;
@@ -3468,7 +3638,7 @@ void video_bombear(void) {
       // Cascas antigas podem recusar a posicao de abertura. Nesse caso a
       // mesma sessao recebe o seek, inclusive se a pessoa estava pausada.
       if (recarregarPosMs > 0 && video_retomada_inicial_estado() < 0)
-        kInt(mBuscar, recarregarPosMs);
+        kInt(mBuscar, NV_PLAYER_MS(recarregarPosMs));
       if (recarregarPausa) video_pausar(1);
       recarregarPausa = -1;
     }
@@ -3494,7 +3664,7 @@ void video_bombear(void) {
   // O seek do recarregar sai com o player ja tocando.
   if (reconBuscarMs >= 0 && prontoLoad &&
       (video_retomada_inicial_estado() != 0 || tocando || reconPausado)) {
-    if (video_retomada_inicial_estado() != 1) kInt(mBuscar, reconBuscarMs);
+    if (video_retomada_inicial_estado() != 1) kInt(mBuscar, NV_PLAYER_MS(reconBuscarMs));
     printf("[video] reconexao: retomado em %ds\n", reconBuscarMs / 1000);
     fflush(stdout);
     reconBuscarMs = -1;
@@ -3526,6 +3696,9 @@ void video_bombear(void) {
     int cod;
     char txt[64];
     if (erroTomar(&cod, txt, sizeof txt)) {
+#if NV_QUALIDADE_ADAPTAVEL
+      if (qa_ativa() && qa_erro_menor(rede_saude_offline())) goto fimErro;
+#endif
       int antes = recon.tentativa;
       int rede = erroDeRede(cod);
       // Uma recusa sincrona de reabertura na reconexao ativa ja consumiu o
@@ -3556,8 +3729,14 @@ void video_bombear(void) {
         falhou = 1;
       }
     }
+#if NV_QUALIDADE_ADAPTAVEL
+  fimErro: ;
+#endif
   }
   outraBombear(pos);
+#if NV_QUALIDADE_ADAPTAVEL
+  qaBombear(pos);
+#endif
   if (falhou) recarregarPausa = -1;
   if (nv_recon_vencida(&recon, SDL_GetTicks())) {
     printf("[video] reconectando: alvo %.0fs, tentativa %d\n", recon.alvo, recon.tentativa);
@@ -3587,6 +3766,10 @@ static int soltarDepois;
 void video_android_soltar_depois(int sim) { soltarDepois = sim; }
 void video_parar(void) {
   int estavaAtivo = 0, depois = soltarDepois;
+#if NV_QUALIDADE_ADAPTAVEL
+  qa_abrir(NULL, NULL, NULL);
+  qaReabrindo = -1;
+#endif
   atomic_store_explicit(&partidaGeracao, 0u, memory_order_release);
   soltarDepois = 0;
 #ifdef NV_AND_DOADOR
@@ -3648,7 +3831,10 @@ void video_buscar(double s) {
   // A fala em vigor era da posicao de antes: nao vale no instante novo (o
   // Kotlin tambem descarta os cues adiados, NvPlayer.buscar).
   if (travaLeg) { SDL_LockMutex(travaLeg); legTexto[0] = 0; legAte = 0; SDL_UnlockMutex(travaLeg); }
-  kInt(mBuscar, posMs);
+#if NV_QUALIDADE_ADAPTAVEL
+  qa_buscou(posMs / 1000.0);
+#endif
+  kInt(mBuscar, NV_PLAYER_MS(posMs));
   terminou = 0;
 }
 // `encaixa` = 1: o quadro ENCAIXA no retangulo mantendo a proporcao (tarja),
@@ -3745,6 +3931,9 @@ double video_pos(void) {
   // Reopening clears native position until READY; never publish zero as the
   // resume point to the source-renewal worker during that interval.
   if (recon.tentativa && (!prontoLoad || reconBuscarMs >= 0 || recon.esgotou)) return recon.alvo;
+#if NV_QUALIDADE_ADAPTAVEL
+  if (!prontoLoad && qaReabrindo >= 0) return qaReabrindo;
+#endif
   if (!prontoLoad) return 0;
   // O dreno tardio do experimento nao pode deixar o progresso passar de uma
   // duracao conhecida; sem ajuste o valor e o de sempre.
@@ -4034,6 +4223,10 @@ void video_escolher_audio(int i) {
 #endif
   if (tbq_escolher_audio(i) || tbq_ativo()) return;   // burned: another TorBox stream
   if (i < 0 || i >= nAudio) return;
+#if NV_QUALIDADE_ADAPTAVEL
+  // So o original tem as outras faixas: volta a ele com a escolha.
+  if (qa_ativa()) { if (i != audioAtual) qa_voltar(i, legAtual); return; }
+#endif
   audioAtual = i;
   publicarFaixaAtraso();
   acaoMs = SDL_GetTicks();   // the switch rebuffers: not a network stall
@@ -4119,6 +4312,9 @@ void video_escolher_legenda(int i) {
   // TorBox's burned stream has no subtitle tracks: nothing goes to the player.
   if (tbq_ativo()) { legAtual = -1; return; }
   if (i >= nLeg) return;
+#if NV_QUALIDADE_ADAPTAVEL
+  if (qa_ativa()) { if (i >= 0) qa_voltar(audioAtual, i); return; }
+#endif
   legAtual = i;
   if (travaLeg) { SDL_LockMutex(travaLeg); legTexto[0] = 0; legAte = 0; SDL_UnlockMutex(travaLeg); }
   {

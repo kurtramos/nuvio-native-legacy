@@ -2,6 +2,16 @@
 // Roda dentro do <script> de companion.js: sem crase nem interpolacao aqui.
 export const JS_NOVO = String.raw`
 const N_ICONES = {"arrow-clockwise":"e036","arrow-counter-clockwise":"e038","arrow-line-up":"e066","arrow-square-out":"e5de","arrow-u-up-left":"e08a","balloon":"e76c","bell":"e0ce","bell-ringing":"e5e8","bookmark-simple":"e0ea","broadcast":"e0f2","cards":"e0f8","caret-left":"e138","caret-right":"e13a","check":"e182","check-circle":"e184","circle":"e18a","circle-notch":"eb44","closed-captioning":"e1a4","copy":"e1ca","device-mobile":"e1e0","dots-six-vertical":"eae2","dots-three-vertical":"e208","download-simple":"e20c","export":"eaf0","eye":"e220","eye-slash":"e224","heart":"e2a8","keyboard":"e2d8","list-dashes":"e2f4","lock-key":"e2fe","magnifying-glass":"e30c","music-notes":"e340","notebook":"e34e","paper-plane-right":"e396","pause":"e39e","play":"e3d0","play-circle":"e3d2","plugs-connected":"eb5a","plus-square":"ed4a","power":"e3da","qr-code":"e3e6","receipt":"e3ec","sign-out":"e42a","speaker-high":"e44a","squares-four":"e464","stack":"e466","star":"e46a","television-simple":"eae6","terminal-window":"eae8","users-three":"e68e","wifi-high":"e4ea","wifi-slash":"e4f2","x":"e4f6"};
+// Marca oficial Nuvio (servidor/recomendacoes/admin-web/marca.svg), com os ids
+// prefixados para nao colidir com outros SVG da pagina.
+const N_MARCA = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="652 186 400 440" aria-hidden="true" focusable="false"><defs>' +
+  '<linearGradient id="nmgT" gradientUnits="userSpaceOnUse" x1="760" y1="130" x2="1000" y2="380"><stop offset="0" stop-color="#12F2FF"/><stop offset="1" stop-color="#1B9BFF"/></linearGradient>' +
+  '<linearGradient id="nmgR" gradientUnits="userSpaceOnUse" x1="880" y1="330" x2="1010" y2="560"><stop offset="0" stop-color="#8A3BFF"/><stop offset="1" stop-color="#E24DFF"/></linearGradient>' +
+  '<linearGradient id="nmgL" gradientUnits="userSpaceOnUse" x1="662" y1="240" x2="740" y2="540"><stop offset="0" stop-color="#1E7BFF"/><stop offset="1" stop-color="#5B33F2"/></linearGradient>' +
+  '<linearGradient id="nmgB" gradientUnits="userSpaceOnUse" x1="680" y1="520" x2="760" y2="640"><stop offset="0" stop-color="#4B2BE0"/><stop offset="1" stop-color="#7A3BFF"/></linearGradient>' +
+  '<mask id="nmgM" maskUnits="userSpaceOnUse" x="500" y="0" width="800" height="800"><path d="M662.00 264.96 A76.00 76.00 0 0 1 778.22 200.47 L1007.59 343.51 A76.00 76.00 0 0 1 1007.59 472.49 L778.22 615.53 A76.00 76.00 0 0 1 662.00 551.04 Z" fill="#fff"/><path d="M757.41 346.65 A24.00 24.00 0 0 1 793.67 325.79 L897.81 387.68 A24.00 24.00 0 0 1 898.09 428.78 L795.13 491.86 A24.00 24.00 0 0 1 758.60 471.62 Z" fill="#000"/></mask></defs>' +
+  '<g mask="url(#nmgM)"><polygon points="600,100 1200,100 1020,326 928,404 762,312 650,214" fill="url(#nmgT)"/><polygon points="928,404 1020,326 1200,326 1200,760 777,760 777,512" fill="url(#nmgR)"/><polygon points="650,214 762,312 932,406 777,512 650,563 560,563 560,214" fill="url(#nmgL)"/><polygon points="650,563 777,512 777,760 560,760 560,563" fill="url(#nmgB)"/></g>' +
+  '<path d="M795.00 377.86 A9.00 9.00 0 0 1 808.62 370.13 L859.07 400.27 A9.00 9.00 0 0 1 859.07 415.73 L808.62 445.87 A9.00 9.00 0 0 1 795.00 438.14 Z" fill="#fff"/></svg>';
 // ==== Visual do Companion. Redefine so o desenho: conexao, pareamento, votos,
 // avisos e resenha continuam nas funcoes de companion.js.
 const N_TEXTOS = {
@@ -39,11 +49,12 @@ const nAct = (a) => 'type="button" data-act="' + a + '"';
 const nFaz = (f, v) => 'type="button" data-n="' + f + '"' + (v === undefined ? "" : ' data-v="' + esc(v) + '"');
 const nBot = (rot, at, tipo, icone, f) => '<button class="b ' + (tipo || "") + '" ' + at + '>' + (icone ? ph(icone, f) : "") + esc(rot) + '</button>';
 const nTecla = (icone, rot, at, k, f) => '<button class="r ' + (k || "") + '" ' + at + ' aria-label="' + esc(rot) + '">' + ph(icone, f) + '</button>';
-const nLin = (icone, t, d, at, fim) => {
+const nLinha = (inicio, t, d, at, fim) => {
   const tag = at ? "button" : "div";
-  return '<' + tag + ' class="li" ' + (at || "") + '>' + ph(icone) + '<div><b>' + esc(t) + '</b>' + (d ? '<small>' + esc(d) + '</small>' : "") + '</div>' +
+  return '<' + tag + ' class="li" ' + (at || "") + '>' + inicio + '<div><b>' + esc(t) + '</b>' + (d ? '<small>' + esc(d) + '</small>' : "") + '</div>' +
     (fim || "") + (at && !fim ? ph("caret-right", 0, "seta") : "") + '</' + tag + '>';
 };
+const nLin = (icone, ...args) => nLinha(ph(icone), ...args);
 const nBl = (...x) => { const h = x.join(""); return h ? '<div class="bl">' + h + '</div>' : ""; };
 const nCh = (t, d) => '<div class="ch"><h1>' + esc(t) + '</h1>' + (d ? '<p>' + esc(d) + '</p>' : "") + '</div>';
 const nSecao = (t, d, html, acao) => '<section class="nSecao"><div class="nSecaoTopo"><h2>' + esc(t) + '</h2>' +
@@ -74,6 +85,7 @@ function nTvArte(e, extra) {
 }
 const nTvLisa = (id, x, meio) => '<div id="tv-' + id + '" style="background:#1F2127"><div class="tvc ' + (meio === false ? "" : "m") + '">' + x + '</div></div>';
 document.addEventListener("error", (ev) => {
+  if (ev.target?.dataset?.avatarPerfil) return nErroAvatar(ev.target);
   const id = ev.target?.dataset?.logo;
   if (id && !nSemLogo.has(id)) { nSemLogo.add(id); render(); }
 }, true);
@@ -94,7 +106,7 @@ document.addEventListener("load", (ev) => {
 
 // ---- Estado so do desenho ---------------------------------------------------
 let nSub = "agora", nFolha = "", nTelaAnt = "", nChamadoAnt = null, nUltimo = null;
-let nPega = null, nDeve = false, nVoto = { id: "", snap: null }, nPose = "", nLuz = 0;
+let nPega = null, nDeve = false, nVoto = { id: "", snap: null }, nPose = "", nLuz = 0, nKVisual = -1, nAnimacaoLente = null;
 // Estado so da central de TVs. A lista da conta fica separada por vinculo e
 // e descartada em toda troca de sessao para nao misturar aparelhos.
 let nTvsUi = { conta: { chave: "", lista: null, carregando: false, erro: "", sub: "", em: 0 },
@@ -329,12 +341,12 @@ function nVerTv(s) {
   const guia = nAtivo() && s.tvOnline !== 0 && st.wsStatus === "online" ? nLin("play-circle", G.ajuda, G.rever, nFaz("guia", "rever")) : "";
   const suporte = nMenuSuporte();
   const locais = nSecao(N.nesteCelular, String(tvs.length), nTvsLocaisHtml() +
-    nBot(N.adicionarTv, nFaz("adicionarTv"), "", "plus-square") +
+    nBot(N.adicionarTv, nFaz("adicionarTv"), "pri", "plus-square") +
     '<small class="nAjuda">' + esc(N.adicionarTvSub) + '</small>');
   const largo = nLargo();
   return { k: "tv", esq: nCh(N.tvsTitulo, tvs.length > 1 ? N.tvsSub : N.tvsSubUma) + (largo ? locais : ""), html:
     (largo ? "" : locais) +
-    nTvsContaHtml(false) +
+    nLinhaConta() + nTvsContaHtml(false) +
     (menu ? nSecao(fmt(N.menuDaTv, { n: nome }), N.tvAtivaAgora, menu) : "") +
     nSecao(N.ajustes, "", nBl(av,
       EH_CELULAR && !instalado() ? nLin("device-mobile", T.instalarApp, N.instSub, nAct("instalar")) : "",
@@ -348,15 +360,17 @@ function nVerTv(s) {
 const nNomeAparelho = (id) => nCampo(T.nomeLabel,
   '<input id="' + id + '" maxlength="40" placeholder="' + esc(T.celPadrao) + '" value="' + esc(st.nomeForm) + '">');
 function nVerParear() {
-  return { k: "parear", esq: (st.pareando ? "" : nVoltaTopo(nFaz("guia", "onde"))) + nCh(G.codigo, G.codigoSub), html:
+  return { k: "parear", esq: (st.pareando ? "" : nVoltaTopo(nFaz("guia", nConta ? "oi" : "onde"))) + nCh(G.codigo, G.codigoSub), html:
     '<form id="pairForm" autocomplete="off">' + nDigs("codInput", st.codigoForm, T.codLabel) +
     nNomeAparelho("nomeInput") + nErro(st.erroParear) +
     '<button id="pairBtn" type="submit" class="b pri"' + (st.pareando || st.codigoForm.replace(/\D/g, "").length !== 6 ? " disabled" : "") + '>' + ph(st.pareando ? "circle-notch" : "television-simple", 0, st.pareando ? "gira" : "") + esc(st.pareando ? T.confirmandoTitulo : T.conectarBtn) + '</button></form>' +
-    '<small>' + esc(T.conectarDica) + '</small>' + nFim(nBot(N.lerQr, nFaz("qr"), "", "qr-code"), nBot(N.votarCod, nAct("tab-grupo"), "", "cards")) };
+    '<small>' + esc(T.conectarDica) + '</small>' + nFim(nBot(N.lerQr, nFaz("qr"), "", "qr-code"), st.pareando ? "" : nBotaoEntrar(), nBot(N.votarCod, nAct("tab-grupo"), "", "cards")) };
 }
 const nTvIcone = (id, icone, x) => nTvLisa(id, '<span class="' + (x || "") + '">' + ph(icone, 1) + '</span>');
 function nGuarda(k, icone, t, d, extra, tv) {
-  return { k, tv: tv || nTvIcone(k, icone), warn: true, esq: nCh(t, d), html: extra || "" };
+  // No Duo aberto/mesa o texto e as acoes vao para o painel principal; o
+  // cartao da esquerda fica so com o simbolo do estado.
+  return { k, tv: tv || nTvIcone(k, icone), warn: true, esq: "", html: nCh(t, d) + (extra || "") };
 }
 // O que cada situacao da conexao mostra; null = seguir para a tela normal.
 function nBloqueio(s) {
@@ -397,6 +411,7 @@ function nCamada(e) {
       nBot(T.pronto, nAct("avisos-fechar"), "pri") + nBot(T.avTestar, nAct("avisos-teste"), "", "paper-plane-right") + nBot(T.avDesligar, nAct("avisos-desligar"), "per"));
   }
   if (nFolha === "filme" && nFilme && nOnline()) return nVerFilme();
+  if (nFolha === "nuvio") return nFolhaConta();
   if (nFolha === "tvs-add") return nVerTvsAdicionar();
   if (nFolha === "qr") return nVerQr();
   if (nFolha === "canal") return nFolhaCanal();
@@ -417,6 +432,7 @@ function nFecha() {
   if (st.chamado && nAtivo()) return;
   if (nTvsUi.ocupado === "vincular") return;
   if (st.instalar) { recusarInstalar(); return; }
+  if (nFolha === "nuvio") nCancelarLogin();
   st.ajAvisos = false; nFolha = ""; nFilme = null; nParaCam();
   nTvsUi.alvo = null; nTvsUi.codigo = ""; nTvsUi.erro = ""; nTvsUi.remover = ""; nTvsUi.mostrarCodigo = false; nTvsUi.origem = "";
   render();
@@ -512,6 +528,8 @@ function render() {
   if (!app) return;
   if (nPega) { nDeve = true; return; }
   nSegue();
+  nPintarAcento();
+  if (nLogin && nFolha !== "nuvio") nCancelarLogin();
   if (nOutra && (nPag !== "conta" || !nAtivo() || nAba() !== "tv")) {
     nOutra = null;
     if (nPag === "conta") nPag = "";
@@ -521,20 +539,25 @@ function render() {
   if (!nPodeOuvir() || (nVoz && nTelaVoz !== nTelaTv())) { nVozParar(); nErroVoz = ""; }
   if (nFilme && (!nOnline() || nFolha !== "filme")) { nFilme = null; if (nFolha === "filme") nFolha = ""; }
   const foco = document.activeElement, fId = foco?.id, fAct = foco?.dataset?.act, endereco = $("enderecoLocal")?.value;
+  const lenteAntes = $("lente"), transformAntes = lenteAntes && typeof getComputedStyle === "function" ? getComputedStyle(lenteAntes).transform : "";
   const s = st.snap || { status: "", nomeTv: st.cred?.nomeTv };
-  const v = nVista(s), tv = nTvDe(v), info = statusCabecalho(), aba = nAba(), k = N_ABAS.findIndex((a) => a[0] === aba);
+  const v = nVista(s), tv = nTvDe(v), aba = nAba(), k = N_ABAS.findIndex((a) => a[0] === aba);
   nManterTela(v.k);
   const abas = !!st.cred && !v.semAbas && s.status !== "pendente", camada = nCamada(nEstado()), preso = camada && !st.chamado ? " inert" : "";
-  const quem = (!diarioDoDono(s) && s.perfilNome) || st.cred?.nomeCel || "N", largo = nLargo();
+  const perfil = nTvDaConta() && !diarioDoDono(s) && nPerfisConta.get(nPerfilConta());
+  const quem = String((!diarioDoDono(s) && (s.perfilNome || perfil?.nome || st.cred?.perfilNome)) || st.cred?.nomeCel || "N").trim() || "N", largo = nLargo();
+  const avatar = perfil ? nAvatarConta(perfil) :
+    '<span class="pes p1" aria-hidden="true">' + esc(Array.from(quem)[0].toUpperCase()) + '</span>';
   const corpo = (largo ? "" : v.depois ? v.html + v.esq : v.esq + v.html) + (largo ? v.html : "") + (v.pe || "");
-  pintar(app, '<header id="topo" class="' + (st.cred ? "" : "fora ") + info.cls + '"' + (s.status === "pendente" || v.k === "trocar" ? " inert" : preso) + '><button id="ilha" ' + nFaz("aba", "tv") + '><i class="ponto"></i><b>' + esc(s.nomeTv || st.cred?.nomeTv || T.tvPadrao) + '</b><span id="estado">' + esc(info.txt) + '</span></button>' +
-    '<button id="eu" class="pes p1" ' + nFaz("aba", "diario") + ' aria-label="' + esc(N.diario + ", " + quem) + '">' + esc(quem.trim().slice(0, 1).toUpperCase() || "N") + '</button></header>' +
+  pintar(app, '<header id="topo" class="' + (st.cred ? "" : "fora") + '"' + (s.status === "pendente" || v.k === "trocar" ? " inert" : preso) + '><span id="nMarcaApp">' + N_MARCA + '<span><b>Nuvio</b><span class="nSubMarca">Companion</span></span></span>' +
+    '<button id="eu" ' + nFaz("aba", "diario") + ' aria-label="' + esc(N.diario + ", " + quem) + '">' + avatar + '<span id="nNome">' + esc(quem) + '</span></button></header>' +
     '<section id="tv" class="' + (tv ? "" : "fora ") + (aba === "buscar" ? "baixa" : "") + '" aria-label="' + esc(T.naTvAgora) + '">' + tv + '</section>' +
     '<div id="esq"' + preso + '>' + (largo ? '<div class="padrao" id="e-' + esc(v.k) + '">' + v.esq + '</div>' : "") + '</div>' +
     '<main id="palco"' + preso + '><section class="v ' + (abas ? "" : "semaba") + '" id="v-' + esc(v.k) + '" data-id="' + esc(v.k) + '">' + corpo + '</section></main>' +
     '<nav id="abas" class="' + (abas ? "" : "fora") + '" aria-label="' + esc(N.principal) + '"' + preso + '><i id="lente" style="--k:' + Math.max(0, k) + '"></i>' +
-    N_ABAS.map((a, i) => '<button ' + nFaz("aba", a[0]) + ' class="' + (i === k ? "on" : "") + '"' + (i === k ? ' aria-current="page"' : "") + '>' + ph(a[1], i === k) + esc(N[a[0]]) + '</button>').join("") + '</nav>' +
+    N_ABAS.map((a, i) => '<button ' + nFaz("aba", a[0]) + ' aria-label="' + esc(N[a[0]]) + '" title="' + esc(N[a[0]]) + '" class="' + (i === k ? "on" : "") + '"' + (i === k ? ' aria-current="page"' : "") + '>' + ph(a[1], i === k) + esc(N[a[0]]) + '</button>').join("") + '</nav>' +
     '<div id="camada">' + camada + '</div>');
+  nSincronizaAba(abas, k, transformAntes);
   nTempoPar();
   if (endereco && $("enderecoLocal")) $("enderecoLocal").value = endereco;
   nAcende(v.luz || (nAba() === "agora" || nAba() === "buscar" || nAba() === "juntos" ? (nEstado().titulo ? nEstado() : null) : null));
@@ -545,10 +568,36 @@ function render() {
     else if (fAct) nq('[data-act="' + CSS.escape(fAct) + '"]')?.focus({ preventScroll: true });
   }
 }
+function nSincronizaAba(ativo, k, transformAntes) {
+  if (!ativo || k < 0) { nKVisual = -1; return; }
+  if (nKVisual >= 0 && k !== nKVisual) nAnimaAba(nKVisual, k, transformAntes);
+  nKVisual = k;
+}
+function nAnimaAba(de, para, transformAntes) {
+  const lente = $("lente");
+  if (!lente?.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  nAnimacaoLente?.cancel();
+  // A mudanca de --k tambem dispara a transicao CSS. Cancela-la deixa a mola
+  // do WAAPI conduzir o movimento inteiro, sem um segundo easing por cima.
+  lente.getAnimations?.().forEach((a) => a.cancel());
+  const vertical = ["fechado", "aberto"].includes(document.documentElement.dataset.duo || "");
+  const dist = Math.abs(para - de), meio = de + (para - de) * .55, estica = 1 + Math.min(.18, dist * .045);
+  const tf = (p, escala = 1) => vertical ? "translateY(" + p * 100 + "%) scaleY(" + escala + ")" : "translateX(" + p * 100 + "%) scaleX(" + escala + ")";
+  const animacao = lente.animate([
+    { transform: transformAntes && transformAntes !== "none" ? transformAntes : tf(de), filter: "brightness(1)" },
+    { transform: tf(meio, estica), filter: "brightness(1.1)", offset: .48 },
+    { transform: tf(para), filter: "brightness(1)" }
+  ], { duration: 360 + dist * 40, easing: "cubic-bezier(.2,.85,.25,1)" });
+  nAnimacaoLente = animacao;
+  animacao.addEventListener?.("finish", () => { if (nAnimacaoLente === animacao) nAnimacaoLente = null; }, { once: true });
+}
 function atualizarCabecalho() {
-  const el = $("estado"), info = statusCabecalho();
+  const el = $("nTvStatusAtual");
   if (!el) return;
-  el.textContent = info.txt; $("topo").className = info.cls;
+  const status = nStatusTvAtual(), perfil = nAtivo() ? st.snap?.perfilNome : "";
+  el.textContent = status.detalhe + (perfil ? " · " + fmt(N.perfilTv, { n: perfil }) : "");
+  const tag = $("nTvStatusTag");
+  if (tag) { tag.textContent = status.rotulo; tag.className = "nTag " + status.cls; }
 }
 
 // ---- Toques e gestos --------------------------------------------------------
@@ -707,7 +756,10 @@ function nMede() {
   // O Safari do Duo pode ampliar o layout ate a borda por baixo da barra lateral.
   if (nMede.w !== w) document.documentElement.style?.setProperty("--janela", w + "px");
   nMede.w = w;
-  const toque = !!window.matchMedia?.("(pointer: coarse)").matches;
+  // O PWA do Duo pode reportar ponteiro fine; ai os pontos de toque provam a
+  // tela de toque. So em aparelho da Apple: notebook com toque nao e Duo.
+  const toque = !!window.matchMedia?.("(pointer: coarse)").matches ||
+    ((navigator.maxTouchPoints || 0) > 0 && /iPhone|iPad|Macintosh/.test(navigator.userAgent || ""));
   const p = !toque ? "" : w > h ? (w >= 600 && (h >= 480 || w >= 650 && h >= 300) ? "aberto" : "") : w >= 600 ? "mesa" : w >= 440 && w / h > 0.6 ? "fechado" : "";
   if (p === nPose) return;
   nPose = p;

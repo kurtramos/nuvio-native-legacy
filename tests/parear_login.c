@@ -216,3 +216,8 @@ int main(void) {
 }
 const char *sessao_codigo_curto(void) { return ""; }
 void sessao_login_novo_codigo(void) {}
+
+// Escala da tela (gfx.c): neste teste a interface fica em 100%.
+void gfx_escala_sair(float anterior) { (void)anterior; }
+float gfx_escala_tela_txt(void) { return 1.0f; }
+float gfx_escala_txt_entrar(void) { return 1.0f; }

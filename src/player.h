@@ -9,6 +9,7 @@ int player_modo_canal_usado(void);
 // VideoLegendaEstilo vem daqui: o estilo da legenda e guardado nas
 // preferencias do player, mas quem o define e o modulo de video.
 #include "video.h"
+#include "playmotivo.h"
 #include "catalogo.h"
 #include "farolerro.h"
 #include "player_recuperacao.h"
@@ -28,12 +29,23 @@ void player_abrir(int indiceCatalogo, const char *url);
 unsigned player_aberturas_diretas(void);
 // A chamada imediatamente anterior à abertura identifica uma intenção nova.
 // As tentativas automáticas não repetem o pedido nem reiniciam o cronômetro.
-typedef enum { PLR_INICIO_ASSISTIR, PLR_INICIO_RETOMAR, PLR_INICIO_PROXIMO } PlrEntrada;
+typedef enum { PLR_INICIO_ASSISTIR, PLR_INICIO_RETOMAR, PLR_INICIO_PROXIMO,
+               PLR_INICIO_EPISODIO, PLR_INICIO_SALA, PLR_INICIO_BIBLIOTECA,
+               PLR_INICIO_GUIA, PLR_INICIO_REPARO } PlrEntrada;
 void player_inicio_pedido(Uint32 inicio, PlrEntrada entrada, int preparado, int emCurso);
 void player_inicio_cancelar(void);
 void player_inicio_conferencia(int conferindo);
 void player_inicio_falha(void);
 void player_inicio_decisao(int parcial);
+// Medicao do Play (playmotivo.h): nada disto muda a reproducao.
+void player_inicio_manter(void);   // a proxima reabertura continua a mesma intencao
+void player_inicio_soltar(void);   // a reabertura falhou: conclui a observacao
+void player_inicio_saida(PlaySaida s);
+void player_inicio_folha(void);
+void player_inicio_motivo(PlayMotivo m);
+#if NV_QUALIDADE_ADAPTAVEL
+void player_inicio_qualidade(PlayMotivo m);   // motivo e carga nova, antes de reabrir
+#endif
 // A3: o logo e o Play do detalhe neste quadro; a abertura que comeca logo
 // depois parte deles (o logo vai ao centro, o Play vira o anel).
 void player_morph_de(GfxRect logo, GfxRect play);
@@ -91,6 +103,13 @@ int  player_aviso_duracao_ativo(void);
 int  player_duracao_divergente_aberta(void);
 int  player_duracao_divergente_info(double *realSeg, double *esperadaSeg, double *diffPct);
 void player_duracao_divergente_responder(int manter);
+
+// "So resta outro corte", com o player esperando sem fonte (resolverOutroCorte
+// em app.c). A pergunta nao tem prazo; a resposta sai uma vez.
+enum { PLR_OUTRO_CORTE_NADA = 0, PLR_OUTRO_CORTE_AUTOMATICO, PLR_OUTRO_CORTE_MANUAL, PLR_OUTRO_CORTE_VOLTAR };
+int  player_outro_corte_perguntar(void);   // 0 = nao da para perguntar agora
+int  player_outro_corte_aberta(void);
+int  player_outro_corte_resposta(void);
 
 // Superficie de audio negociada (Bitstream / MAT / PCM) respeitando o gate por codec.
 int  player_audio_superficie(void);
@@ -235,6 +254,7 @@ void player_desistir_video(void);
 // `titulo` substitui "Nao foi possivel abrir a fonte" e `dica` a linha de
 // baixo. Os dois ja traduzidos; "" ou NULL mantem a frase generica.
 void player_erro_fonte_motivo(const char *titulo, const char *dica);
+void player_erro_fonte_corrigir(const char *titulo, const char *dica);
 // Aviso curto no alto da tela do player (a mesma pilula do modo de aspecto),
 // por `ms`. Some sozinho; a sessao nova do player apaga o que estiver de pe.
 void player_toast(const char *texto, unsigned ms);
@@ -316,6 +336,7 @@ double player_posicao_filme_seg(void);
 // e atraso do usuario ja aplicados. Nao somar offsets novamente.
 double player_posicao_legenda_efetiva(void);
 int   player_pausado(void);
+int   player_vai_tocar(void);   // tocando, ou parado so ate a fonte nova responder (volta sozinho)
 // Rever um trecho do canal, `atrasS` segundos atras, no que a TV guardou; 0 = ao vivo.
 // Devolve 0 quando nao ha gravacao que chegue la.
 int   player_canal_rever(int atrasS);
@@ -340,6 +361,9 @@ void player_definir_fonte(const char *url);
 // quando a sessao foi iniciada com "Assistir do comeco". Chamar antes de parar.
 // Zero e um ponto valido (a pessoa voltou ao inicio), nao retomada ausente.
 void player_definir_retomada_fonte(double segundos);
+// Guarda da fonte curta (0 = nenhuma): ler antes de reabrir, repor no mesmo titulo.
+double player_ponto_recusado(void);
+void player_repor_ponto_recusado(double seg);
 // Alvo da troca antes de o player aplicar a retomada. -1 se nao ha alvo pendente.
 double player_retomada_fonte_pendente(void);
 // Antes de uma recuperacao automatica. Se o VOD da TV ja tocou, a espera
@@ -436,6 +460,9 @@ void player_som_platina_liberar(void);
 void player_som_platina_encerrar(void);
 // Manual source replacement saves resume position without marking watched.
 void player_encerrar_fonte(void);
+#ifdef NV_ANDROID
+void player_fonte_largada(void);   // falhou ou foi trocada: nada dela serve a proxima abertura
+#endif
 // VOD na ilha: pausa antecipada durante a saida, conserva somente com ack,
 // depois retoma o mesmo IMDb/episodio sem reabrir fonte ou buscar posicao.
 void player_preparar_retencao(void);

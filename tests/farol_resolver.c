@@ -468,6 +468,7 @@ float gfx_escala(void) { return 1.0f; }
 float gfx_escala_entrar(void) { return 1.0f; }
 void gfx_escala_sair(float a) { (void)a; }
 float gfx_escala_txt(void) { return 1.0f; }
+float gfx_escala_tela_txt(void) { return 1.0f; }
 float gfx_escala_txt_entrar(void) { return 1.0f; }
 int ponteiro_ativo(void) { return 0; }
 void ponteiro_alvo(float x, float y, float w, float h, PonteiroFn fo, PonteiroFn at, int a, int b) { (void)x; (void)y; (void)w; (void)h; (void)fo; (void)at; (void)a; (void)b; }
@@ -636,6 +637,8 @@ int cat_indice_reabrir(int idx, const CatItem *copia) {
 }
 
 // Inclui os trechos REAIS de producao extraidos de src/player.c e src/app.c.
+static char pfUrl[1];   // ponto pela legenda: desligado aqui
+static void pfSair(void) {}
 #include "farol_prod_bridge.inc"
 
 #ifndef FAROL_BRIDGE_TEM_TENTATIVA

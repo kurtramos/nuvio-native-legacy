@@ -22,6 +22,7 @@
 #include "assperf.h"   // ass_novo_registrar: a chave do motor ASS mora aqui
 #include "assrender.h" // assrender_aplicar_invalidacao na troca do motor
 #include "modonoite.h"
+#include "padrao_nuvio.h"
 #include "pecatv.h"
 #ifdef NV_IOS
 #include "ios.h"
@@ -1331,6 +1332,10 @@ typedef enum {
   // que ficou para tras no mesmo ritmo. LOCAL, append-only.
   AJ_TRAD_FLUXO,
   AJ_HOME_RTL,   // #260: local, append-only
+  AJ_BIB_FUNDO,  // PR 13b: Fundo da Biblioteca (0=Preto, 1=Cor de destaque). LOCAL, append-only.
+  // Quando a fonte falha e so resta outro corte: Perguntar | Automatico |
+  // Manual. LOCAL desta TV, append-only.
+  AJ_OUTRO_CORTE,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -2135,6 +2140,7 @@ static const char *V_IPTV_ACOES[] = { "Editar", "Remover" };
 static const char *V_IPTV_EXCLUIR[] = { "Cancelar", "Remover" };
 static const char *V_EPG_MEMORIA[] = { "Automático", "Pouca memória", "Grade completa" };
 static const char *V_GUIA_ORDEM[] = { "Categoria", "Conta" };
+static const char *V_OUTRO_CORTE[] = { "Perguntar", "Automático", "Manual" };
 static const char *V_TRAD_FLUXO[] = { "A partir da posição atual", "Episódio inteiro" };
 static NvPerfilSessao iptvListaSessao;
 
@@ -2211,6 +2217,7 @@ static const char *V_DET_PROG[] = { "Barras", "Trilha" };
 // paginaEstilo2Local); ajustes_pagina_estilo devolve o PAGINA_ESTILO_* de
 // ajustes.h, e a chave antiga paginaEstiloLocal (0..3) vira Vitrine ao ler.
 static const char *V_PAGINA_ESTILO[] = { "Vitrine", "Fluxo" };
+static const char *V_BIB_FUNDO[] = { "Preto", "Cor de destaque" };
 static const Opcao OPCOES[AJ_N] = {
   ESC("Qualidade máxima",           V_QUALIDADE, 4),
   ESC("Dolby Vision",               V_LIGA, 2),
@@ -2997,6 +3004,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Pôsteres localizados do TMDB", V_LIGA, 2),
   ESC("Quanto traduzir", V_TRAD_FLUXO, 2),               // local: traducaoFluxoLocal (#1538)
   ESC("Home da direita para a esquerda", V_LIGA, 2),
+  ESC("Fundo da Biblioteca", V_BIB_FUNDO, 2),           // local: bibFundoLocal (PR 13b)
+  ESC("Quando só restar outro corte", V_OUTRO_CORTE, 3),   // local: outroCorteLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3589,6 +3598,8 @@ static const char *CHAVE[] = {
   "tmdbPosterLocal",
   "traducaoFluxoLocal",
   "homeRtlLocal",
+  "bibFundoLocal",
+  "outroCorteLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -5170,6 +5181,12 @@ void ajustes_definir_busca_celular(int v) {
   valor[AJ_BUSCA_CELULAR] = v;
   AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar());
 }
+int ajustes_outro_corte(void) { int v = valor[AJ_OUTRO_CORTE]; return v < 0 || v > 2 ? OUTRO_CORTE_PERGUNTAR : v; }
+void ajustes_definir_outro_corte(int v) {
+  if (v < 0 || v > 2 || valor[AJ_OUTRO_CORTE] == v) return;
+  valor[AJ_OUTRO_CORTE] = v;
+  AJ_COM_ORIGEM(AJLOG_CENTRAL, gravar());
+}
 int ajustes_busca_origem(void) { return lig(AJ_BUSCA_ORIGEM); }
 int ajustes_fonte_escopo(void)      { int v = valor[AJ_FONTE_ESCOPO]; return v < 0 || v > 2 ? 0 : v; }
 int ajustes_fonte_regex_modo(void)  { int v = valor[AJ_FONTE_REGEX]; return v < 0 || v > 2 ? 0 : v; }
@@ -5333,6 +5350,7 @@ static void ajustes_heranca_restaurar_base(void) {
 }
 int ajustes_foco_acento(void) { return 0; }
 int ajustes_fundo_acento(void) { return lig(AJ_FUNDO_ACENTO); }
+int ajustes_bib_fundo(void) { return valor[AJ_BIB_FUNDO] == 1 ? 1 : 0; }
 void ajustes_foco_estilo_trocar(void) { ajustes_op_definir(AJ_FOCO_ESTILO, (ajustes_foco_estilo() + 1) % 3); }
 int ajustes_foco_estilo(void) { int v = valor[AJ_FOCO_ESTILO]; return v == AJ_FOCO_DISCRETO || v == AJ_FOCO_VIVA ? v : AJ_FOCO_CLARO; }
 int ajustes_foco_branco(void) { return ajustes_foco_estilo() != AJ_FOCO_DISCRETO; }
@@ -5458,11 +5476,14 @@ int ajustes_det_espaco(void) { int v = valor[AJ_DET_ESPACO]; return v >= 0 && v 
 // sempre inteiro (ui_size_degrau), e cartoes, botoes e fios ficam no pixel de 100%.
 //   Automatico  115% ate 43", pelo tamanho que a TV informa; sem ele, 100%
 //   100%        o tamanho da prancha
+//   90%         tudo menor, cartaz incluido, para quem ve de perto: as telas refluem
+//               numa area de 2133x1200, a letra sai em corpo inteiro e a borda parada
+//               cai no pixel (gfx.c, encaixarParado). Nada e reduzido depois de pronto.
 //   115%        a letra maior em qualquer TV. No TPK amplia tambem os Ajustes, os
 //               menus e o player (#1340), que ja refluem na tela virtual.
-// A Escala do texto antiga segue fora, sem efeito.
+// A Escala do texto antiga segue fora: ajustes_escala_texto so leva o 90%.
 #define TAMANHO_UI_VERSAO 2
-float ajustes_escala_texto(void) { return 1.0f; }
+#define TAMANHO_UI_90 6
 // O indice que vale. Antes da versao 2 so o 115% do TPK (versao 1) foi escolha
 // feita com a opcao na tela; o resto era sobra dos fatores antigos.
 static int tamanhoUiModoDe(int versao, int v) {
@@ -5472,9 +5493,12 @@ static int tamanhoUiModoDe(int versao, int v) {
 #endif
     return UI_SIZE_AUTO;
   }
-  return v == 0 || v == 7 ? v : UI_SIZE_AUTO;
+  return v == 0 || v == TAMANHO_UI_90 || v == 7 ? v : UI_SIZE_AUTO;
 }
 static int tamanhoUiModo(void) { return tamanhoUiModoDe(tamanhoUiVersao, valor[AJ_TAMANHO_UI]); }
+float ajustes_escala_texto(void) {
+  return layout_tv_ativo() && tamanhoUiModo() == TAMANHO_UI_90 ? 0.9f : 1.0f;
+}
 float ajustes_tamanho_ui(void) {
 #ifdef NV_TPK
   return tamanhoUiModo() == 7 ? 1.15f : 1.0f;
@@ -5488,6 +5512,7 @@ float ajustes_degrau_texto(void) {
 }
 static void tamanhoUiAplicar(void) {
   gfx_escala_ui_definir(ajustes_tamanho_ui());
+  gfx_escala_txt_definir(ajustes_escala_texto());
   txt_degrau_definir(ajustes_degrau_texto());
 }
 static void tamanhoUiMigrar(void) {
@@ -5530,17 +5555,17 @@ static int ajLayoutSelecionavel(void) { return !telefoneui_ativo(); }
 static int ajVidroTvModo(void) { return layout_tv_ativo(); }
 static int nValores(int op);
 static int nOpcoesLista(int op) {
-  if (op == AJ_TAMANHO_UI) return 3;   // Automatico, 100%, 115%
+  if (op == AJ_TAMANHO_UI) return 4;   // Automatico, 90%, 100%, 115%
   return (op == AJ_VIDRO && ajVidroTvModo()) ? 2 : nValores(op);
 }
 static int ajOpcoesListaVal(int op, int idx) {
   if (op == AJ_RESOLUCAO) return res_lista_valor(idx);
-  if (op == AJ_TAMANHO_UI) return idx == 1 ? 0 : idx == 2 ? 7 : UI_SIZE_AUTO;
+  if (op == AJ_TAMANHO_UI) return idx == 1 ? TAMANHO_UI_90 : idx == 2 ? 0 : idx == 3 ? 7 : UI_SIZE_AUTO;
   return (op == AJ_VIDRO && ajVidroTvModo()) ? (idx == 1 ? 1 : 2) : idx;
 }
 static int ajOpcoesListaIdx(int op, int v) {
   if (op == AJ_RESOLUCAO) return res_lista_indice(v);
-  if (op == AJ_TAMANHO_UI) return v == 0 ? 1 : v == 7 ? 2 : 0;
+  if (op == AJ_TAMANHO_UI) return v == TAMANHO_UI_90 ? 1 : v == 0 ? 2 : v == 7 ? 3 : 0;
   return (op == AJ_VIDRO && ajVidroTvModo()) ? (v == 1 ? 1 : 0) : v;
 }
 static int ajOpcaoDisponivel(int op) {
@@ -9943,6 +9968,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_ARTE_TOM:       /* Art tone belongs to this device. */
     case AJ_FOCO_ESTILO:    /* local appearance */
     case AJ_FUNDO_ACENTO:   /* idem */
+    case AJ_BIB_FUNDO:      /* fundo da Biblioteca: local */
     case AJ_BUSCA_CELULAR: case AJ_CARTAO_ACAB: case AJ_BRILHO_CARTAO:  /* idem */
     case AJ_CARTAO_FORMA:
     case AJ_CALIBRAR: case AJ_LUZ_FUNDO: case AJ_TEXTO_BRILHO:   /* deste painel */
@@ -9983,6 +10009,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_LEG_EVITAR_SDH: /* #743: idem */
     case AJ_LEG_TEMPORARIA: /* idem */
     case AJ_TRAD_FLUXO:     /* #1538: a cota e o ritmo sao desta TV */
+    case AJ_OUTRO_CORTE:    /* quem assiste nesta TV decide */
     case AJ_LEG_ASS_PESO:   /* o peso do libass e desta TV */
     case AJ_ABRIR_TOCANDO:  /* como esta TV abre e escolha desta TV */
     case AJ_MARCAR_CENA:    /* marcar cena: tecla deste aparelho */
@@ -10091,7 +10118,7 @@ static int soNaTv(int op) {
     case AJ_WEBOS_HLS_DTS: case AJ_WEBOS_HLS_DV7: case AJ_WEBOS_HLS_MODE: case AJ_WEBOS_HLS_TS:
     case AJ_PLAYER_EXTERNO: case AJ_PLAYER_ANIME: case AJ_VIDRO_QUALIDADE:
     case AJ_DET_SO_CINEMETA: case AJ_BUSCA_CINEMETA:
-    case AJ_FONTE_MANUAL: case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_PRAZO:
+    case AJ_FONTE_MANUAL: case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_PRAZO: case AJ_OUTRO_CORTE:
     case AJ_ADDONS_PRINCIPAL:
     case AJ_SELOS_PACOTE: case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM:
     case AJ_PERFIL_PESQ: case AJ_PERFIL_EDITAR: case AJ_PERFIL_INFANTIL:
@@ -12987,6 +13014,8 @@ static const char *ajudaOpcaoTv(int op) {
 
     // --- Posteres e cards
     case AJ_FUNDO_ACENTO: return "O fundo dos Ajustes sai da sua cor de destaque, com as mesmas luzes. Os detalhes rosa dos desenhos seguem a cor também.";
+    case AJ_BIB_FUNDO: return "O fundo dos Ajustes sai da sua cor de destaque, com as mesmas luzes. Os detalhes rosa dos desenhos seguem a cor também.";
+    case AJ_OUTRO_CORTE: return "Vale quando a fonte falha e nenhuma do mesmo corte abre. Outro corte pode ter cenas e duração diferentes. Vale só nesta TV.";
     case AJ_BUSCA_CELULAR: return "Com um celular pareado, a Busca e o Spotlight chamam o celular em vez de mostrar o teclado. Perguntar (padrão): a TV pergunta na primeira vez. Vale só nesta TV.";
     case AJ_CALIBRAR: return "Duas perguntas rápidas para acertar a luz do fundo e o brilho do texto nesta TV.";
     case AJ_LUZ_FUNDO: return "Quanto da cor da arte aparece no fundo da Home Dinâmica.";
@@ -13016,7 +13045,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_FONTE_UI: return "Altera a tipografia dos menus. A fonte das legendas é escolhida separadamente no player.";
     case AJ_HERO_TAMANHO: return "Aumenta a logo e as informações do destaque da Home: tipo, gênero, ano, duração, nota do IMDb e sinopse. Vale só nesta TV.";
     case AJ_HERO_SINOPSE_TAM: return "Aumenta apenas as sinopses. Na página do título, abra Mais opções › Ler sinopse para ler o texto completo.";
-    case AJ_TAMANHO_UI: return "Aumenta os textos pequenos para ler de longe. Automático usa 115% em TVs de até 43 polegadas. Vale só nesta TV.";
+    case AJ_TAMANHO_UI: return "90% deixa tudo menor e mostra mais na tela. 115% aumenta os textos pequenos. Automático usa 115% em TVs de até 43 polegadas. Vale só nesta TV.";
     case AJ_INTERFACE_MODO: return "Automático usa TV em aparelhos Android TV e Mobile nos demais aparelhos. TV mantém a interface do controle remoto; Mobile usa toque em retrato ou paisagem. A escolha fica salva só neste aparelho.";
     case AJ_TAMANHO_AJUSTES: return i18n("Muda só o tamanho dos Ajustes nesta TV. O padrão é 100%.");
     case AJ_NT_ORDEM: return "Esquerda e direita escolhem subir ou descer; OK move.";
@@ -14333,7 +14362,7 @@ static void mudarValor(int op, int dir);
 static int passoAdiante(int op, int dir) {
   const Opcao *o = &OPCOES[op];
   if (op == AJ_VIDRO && ajVidroTvModo()) return valor[op] == 1 ? 2 : 1;
-  if (op == AJ_TAMANHO_UI) return ajOpcoesListaVal(op, (ajOpcoesListaIdx(op, tamanhoUiModo()) + (dir > 0 ? 1 : 2)) % 3);
+  if (op == AJ_TAMANHO_UI) return ajOpcoesListaVal(op, (ajOpcoesListaIdx(op, tamanhoUiModo()) + (dir > 0 ? 1 : 3)) % 4);
   if (op == AJ_XTREAM_CONEXOES) return (xtream_conexoes_modo() + (dir > 0 ? 1 : 2)) % 3;
   if (op == AJ_FIL_LIMITE) return fil_limite_passo(valor[op], dir);   // Android: 40 -> Ilimitado
   if (op == AJ_RESOLUCAO) return res_lista_valor((res_lista_indice(valor[op]) + (dir > 0 ? 1 : RES_N - 1)) % RES_N);
@@ -17556,7 +17585,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_AUD_LINGUA: case AJ_AUD_LINGUA2: case AJ_PAUSA_OVERLAY: case AJ_PLR_CLASSIF: case AJ_TELA_ABERTURA: case AJ_ABERTURA_ADDON: case AJ_ABERTURA_FUNDO: case AJ_ABERTURA_ESTILO: case AJ_FONTE_MANUAL:
     case AJ_PLR_FORMATO: case AJ_PLR_FORMATO_POS: case AJ_PLR_CODEC:
     case AJ_PLR_BOTOES_LADO: case AJ_PLR_INFO_POS: case AJ_PLAYER_DESIGN:
-    case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_ORDEM_ADDON: case AJ_SELOS_CORES: case AJ_SOURCE_BADGE_POSITION: case AJ_FONTE_TOCAR_CONFERINDO: case AJ_FONTE_AQUECER: case AJ_FONTE_CONFERIR_VARIAS: case AJ_FONTE_PREPARAR: case AJ_FONTE_PRECARREGAR:
+    case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_OUTRO_CORTE: case AJ_FONTE_TEXTO: case AJ_FONTE_ORDEM_ADDON: case AJ_SELOS_CORES: case AJ_SOURCE_BADGE_POSITION: case AJ_FONTE_TOCAR_CONFERINDO: case AJ_FONTE_AQUECER: case AJ_FONTE_CONFERIR_VARIAS: case AJ_FONTE_PREPARAR: case AJ_FONTE_PRECARREGAR:
     case AJ_FONTE_GRUPO: case AJ_FONTE_GRUPO_SESSOES:
     case AJ_LINK_REUSAR: case AJ_LINK_PRAZO:
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: case AJ_FONTE_IDIOMA_AUDIO:
@@ -17608,7 +17637,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_LARGURA_DP: case AJ_RAIO_DP:
       return AJPV_CARTAZ;
     case AJ_IDIOMA: case AJ_ANIM: case AJ_TEMA: case AJ_ARTE_TOM:
-    case AJ_COR_LOGO: case AJ_FONTE_UI: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FOCO_ESTILO: case AJ_FUNDO_ACENTO:
+    case AJ_COR_LOGO: case AJ_FONTE_UI: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_FOCO_ESTILO: case AJ_FUNDO_ACENTO: case AJ_BIB_FUNDO:
     case AJ_RELOGIO: case AJ_RELOGIO_POS: case AJ_SAIDA_PLAYER: case AJ_RELOGIO_12H: case AJ_RELOGIO_PESO:
     case AJ_TAMANHO_UI: case AJ_ESCALA_TEXTO: case AJ_DET_ESPACO: case AJ_TAMANHO_AJUSTES: case AJ_LAYOUT_AJUSTES: case AJ_INTERFACE_MODO: case AJ_TECLADO_ANDROID: case AJ_FUNDO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO: case AJ_VIDRO_QUALIDADE:
     case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_ABERTURA_ANIM:
