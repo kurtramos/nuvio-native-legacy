@@ -66,6 +66,7 @@ static PlrRect aspectoVisivelQ(int m, float q) { (void)q; return aspectoVisivel(
 static struct { int ativa; } aspIlha;
 static int aspectoVideo(void) { return aspecto; }
 static int playerAnimReduzida(void) { return nivel == PA_PARADO; }
+static float telaMenorK(void) { return 1.0f; }   // o Tamanho da interface tem teste proprio
 #include "player.h"
 static int player_aberto(void) { return aberto; }
 static int player_quer_sair(void) { return pediuSair; }

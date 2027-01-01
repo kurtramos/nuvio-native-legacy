@@ -1,5 +1,6 @@
 // Ver reconexao.sh: passo.inc = o trecho de reconexao do video_bombear (src/video_android.c).
 // Uma queda de rede no minuto 10 e depois tres pausas curtas (2 s), num video comum e num ao vivo.
+#define NV_PLAYER_MS(ms) (ms)   // sem a versao menor (qualadapt.h, desligado)
 #include <stdio.h>
 #include <string.h>
 #include "video_reconexao.h"

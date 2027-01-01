@@ -169,6 +169,23 @@ TxtFamilia txt_fonte_interface(void) { return (TxtFamilia)0; }
 TxtEstilo txt_papel(int c, int p) { (void)c; (void)p; return TXT_AJ_INSP; }
 TxtEstilo txt_papel_vod(int c, int p) { return txt_papel(c, p); }
 size_t txt_token_tam(const char *s) { size_t n = 0; while (s[n] && s[n] != ' ') n++; return n; }
+TxtLinha txt_linha_corta_bruta(TxtEstilo e, const char *s, int r, int g, int b, int a, float w) { return txt_linha_corta(e, s, r, g, b, a, w); }
+// A folha de escolha do celular pareado: aqui nenhum celular esta pareado.
+int ajustes_busca_celular(void) { return 0; }
+int ajustes_foco_branco(void) { return 1; }
+int ajustes_relogio_12h(void) { return 0; }
+int ajustes_relogio_negrito(void) { return 0; }
+int gfx_piso_copiar(void) { return 0; }
+unsigned gfx_piso_geracao(void) { return 0; }
+GfxRecorteAnt gfx_recorte_dentro(float x, float y, float w, float h) { (void)x; (void)y; (void)w; (void)h; return (GfxRecorteAnt){ 0 }; }
+void gfx_recorte_voltar(GfxRecorteAnt q) { (void)q; }
+void gfx_transformar(float ox, float oy, float s, float dx, float dy) { (void)ox; (void)oy; (void)s; (void)dx; (void)dy; }
+void gfx_sem_transformar(void) {}
+void menu_avatar_d21(float x, float y, float t, float a) { (void)x; (void)y; (void)t; (void)a; }
+void modal21_p5_atualizar(Modal21P5 *m, float dt) { (void)m; (void)dt; }
+void modal21_p5_desenhar_fundo(const Modal21P5 *m, float a) { (void)m; (void)a; }
+GfxRecorteAnt modal21_p5_recorte_iniciar(const Modal21P5 *m) { (void)m; return (GfxRecorteAnt){ 0 }; }
+void modal21_p5_recorte_encerrar(GfxRecorteAnt q) { (void)q; }
 TxtLinha txt_linha_bruta(TxtEstilo e, const char *s, int r, int g, int b, int a) { return txt_linha_cru(e, s, r, g, b, a); }
 void txt_desenhar_tom(TxtLinha l, float x, float y, float r, float g, float b, float a) { (void)l; (void)x; (void)y; (void)r; (void)g; (void)b; (void)a; }
 float txt_bloco_bruto(TxtEstilo e, const char *s, int r, int g, int b, float x, float y, float w, float lh, float a, int m) { return txt_bloco(e, s, r, g, b, x, y, w, lh, a, m); }

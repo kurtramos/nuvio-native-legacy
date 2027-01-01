@@ -126,6 +126,13 @@ static int miniatura_direto(void) { return 0; }
 static int seekr_provedor_e(const char *p) { (void)p; return 0; }
 static double seekpreview_confirmar(void *a, double c, double d, unsigned g, Uint32 t) { (void)a; (void)d; (void)g; (void)t; return c; }
 static void novoSaltoPrevia(void) {}   // the "no thumbnails" notice of a jump
+static float telaMenorK(void) { return 1.0f; }   // o Tamanho da interface tem teste proprio
+// O ponto pela legenda (ponto da fala) fica de fora: nenhum pedido em espera.
+static int pfSegurando, pfDevido, pfDevolver;
+static void pfCancelar(void) {}
+static void pfDesfeita(void) {}
+static double pfIntervir(void) { return -1.0; }
+static void pfContinuar(void) {}
 #include "partes.h"
 
 static int falhas;

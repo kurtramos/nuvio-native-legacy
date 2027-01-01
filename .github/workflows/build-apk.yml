@@ -135,7 +135,7 @@ jobs:
       # catchup/2.1 (our app joined with the newest 2.1 work of iqui27, to compare with
       # the 2.1 test app): once more its own package and name, beside the other two.
       - name: Side-by-side test app (catchup/2.1)
-        if: github.ref == 'refs/heads/catchup/2.1'
+        if: startsWith(github.ref, 'refs/heads/catchup/2.1')
         run: |
           echo "NUVIO_APP_SUFIXO=.v21c" >> "$GITHUB_ENV"
           sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">Nuvio Legacy+ 2.1 Catch-up</string>#' android/app/src/main/res/values/strings.xml

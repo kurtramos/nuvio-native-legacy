@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "playmotivo.h"
 #include "fontefalha.h"
 #include "fonteauto.h"
 #include "fonteregra.h"
@@ -283,6 +284,20 @@ enum { FJOB_IDLE, FJOB_RUNNING, FJOB_DONE };
 enum { FJOB_NONE, FJOB_ADDON, FJOB_NEXT_MANUAL, FJOB_CANAL, FJOB_STALKER, FJOB_PREPARO, FJOB_PROXIMA_VOD, FJOB_FALHA, FJOB_PREPARO_FALHA, FJOB_RENOVAR_VOD, FJOB_VARIANTES };
 // 2.1: variantes do guia, Next manual, plano do canal e Assistir Juntos ficam de fora desta prova.
 static int fonteEsgotadaMotivo;
+// Outro corte do filme (versao estendida) fica de fora: aqui todos os links sao do mesmo corte.
+enum { OUTRO_CORTE_PERGUNTAR, OUTRO_CORTE_AUTOMATICO, OUTRO_CORTE_MANUAL };
+static int outroCorteResolvido;
+static int ajustes_outro_corte(void) { return OUTRO_CORTE_PERGUNTAR; }
+static int restaOutroCorte(void) { return 0; }
+static int cabeOutroCorte(void) { return 0; }
+static int esperarOutroCorte(void) { return 0; }
+static int resolverOutroCorte(int m) { (void)m; return 0; }
+static void avisarOutroCorte(void) {}
+static void avisarTrocaVOD(int s) { (void)s; }
+static int stream_troca_de_corte(int a, int b) { (void)a; (void)b; return 0; }
+static void stream_folha_aviso(const char *t) { (void)t; }
+static void player_inicio_folha(void) {}
+static void player_inicio_motivo(PlayMotivo m) { (void)m; }
 static enum { QUEDA_NAO } queda;   // a queda de internet tem teste proprio
 static void vodTocouZerar(void) {}
 static int fonteFalhaAutoHealMotivo, fonteNextManualIdx = -1, guiaVodIdx = -1, canalTentativas, canalPlanoN, canalPlanoIdx, canalMemorizado;
