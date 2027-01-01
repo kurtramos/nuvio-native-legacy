@@ -700,6 +700,17 @@ What it is: our 2.1 (build 219, `f3ed81b0d`) and iqui27's `integracao/2.1` at `f
 
 **Where both had the same thing:** there were two functions called `player_fonte_url`. Ours stays (the address without our relay prefix); iqui27's code calls `player_fonte_rota()` when it needs the address as it is played. The new Home rows follow our rule that rows of the V2 player look only show with that look.
 
+### Fourth round: iqui27's 2.1 of 1 January 2027
+
+`65019393d` (about 125 changes after `d3be8a8ef`) is joined on `catchup/2.1-round4`.
+
+**New from iqui27:** interface size 90% (TV only); the same buttons, switches, focus, corners and margins on every page; the Library as a list with a preview; a question before another cut of a film plays (Settings, `AJ_OUTRO_CORTE`); resuming at the same spoken line after a change of source (off by default); big channel lists no longer block the guide; the phone companion syncs account, TVs and avatars.
+
+**Where both had changed the same thing:**
+- **Layout at 90%.** iqui27 shifts what sits at the right and bottom by the extra virtual width (`CL_DX`, `CL_DY`, `GS_DY`, `PF_TOPO` ...). On phones `CL_DX` and `CL_DY` are 0: there our `clMudar`/`clEscala` place the sheet. The small player's `miniIlha()` is in real pixels and shrinks with `telaMenorK()`.
+- **When a source fails:** first our wait for add-ons that have not answered, then iqui27's question about another cut.
+- **Focus.** The shared plate in `gfx.c` (`focoPapelPintar`) asks `foco_papel_cor`, so Matching color works there. The focus style now also applies in the TV Guide and the quick guide; the V1 player still keeps its accent focus.
+
 ### Kurt's twelve picks
 
 Kurt accepted all twelve pieces of advice. Ten needed no work. Two were built:
