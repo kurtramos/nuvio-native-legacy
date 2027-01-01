@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Overgang uitgelicht"),
   T("Transmissão", "Uitzending"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Casten"),
   T("Transmitindo de %s · o celular é o seu controle", "Casten vanaf %s · je telefoon is de afstandsbediening"),
   T("Transmitindo para %s", "Casten naar %s"),
   T("Transparência", "Transparantie"),

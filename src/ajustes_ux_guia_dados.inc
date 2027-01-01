@@ -380,7 +380,7 @@ static const GuiaEnt GUIA_ENT[] = {
     "LegacyMusic › Tocando agora › Mais", AJ_LM_QUALIDADE, GT_NADA, GX_NADA, GV_C_PIPELINE },
   { 12, "Enviar para a TV", "aj_cast", 0, "x-cast",
     "No celular com o Nuvio Legacy+, escolha esta TV e o vídeo passa para ela, na mesma posição. Celulares pareados não precisam de confirmação.",
-    "Ajustes › Esta TV › Transmissão", AJ_CAST_RECEBER, GT_NADA, GX_NADA, GV_NADA },
+    "Ajustes › Esta TV › Transmissão para a TV", AJ_CAST_RECEBER, GT_NADA, GX_NADA, GV_NADA },
   { 12, "Código rápido e celular pareado", "aj_smartphone", 0, "x-celular",
     "O Código rápido usa sempre o mesmo endereço e um PIN novo de 4 dígitos. Um celular pareado digita direto no campo aberto na TV.",
     "Ajustes › Esta TV › Digitar pelo celular", AJ_CEL_MODO, GT_NADA, GX_NADA, GV_NADA },

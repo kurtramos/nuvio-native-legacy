@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Transisi sorotan"),
   T("Transmissão", "Siaran"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Transmisi ke TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Mengirim dari %s · ponsel adalah remote Anda"),
   T("Transmitindo para %s", "Mengirim ke %s"),
   T("Transparência", "Transparansi"),

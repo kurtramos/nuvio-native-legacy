@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Μετάβαση προβολής"),
   T("Transmissão", "Μετάδοση"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Μετάδοση στην τηλεόραση"),
   T("Transmitindo de %s · o celular é o seu controle", "Μετάδοση από %s · το τηλέφωνο είναι το τηλεχειριστήριό σας"),
   T("Transmitindo para %s", "Μετάδοση σε %s"),
   T("Transparência", "Διαφάνεια"),

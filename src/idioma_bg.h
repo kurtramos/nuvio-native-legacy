@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Преход на акцента"),
   T("Transmissão", "Излъчване"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Предаване към телевизора"),
   T("Transmitindo de %s · o celular é o seu controle", "Предаване от %s · телефонът е вашето дистанционно"),
   T("Transmitindo para %s", "Предаване към %s"),
   T("Transparência", "Прозрачност"),

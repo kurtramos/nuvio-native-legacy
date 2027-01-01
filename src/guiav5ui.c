@@ -1784,7 +1784,7 @@ static void page_draw(void){
   else if(!strcmp(screen,"fontes-gerenciar"))sources_screen();
   else if(!strcmp(screen,"vod-titulo")||!strcmp(screen,"vod-serie-temporadas"))title_screen();
   else if(!strcmp(screen,"vod-kids")){TXT_INI();v21k_tela();TXT_FIM();}
-  else if(!strcmp(screen,"vod-addon"))vadt_tela();
+  else if(!strcmp(screen,"vod-addon")){TXT_INI();vadt_tela();TXT_FIM();}   /* a 90% encolhe com as irmas */
   else if(!strncmp(screen,"vod-",4))catalog();
   else if(!strcmp(screen,"parental-perfil-infantil"))kids_screen();
   else if(!strncmp(screen,"parental-",9))parental_screen();

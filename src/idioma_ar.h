@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "انتقال الواجهة"),
   T("Transmissão", "البث"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "البث إلى التلفاز"),
   T("Transmitindo de %s · o celular é o seu controle", "البث من %s · الهاتف هو جهاز التحكم"),
   T("Transmitindo para %s", "جارٍ البث إلى %s"),
   T("Transparência", "الشفافية"),

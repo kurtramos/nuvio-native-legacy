@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Öne çıkan geçişi"),
   T("Transmissão", "Yayın"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "TV'ye yayınlama"),
   T("Transmitindo de %s · o celular é o seu controle", "%s üzerinden yayınlanıyor · telefonunuz kumandanızdır"),
   T("Transmitindo para %s", "%s cihazına yayınlanıyor"),
   T("Transparência", "Saydamlık"),

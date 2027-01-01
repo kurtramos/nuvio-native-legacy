@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Prijelaz istaknutog"),
   T("Transmissão", "Prenos"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Emitovanje na TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Emitovanje sa %s · telefon je vaš daljinski"),
   T("Transmitindo para %s", "Emitovanje na %s"),
   T("Transparência", "Providnost"),

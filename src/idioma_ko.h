@@ -17658,6 +17658,7 @@
   T("Transição do destaque", "히어로 전환"),
   T("Transmissão", "전송 중"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "캐스트"),
   T("Transmitindo de %s · o celular é o seu controle", "%s에서 전송 중 · 휴대폰이 리모컨입니다"),
   T("Transmitindo para %s", "%s(으)로 전송 중"),
   T("Transparência", "Transparency"),

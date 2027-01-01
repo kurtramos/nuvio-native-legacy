@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Transition ng hero"),
   T("Transmissão", "Nagka-cast"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Pag-cast sa TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Nagka-cast mula sa %s · ang phone ang remote mo"),
   T("Transmitindo para %s", "Nagka-cast sa %s"),
   T("Transparência", "Transparency"),

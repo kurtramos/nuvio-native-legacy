@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Přechod úvodu"),
   T("Transmissão", "Vysílání"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Odesílání do TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Odesílání z %s · telefon je váš ovladač"),
   T("Transmitindo para %s", "Odesílání na %s"),
   T("Transparência", "Průhlednost"),

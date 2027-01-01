@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Kiemelt átmenet"),
   T("Transmissão", "Közvetítés"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Küldés a tévére"),
   T("Transmitindo de %s · o celular é o seu controle", "Küldés innen: %s · a telefon a távirányítód"),
   T("Transmitindo para %s", "Küldés ide: %s"),
   T("Transparência", "Átlátszóság"),

@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Tranziție evidență"),
   T("Transmissão", "Transmisiune"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Transmitere la TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Transmitere de pe %s · telefonul este telecomanda ta"),
   T("Transmitindo para %s", "Transmitere către %s"),
   T("Transparência", "Transparență"),

@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Išskirto perėjimas"),
   T("Transmissão", "Transliacija"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Transliavimas į televizorių"),
   T("Transmitindo de %s · o celular é o seu controle", "Transliuojama iš %s · telefonas yra jūsų pultas"),
   T("Transmitindo para %s", "Transliuojama į %s"),
   T("Transparência", "Skaidrumas"),

@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "焦點區切換"),
   T("Transmissão", "轉播"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "投放"),
   T("Transmitindo de %s · o celular é o seu controle", "正在從 %s 投放 · 手機即遙控器"),
   T("Transmitindo para %s", "正在投放到 %s"),
   T("Transparência", "透明度"),

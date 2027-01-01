@@ -163,7 +163,7 @@ static void tvcDesenhar(Uint32 agora) {
     gfx_icone((GfxRect){ c.x + 20, c.y + 20, 40, 40 }, "aj_cast", 0.07f, 0.075f, 0.086f, a); }
   y += 100.0f;
   { char k[64];
-    idioma_maiusc_em(ajustes_idioma(), k, sizeof k, i18n("Transmissão"));
+    idioma_maiusc_em(ajustes_idioma(), k, sizeof k, i18n("Transmissão para a TV"));
     { TxtLinha l = txt_linha(TXT_ILHA_SECAO, k, 120, 190, 240, 255); txt_desenhar_alpha(l, cx - l.w * 0.5f, y, a); } }
   y += 34.0f;
   snprintf(tit, sizeof tit, i18n("%s quer transmitir"), tvc.p.deNome);

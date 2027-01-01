@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Transició d'hero"),
   T("Transmissão", "Emissió"),
   T("Transmissão atrasada", "La transmissió en directe s'ha endarrerit"),
+  T("Transmissão para a TV", "Enviar a la TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Casting from %s · the phone is your remote"),
   T("Transmitindo para %s", "Casting to %s"),
   T("Transparência", "Transparència"),

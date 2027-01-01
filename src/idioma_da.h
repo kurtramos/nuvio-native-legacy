@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Overgang i toppen"),
   T("Transmissão", "Udsendelse"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Casting"),
   T("Transmitindo de %s · o celular é o seu controle", "Caster fra %s · telefonen er din fjernbetjening"),
   T("Transmitindo para %s", "Caster til %s"),
   T("Transparência", "Gennemsigtighed"),

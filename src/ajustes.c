@@ -2908,7 +2908,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Addons de canais"),
   ACAO("Contas de TV ao vivo"),
   LER("Legacy Arena"),
-  LER("Transmissão"),
+  LER("Transmissão para a TV"),
   ESC("Qualidade do áudio", V_LM_QUALIDADE, 3),              // local: lmQualidadeLocal
   ESC("Entre as músicas", V_LM_ENTRE, 8),                    // local: lmEntreLocal
   ESC("Normalizar volume", V_LIGA, 2),                       // local: lmNormalizarLocal

@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Transition de la vedette"),
   T("Transmissão", "Diffusion"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Diffusion sur la TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Diffusion depuis %s · le téléphone est votre télécommande"),
   T("Transmitindo para %s", "Diffusion vers %s"),
   T("Transparência", "Transparence"),

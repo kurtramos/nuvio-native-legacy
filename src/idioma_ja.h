@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "ヒーローの切り替え"),
   T("Transmissão", "放送"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "キャスト"),
   T("Transmitindo de %s · o celular é o seu controle", "%s からキャスト中 · スマホがリモコンになります"),
   T("Transmitindo para %s", "%s にキャスト中"),
   T("Transparência", "透明度"),

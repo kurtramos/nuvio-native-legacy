@@ -17657,6 +17657,7 @@
   { "Transição do destaque", "Hero transition" },
   { "Transmissão", "Broadcast" },
   { "Transmissão atrasada", "Live stream fell behind" },
+  { "Transmissão para a TV", "Casting" },
   { "Transmitindo de %s · o celular é o seu controle", "Casting from %s · the phone is your remote" },
   { "Transmitindo para %s", "Casting to %s" },
   { "Transparência", "Transparency" },

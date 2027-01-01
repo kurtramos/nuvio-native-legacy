@@ -870,7 +870,7 @@ static const Item TELA[] = {
         OPC(AJ_TV_HOME_NOME),
         OPC(AJ_TV_HOME_PIN),
     // Enviar para a TV (cast.h). Tambem no hub Legacy+.
-    SUB("Transmissão", "Enviar do celular para esta TV.", "aj_cast", "transmissao"),
+    SUB("Transmissão para a TV", "Enviar do celular para esta TV.", "aj_cast", "transmissao"),
         OPC(AJ_CAST_RECEBER),
         OPC(AJ_CAST_PERGUNTAR),
         OPC(AJ_CAST_PARES),
@@ -1002,7 +1002,7 @@ static const Item TELA[] = {
         OPC(AJ_SEEK_PASSO),
         OPC(AJ_SEEK_ACELERAR),
         OPC(AJ_BAIXO_DEPOIS),
-    SUB("Transmissão", "Enviar do celular para esta TV.", "aj_cast", "transmissao"),
+    SUB("Transmissão para a TV", "Enviar do celular para esta TV.", "aj_cast", "transmissao"),
 #if defined(NV_ANDROID)
         OPC(AJ_CAST_RECEBER),
         OPC(AJ_CAST_PERGUNTAR),

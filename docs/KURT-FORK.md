@@ -721,6 +721,10 @@ iqui27 draws a small picture for each menu row and for each choice of an option.
 - **A new row or option of ours needs its drawing here.** Any colour becomes the accent, except for names in `EMB_COR` and `COR_PROPRIA`. The vinyl colours are the ones of the discs (`LG_VINIL`).
 - `rpEm` in `src/ajustes_r2_instrumento.inc` holds 128 choices (it was 64): the country list has 110.
 
+**Casting has its own text:** `"Transmissão para a TV"` ("Casting") for our menu and the card on the TV. `"Transmissão"` ("Broadcast") is only the TV broadcast tab of a match.
+
+**Interface at 90%:** the page of a title that only an add-on has (`vadt_tela`) is drawn inside `TXT_INI()`/`TXT_FIM()` by `page_draw`, like the other film pages.
+
 ### Kurt's twelve picks
 
 Kurt accepted all twelve pieces of advice. Ten needed no work. Two were built:

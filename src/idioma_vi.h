@@ -17657,6 +17657,7 @@
   T("Transição do destaque", "Chuyển cảnh nổi bật"),
   T("Transmissão", "Phát sóng"),
   T("Transmissão atrasada", "Live stream fell behind"),
+  T("Transmissão para a TV", "Phát lên TV"),
   T("Transmitindo de %s · o celular é o seu controle", "Đang phát từ %s · điện thoại là điều khiển của bạn"),
   T("Transmitindo para %s", "Đang phát lên %s"),
   T("Transparência", "Độ trong suốt"),
