@@ -2325,7 +2325,7 @@ static void cartaoEsqueleto(float x, float y, float cw) {
 // Canal da Biblioteca: o disco do avatar (com a inicial sem foto) e o nome.
 static void cartaoCanal(float x, float y, const LtItem *it, int focado) {
   float f = focado ? focoT : 0.0f;
-  GfxRect r = pa_rect_escala((GfxRect){ x + 20.0f, y, CANAL_D, CANAL_D }, 1.0f + NV_FOCO_ESCALA_P * f, CARTAO_SOBE * f);
+  GfxRect r = pa_rect_escala((GfxRect){ x + 20.0f, y, CANAL_D, CANAL_D }, 1.0f + 0.14f * f, CARTAO_SOBE * f);
   TxtLinha t;
   sombraFoco(r, f);
   if (it->avatar[0] && tex_obter_larg(it->avatar, CANAL_D)) arte(r, it->avatar, CANAL_D, f, 0.5f, 0, NULL);

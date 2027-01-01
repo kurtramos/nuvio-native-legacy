@@ -4856,8 +4856,8 @@ static void focoPapelPintar(GfxRect r, float raio, float F, float a, int claro) 
     float raioPx = raio * r.h;
     if (raioPx > r.h * 0.5f) raioPx = r.h * 0.5f;
     unsigned c[2] = {
-      (NV_C_QR_PAPER & ~255u) | (unsigned)(k * 255.0f + 0.5f),
-      (NV_C_PN_FOCO_PE & ~255u) | (unsigned)(k * 255.0f + 0.5f)
+      (foco_papel_cor(NV_C_QR_PAPER) & ~255u) | (unsigned)(k * 255.0f + 0.5f),
+      (foco_papel_cor(NV_C_PN_FOCO_PE) & ~255u) | (unsigned)(k * 255.0f + 0.5f)
     };
     if (!gfx_foco_sem_sombra && !efeitosMinimos) {
       gfx_sombra_caixa(r, raioPx, 0, 12, 30, (NV_C_PN_SOMBRA_LARGA & ~255u) | (unsigned)(GFX_TOK_A(NV_C_PN_SOMBRA_LARGA) * k * 255.0f + 0.5f));

@@ -40,7 +40,7 @@ for p, n in vistas.items():
         falhas.append(f'{p}: ninguem a desenha; o nome mudou?')
 
 app = ler('app.c')
-m = re.search(r'ajustes_player_foco = player_visivel\(\)[^;]*;', app)
+m = re.search(r'ajustes_player_foco = [^;]*player_visivel\(\)[^;]*;', app)
 if not m or 'ajustes_player_design()' not in m.group(0):
     falhas.append('src/app.c: o foco da 2.1 no player nao depende do visual V2')
 with open(os.path.join(R, 'src', 'gfx.h'), encoding='utf-8') as f:
