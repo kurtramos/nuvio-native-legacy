@@ -143,6 +143,7 @@ const S = v => typeof v == 'number' ? cs(String(v)) : typeof v == 'string' ? lit
 // Toda cor sai por token: 0xRRGGBBAA >> 8.
 const TOK = {};
 for (const [, n, h] of fs.readFileSync(path.join(DIR, '../../src/nv_tokens.h'), 'utf8').matchAll(/#define (NV_C_\w+)\s+0x([0-9A-F]{6})FFu/g)) TOK[h] ??= n;
+for (const h of '15161A 22805C 422670 CC7A22 1C5496 BE9842 E8DEC8 861C30 96A0D2 BE6082 2C2E34 B2B8C2 96C4A6 344E30 482E22 30348A 3A3A46'.split(' ')) TOK[h] ??= `0x${h}FFu`;   // amostras de cor do vinil (LG_VINIL), iguais as do disco
 const cor = v => typeof v == 'string' ? `PC_C(${(TOK[v.slice(1).toUpperCase()] ?? erro('cor sem token', v))})` : v instanceof Cond ? `(${v.c} ? ${cor(v.a)} : ${cor(v.b)})` : v instanceof Tab ? `pcCor${v.o === G.CORLEG ? 'Leg' : ''}(${v.k.c}, ${cor(v.senao ?? '#F3F2EF')})` : erro('cor', v);
 const caminho = v => { if (typeof v == 'string') return cs(v); if (v instanceof Cond) return `(${v.c} ? ${caminho(v.a)} : ${caminho(v.b)})`; let f = '', a = []; for (const p of v.p) if (typeof p == 'string') f += p; else { f += '%g'; a.push(`(double)${N(p)}`); } return `pcD(${cs(f)}, ${a.join(', ')})`; };
 const nome = v => typeof v == 'string' ? cs('aj_' + v) : `(${v.c} ? ${nome(v.a)} : ${nome(v.b)})`;
@@ -201,6 +202,7 @@ const VAL = JSON.parse(fs.readFileSync(path.join(DIR, 'valores.json'), 'utf8'));
 // Os emblemas (64 x 40) dos cartoes e da lista de menus: so constantes.
 const emb7 = fs.readFileSync(path.join(DIR, '7-emblemas.js'), 'utf8').replace(/^EMB\..*$/m, '').replace(/^const emblema=.*$/m, '');
 top(emb7);
+top(fs.readFileSync(path.join(DIR, '7b-emblemas-legacy.js'), 'utf8'));   // os menus do Legacy+
 const v = nat(id => VAL[id] ? new Sym(`pcV(${op(id)})`) : 1), x = nat(id => VAL[id] ? new Raw(`pcR(${op(id)})`) : '');
 const z = nat((id, a, b, c, d, r) => { const l = [].concat(id).filter(i => VAL[i]); return l.length ? cond(`pcFoco(${l.length}, ${l.map(op).join(', ')})`, [{ k: 'z', x: a, y: b, w: c, h: d, r: r || 6 }], []) : []; });
 const out = ['// GERADO por tools/ajustes-pecas/gerar.mjs. Nao editar a mao: mude os .js de la.', '// As pecas do inspetor (Fluxo 08, rodada 2): uma por menu, em 320 x 200.'], nomes = Object.keys(G.PECA), vivas = [];
@@ -227,6 +229,7 @@ for (const n of Object.keys(G.EMB)) {
 }
 // O desenho de cada valor das escolhas (10-valores.js): corpos iguais viram um so.
 top(fs.readFileSync(path.join(DIR, '10-valores.js'), 'utf8'));
+top(fs.readFileSync(path.join(DIR, '10b-valores-legacy.js'), 'utf8'));   // as escolhas do Legacy+
 fixo = 1;
 const corpos = new Map(), valLin = [], emNomes = [...Object.keys(G.EMB).map(n => [n, n]), ['leg1b', 'leg1']];
 for (const o of Object.keys(G.VALEM)) for (const val of Object.keys(G.VALEM[o])) {

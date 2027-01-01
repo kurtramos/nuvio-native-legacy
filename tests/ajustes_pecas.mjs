@@ -6,7 +6,10 @@ const js = fs.readdirSync(D).filter(f => /^\d-.*\.js$/.test(f)).sort().map(f => 
 const { PECA, peca } = new Function(js + ';return {PECA, peca}')();
 let s = 7; const ac = n => (s = (s * 1103515245 + 12345) & 0x7fffffff, (s >> 8) % n);
 const ids = Object.keys(V), nomes = Object.keys(PECA), q = x => JSON.stringify(x), f = x => (Number.isFinite(x) ? x : 0).toFixed(3) + 'f';
-const out = [`enum { ${ids.map(i => 'AJ_' + i).join(', ')} };`.replace(/AJ_TRI_/g, 'PC_TRI_')], jogos = 6;
+// As opcoes do Legacy+ so aparecem nos desenhos das escolhas (10b): entram no fim, sem valor sorteado.
+const { VALEM } = new Function(['0-base.js', '7-emblemas.js', '10-valores.js', '10b-valores-legacy.js'].map(f => fs.readFileSync(D + f, 'utf8')).join('\n') + ';return {VALEM}')();
+const extras = Object.keys(VALEM).filter(i => i != '*' && !V[i]);
+const out = [`enum { ${[...ids, ...extras].map(i => 'AJ_' + i).join(', ')} };`.replace(/AJ_TRI_/g, 'PC_TRI_')], jogos = 6;
 const vs = [], xs = [], casos = [], formas = [], focos = [...js.matchAll(/z\(\[?'([A-Z0-9_]+)'/g)].map(m => m[1]).filter(i => V[i]);
 for (let j = 0; j < jogos; j++) {
   const ops = ids.map(id => { const o = V[id]; if (o.t == 'L') { const on = ac(2); return { id, t: 'L', on, val: o.val || '' }; } if (o.t == 'E') { const i = ac(o.v.length); return { id, t: 'E', i, val: o.v[i] }; } if (o.t == 'N') return { id, t: 'N', q: ac(11) / 10, val: o.val || '' }; return { id, t: o.t, val: o.val || '' }; });

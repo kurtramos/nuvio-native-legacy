@@ -711,6 +711,16 @@ What it is: our 2.1 (build 219, `f3ed81b0d`) and iqui27's `integracao/2.1` at `f
 - **When a source fails:** first our wait for add-ons that have not answered, then iqui27's question about another cut.
 - **Focus.** The shared plate in `gfx.c` (`focoPapelPintar`) asks `foco_papel_cor`, so Matching color works there. The focus style now also applies in the TV Guide and the quick guide; the V1 player still keeps its accent focus.
 
+### The small drawings in Settings for our own rows
+
+iqui27 draws a small picture for each menu row and for each choice of an option. Ours had none.
+
+- **Menu rows:** 23 drawings in `tools/ajustes-pecas/7b-emblemas-legacy.js`, used by 41 rows. `python tests/emblemas_menu.py` must end without a missing one.
+- **Choices:** the drawings for 55 options in `tools/ajustes-pecas/10b-valores-legacy.js`. Without one, every choice shows the icon of its row.
+- They are separate files so that iqui27's next round does not touch them. `gerar.mjs` reads both and writes `src/ajustes_pecas_dados.inc`: run `node --expose-internals tools/ajustes-pecas/gerar.mjs` after a change.
+- **A new row or option of ours needs its drawing here.** Any colour becomes the accent, except for names in `EMB_COR` and `COR_PROPRIA`. The vinyl colours are the ones of the discs (`LG_VINIL`).
+- `rpEm` in `src/ajustes_r2_instrumento.inc` holds 128 choices (it was 64): the country list has 110.
+
 ### Kurt's twelve picks
 
 Kurt accepted all twelve pieces of advice. Ten needed no work. Two were built:

@@ -312,20 +312,20 @@ static void insParental(GfxRect r, int min, float a) {
   else insTexto(TXT_AJ_NUM58, "∞", r.x + r.w * 0.5f, r.y + r.h * 0.5f, 92, a);
 }
 // --- O DESENHO DE CADA VALOR ---------------------------------------------------------
-static int rpEmOp = -1, rpEm[64];
+static int rpEmOp = -1, rpEm[128];   // a lista de paises passa de cem
 static int rpEmblema(int op, int i) {   // 0 = nao tem: vale o icone da funcao
   int k, j;
   char b[160];
   if (rpEmOp != op) {
     rpEmOp = op;
-    for (k = 0; k < 64; k++) {
+    for (k = 0; k < 128; k++) {
       const char *s = k < rpN(op) ? rpCru(op, rpValor(op, k), b, sizeof b) : "";
       rpEm[k] = 0;
       for (j = 0; s[0] && j < (int)(sizeof VALORES_EM / sizeof *VALORES_EM); j++)
         if ((VALORES_EM[j].op == op || (VALORES_EM[j].op < 0 && !rpEm[k])) && !strcmp(VALORES_EM[j].valor, s)) { rpEm[k] = VALORES_EM[j].em; if (VALORES_EM[j].op == op) break; }
     }
   }
-  return i >= 0 && i < 64 ? rpEm[i] : 0;
+  return i >= 0 && i < 128 ? rpEm[i] : 0;
 }
 static int rpEhFonte(int op) { return op == AJ_FONTE_UI || op == AJ_LEG1_FONTE || op == AJ_LEG2_FONTE; }
 static TxtFamilia rpFamilia(const char *s) { int i; for (i = 1; i < TXT_FAMILIA_N; i++) if (!strcmp(s, TXT_FAMILIAS_PT[i])) return (TxtFamilia)i; return txt_fonte_interface(); }
