@@ -25,7 +25,8 @@ static void coSubir(void) {
   char a[400], e[200], tx[2600];
   jsEsc(a, sizeof a, arteDir);
   size_t u = (size_t)snprintf(tx, sizeof tx, "{\"pagina\":\"%s/p27/controle.html\",\"textos\":{", a);
-  static const char *const K[][2] = { { "t", "Controle" }, { "c", "Digite o código que aparece na TV." }, { "g", "Conectar" }, { "e", "Código errado. Veja na TV." }, { "q", "Buscar ou escrever na TV" } };
+  static const char *const K[][2] = { { "t", "Controle" }, { "c", "Digite o código que aparece na TV." }, { "g", "Conectar" }, { "e", "Código errado. Veja na TV." }, { "q", "Buscar ou escrever na TV" },
+    { "w", "Ver na TV" }, { "v", "Ao vivo" }, { "n", "Nada tocando" }, { "h", "Ponha canais ao vivo no Início da TV e eles aparecem aqui." } };   // these four: the watch
   for (size_t i = 0; i < sizeof K / sizeof *K; i++) { jsEsc(e, sizeof e, i18n(K[i][1])); u += (size_t)snprintf(tx + u, sizeof tx - u, "%s\"%s\":\"%s\"", i ? "," : "", K[i][0], e); }
   snprintf(tx + u, sizeof tx - u, "}}");
   ponte_pedir(CL_SIT, "controle.ligar", tx);
@@ -147,7 +148,7 @@ static void coDesenharCasa(void) {
     celb_qr_desenhar_placa(u, xx + (ww - q) * 0.5f, y + Q(78), q, Q(30), 1.0f);
     snprintf(c, sizeof c, "%.3s %.3s", coCod, coCod + 3); snprintf(e, sizeof e, "%s:%d", coIp, coPorta);
     TC(E(38, 1), c, xx + ww * 0.5f, y + Q(484), ww, C1);
-    PC(E(15, 0), i18n("Abre no navegador, sem instalar nada. No app Nuvio Legacy+ do celular, abra Controle pelo celular e digite este código."), xx + ww * 0.5f, y + Q(560), ww - Q(80), C2);
+    PC(E(15, 0), i18n("Abre no navegador, sem instalar nada. No app Nuvio Legacy+ do celular, abra Controle pelo celular e digite este código. Serve também no relógio (Wear OS)."), xx + ww * 0.5f, y + Q(560), ww - Q(80), C2);
     TC(E(14, 1), e, xx + ww * 0.5f, y + Q(674), ww, C3);
   } else PC(E(18, 0), i18n(!coLigado() ? "O celular vira o controle, o teclado e a busca desta TV. Ligue para ver o código." : "Ligue a TV no Wi-Fi para usar o celular."), xx + ww * 0.5f, y + Q(300), ww - Q(120), C2);
   pe(i18n("OK escolhe · Voltar"));

@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "nuvio-android"
 include(":app")
+include(":watch")
