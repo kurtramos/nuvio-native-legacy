@@ -245,6 +245,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation(files(patchedHls).builtBy(patchHls))
     implementation("androidx.media3:media3-exoplayer-dash:1.8.0")
+    // Sharper anime (AnimeNitido.kt): the GPU pass between the decoder and the screen.
+    implementation("androidx.media3:media3-effect:1.8.0")
     // Decodificador de AUDIO por FFmpeg (DTS, DTS-HD, TrueHD, E-AC-3...) e a
     // conversao para AC3/E-AC3/LPCM da linha de saida de audio. As classes Java
     // (do NuvioTV) moram em src/main/java/androidx/media3/decoder/ffmpeg; o AAR

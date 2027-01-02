@@ -1931,6 +1931,12 @@ JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeSaidaAudio(J
   return ajustes_android_saida_audio();
 }
 
+// Sharper anime: player.c says it for each opening; 0 again when the video stops.
+static atomic_int animeNivel, animePesou;
+void video_anime_definir(int nivel) { atomic_store(&animeNivel, nivel); }
+int  video_anime_pesou(void) { return atomic_exchange(&animePesou, 0); }
+JNIEXPORT jint JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAnime(JNIEnv *env, jclass cls) { (void)env; (void)cls; return atomic_load(&animeNivel); }
+JNIEXPORT void JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeAnimePesou(JNIEnv *env, jclass cls, jint n) { (void)env; (void)cls; atomic_store(&animePesou, (int)n); }
 JNIEXPORT jboolean JNICALL Java_space_nuvio_nativelegacy_NvPlayer_nativeTunneling(JNIEnv *env, jclass cls) {
   (void)env; (void)cls;
   return ajustes_tunneling();

@@ -4340,6 +4340,7 @@ static int p27De(int op) { return op >= AJ_VPN && op <= AJ_ANIME ? (const int[])
 int  ajustes_pediu_p27(void) { int v = pediuP27; pediuP27 = 0; return v; }
 void ajustes_p27_ligar(int (*tem)(int), const char *(*estado)(int)) { p27Tem = tem; p27Estado = estado; }
 int  ajustes_anime_nitido(void) { return valor[AJ_ANIME]; }
+void ajustes_anime_definir(int n) { if (n >= 0 && n < 3 && valor[AJ_ANIME] != n) { valor[AJ_ANIME] = n; gravar(); } }
 int ajustes_pediu_rotas(void) { int v = pediuRotas; pediuRotas = 0; return v; }
 void ajustes_rotas_estado(int n) { rotasLigadas = n; }
 int ajustes_pediu_botoes(void) { int v = pediuBotoes; pediuBotoes = 0; return v; }
@@ -16218,7 +16219,7 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_BOOST) { pediuBoost = 1; return; }
     if (focoOp == AJ_BOTOES) { pediuBotoes = 1; return; }
     if (focoOp == AJ_ROTAS) { pediuRotas = 1; return; }
-    if (p27De(focoOp) && focoOp != AJ_ANIME) { pediuP27 = p27De(focoOp); return; }
+    if (p27De(focoOp) && (focoOp != AJ_ANIME || (p27Tem && p27Tem(8)))) { pediuP27 = p27De(focoOp); return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_CALIBRAR) { pediuCalibrar = 1; return; }
     if (focoOp == AJ_LIVETV_DIAG) { pediuLivetvDiag = 1; return; }

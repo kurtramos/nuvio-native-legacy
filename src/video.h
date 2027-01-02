@@ -108,6 +108,8 @@ void video_pausar(int pausado);
 // Volume do pipeline, 0..100 (uMS setVolume). Existe para o trailer mudo no
 // fundo da pagina de titulo (trailer.h); a reproducao normal nao mexe nisto.
 void video_volume(int pct);
+void video_anime_definir(int nivel);   // Android: sharper anime for the next opening (0 = no)
+int  video_anime_pesou(void);           // Android: the level that was too heavy, once
 void video_so_som(int liga);   // Android: 1 = the picture of what plays is neither downloaded nor decoded, the sound goes on
 #ifdef NV_ANDROID
 // Mudo do APARELHO (nao o video_volume acima): 1 mudo, 0 com som, -1 nao se

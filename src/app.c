@@ -14118,6 +14118,9 @@ static void recarregarListaDoPlayer(void);
 static void p27Passo(Uint32 agora) {
   P27Pedido p;
   p27_passo(agora); ltchat_passo(agora);
+#ifdef NV_ANDROID
+  { int n = video_anime_pesou(); if (n) { p27_anime_pesou(n); glem_aviso_curto(i18n("Anime mais nítido ficou pesado aqui e foi desligado.")); } }
+#endif
   if (!p27_pediu(&p)) return;
   if (p.que == P27P_PAUSAR && player_aberto()) player_pausar(1);
   else if (p.que == P27P_VIDEO) {       // a file of the person: its title from the catalogue, or one only for this TV

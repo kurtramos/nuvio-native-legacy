@@ -254,6 +254,12 @@ object NvPlayer {
     // The add-on's ClearKey pairs for a source URL (behaviorHints.clearKeys), "kid:key,..." or "". Secret.
     @JvmStatic external fun nativeChavesClaras(url: String): String
     @JvmStatic external fun nativeTunneling(): Boolean
+    // Sharper anime (AnimeNitido.kt): 0 = not this title. `animeFora`: this opening goes on without it.
+    @JvmStatic external fun nativeAnime(): Int
+    @JvmStatic external fun nativeAnimePesou(nivel: Int)
+    private var animeFora = false
+    private var animeQuedas = 0
+    private fun animeAgora(): Int = try { if (animeFora) 0 else nativeAnime() } catch (_: UnsatisfiedLinkError) { 0 }
     @JvmStatic external fun nativeFrameRateMatch(): Int
     // Video fps from our MKV header probe (DefaultDuration): >0 fps, 0 still
     // probing, -1 none. pedirJa starts the network probe now instead of at 5 s.
@@ -1034,6 +1040,7 @@ object NvPlayer {
         var capacidadesPreparo: androidx.media3.exoplayer.RendererCapabilitiesList? = null
         var bandaPreparo: DefaultBandwidthMeter? = null
         var liberado = false
+        var anime = 0
         @Volatile var adotado = carga.adotada
         @Volatile var audioFormato = SaidaAudioSink.FMT_NENHUM
         @Volatile var sessaoAdotada = 0
@@ -1397,6 +1404,7 @@ object NvPlayer {
                     r.stereoDownmix != nativeStereoDownmix() || r.saidaEscolha != saidaAudioAtual() -> "audio"
                 s.buffer != bufferPreset || s.cacheMb != cacheMbPedido -> "configuracao"
                 r.construido() && r.p.playerError != null -> "erro"
+                r.construido() && r.anime != nativeAnime() -> "anime"
                 f != 0 && !s.inicioAceito && !s.doInicio && s.fracaoPendente <= 0 -> "retomada"
                 else -> null
             }
@@ -2541,6 +2549,7 @@ object NvPlayer {
     }
 
     private fun construirPlayer(act: Activity, r: RecursosPlayer) {
+        r.anime = animeAgora()
         val builder = ExoPlayer.Builder(act, r.renderizadores).setLoadControl(r.carga).setMediaSourceFactory(r.fabricaMidia)
             // Renderer teardown runs on Media3's playback thread. Bound UI waits.
             .setReleaseTimeoutMs(200)
@@ -2550,11 +2559,15 @@ object NvPlayer {
         r.seletor = seletor
         seletor.parameters = seletor.parameters.buildUpon()
             // Converting (Dolby, Stereo) or float output: no tunneling (SaidaAudioEscolha.tunelPermitido).
-            .setTunnelingEnabled(nativeTunneling() && !r.stereoDownmix && r.saida?.tunelPermitido() != false).build()
+            .setTunnelingEnabled(nativeTunneling() && r.anime == 0 && !r.stereoDownmix && r.saida?.tunelPermitido() != false).build()
         builder.setTrackSelector(seletor)
         r.fioPreparo?.let { builder.setPlaybackLooper(it.looper) }
         r.bandaPreparo?.let { builder.setBandwidthMeter(it) }
         r.p = builder.build()
+        if (r.anime > 0) try {        // before prepare(): later the decoder already writes straight to the screen
+            r.p.setVideoEffects(listOf(AnimeNitido(r.anime, (superficie?.height ?: 0).coerceIn(1080, 2160))))
+            Log.i(TAG, "[anime] nitidez nivel=${r.anime}")
+        } catch (e: Exception) { Log.w(TAG, "[anime] $e"); r.anime = 0 }
         // Wi-Fi acordado enquanto toca: sem isto algumas TVs baixam o radio
         // para economia e o stream cai/rebufferiza (WAKE_LOCK no manifesto).
         try { r.p.setWakeMode(C.WAKE_MODE_NETWORK) } catch (e: Exception) { Log.w(TAG, "wake mode: $e") }
@@ -2653,7 +2666,8 @@ object NvPlayer {
         fracaoPendente = 0
         retomadaSemRangeAvisada = false
         abriuEm = SystemClock.elapsedRealtime()
-        if (!reabrindo) { retentou = false; retentouHls = false; retentouTs = false; preferirFfmpegAudio = false }
+        animeQuedas = 0
+        if (!reabrindo) { animeFora = false; retentou = false; retentouHls = false; retentouTs = false; preferirFfmpegAudio = false }
         try {
             ParaleloDataSource.Estat.zerar()
             quadrosPerdidos = 0L; statsTiques = 0
@@ -3765,6 +3779,11 @@ object NvPlayer {
         override fun onTracksChanged(tracks: Tracks) {
             if (!atual(minha)) return
             publicarFaixas(tracks)
+            if ((recursosAtuais?.anime ?: 0) > 0 && !animeFora) for (g in tracks.groups) if (g.type == C.TRACK_TYPE_VIDEO && g.isSelected)
+                for (i in 0 until g.length) if (g.isTrackSelected(i)) {
+                    val f = g.getTrackFormat(i)
+                    if (f.height > 1200 || androidx.media3.common.ColorInfo.isTransferHdr(f.colorInfo)) { semAnime(minha, "hdr ou 4K"); return }
+                }
             run {
                 val grupos = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                 val escolhida = grupos.any { it.isSelected }
@@ -3927,6 +3946,13 @@ object NvPlayer {
                 principal.post { if (atual(minha)) abrirMain(urlHls, c, true, inicio, geracao, pedido, fracao) }
                 return
             }
+            if ((recursosAtuais?.anime ?: 0) > 0 && !animeFora && (tipo == C.TRACK_TYPE_VIDEO ||
+                    error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED)) {
+                if (error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED) try { nativeAnimePesou(1) } catch (_: UnsatisfiedLinkError) {}
+                semAnime(minha, "erro")
+                return
+            }
             try { nativeErroTexto(diagnostico) } catch (_: Throwable) {}
             // Decoder que falha nos primeiros 5 s: o recurso pode estar sendo
             // solto por outro app (ResourceConflict do Tizen); reabre uma vez.
@@ -3954,6 +3980,18 @@ object NvPlayer {
             if (!atual(minha)) return
             evErro(minhaGeracao, error.errorCode, tipo)
         }
+    }
+
+    /** This opening again, at the same place, with the picture straight from the decoder. */
+    private fun semAnime(minha: Int, motivo: String) {
+        if (animeFora || !atual(minha)) return
+        animeFora = true
+        Log.i(TAG, "[anime] sem nitidez motivo=$motivo")
+        val u = urlAtual; val c = cabAtual
+        val inicio = player?.currentPosition?.takeIf { it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: inicioAtualMs
+        val geracao = geracaoNative; val pedido = pedidoAtivo
+        val fracao = if (inicio > 0) 0 else fracaoAtual
+        principal.post { if (atual(minha)) abrirMain(u, c, true, inicio, geracao, pedido, fracao) }
     }
 
     private fun analitico(minha: Int) = object : AnalyticsListener {
@@ -4010,6 +4048,17 @@ object NvPlayer {
 
         override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
             if (atual(minha)) quadrosPerdidos += droppedFrames
+            val r = recursosAtuais
+            if (atual(minha) && r != null && r.anime > 0 && !animeFora && SystemClock.elapsedRealtime() - abriuEm > 8000) {
+                // More than 4 frames a second lost, twice in a row: too heavy here. The film goes on without it.
+                animeQuedas = if (elapsedMs in 1..15000 && droppedFrames * 1000L / elapsedMs >= 4) animeQuedas + 1 else 0
+                if (animeQuedas >= 2) {
+                    animeFora = true
+                    try { nativeAnimePesou(r.anime) } catch (_: UnsatisfiedLinkError) {}
+                    Log.i(TAG, "[anime] pesado demais nivel=${r.anime}")
+                    try { r.p.setVideoEffects(emptyList()) } catch (_: Exception) {}
+                }
+            }
         }
 
         // Audible gaps: logged with their time so on-device thumbnail work can be lined up against them.

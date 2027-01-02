@@ -4975,7 +4975,22 @@ static void farolRearmar(void) {
 }
 static int partesAtiva(void);
 static void tocarFonteInterno(const char *url);
+#ifdef NV_ANDROID
+// Sharper anime (p27_anime.inc): only anime, and never a 4K, HDR or Dolby Vision release, which has nothing to gain.
+int  p27_anime_nivel(void) __attribute__((weak));
+void video_anime_definir(int nivel) __attribute__((weak));
+static void animeDizer(void) {
+  const CatItem *c = item();
+  const Stream *s = stream_item(stream_atual());
+  int n = p27_anime_nivel && c && artehero_eh_anime(c) ? p27_anime_nivel() : 0;
+  if (n && s && (s->altura > 1200 || s->dolbyVision || strstr(s->rotulo, "HDR") || strstr(s->arquivo, "HDR") || strstr(s->arquivo, "2160"))) n = 0;
+  if (video_anime_definir) video_anime_definir(n);
+}
+#endif
 static void tocarFonteInterno(const char *url) {
+#ifdef NV_ANDROID
+  animeDizer();
+#endif
   directcache_encerrar();
   farolTentativaIniciar();
   if (!travaFonte(url)) return;
