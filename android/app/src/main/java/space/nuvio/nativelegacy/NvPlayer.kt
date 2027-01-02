@@ -261,6 +261,8 @@ object NvPlayer {
     @JvmStatic external fun nativeAudioAtrasoMs(): Int
 
     @JvmStatic external fun nativeAudioSaidaReset(geracao: Int)
+    @JvmStatic external fun nativeAudioSaidaRota(tipo: Int)
+    @JvmStatic external fun nativeAudioSaidas(tipos: IntArray, nomes: Array<String>, rota: Int)
     @JvmStatic external fun nativeAudioSaidaModo(geracao: Int, pcmSaida: Boolean, offload: Boolean, tunneling: Boolean)
     @JvmStatic external fun nativeStereoDownmix(): Boolean
     // Ajustes > Saida de audio (0 Automatico .. 7 Estereo; SaidaAudioEscolha).
@@ -1045,6 +1047,8 @@ object NvPlayer {
         // Reserva por audio da sincronia de legenda (Reshaped): uma por player,
         // como o controlador dele; so ouve depois que o legsync arma.
         var reserva: ReservaAudio? = null
+        // A trilha mais recente do sink, para perguntar a rota real.
+        @Volatile var trilha: java.lang.ref.WeakReference<android.media.AudioTrack>? = null
         var cache: CacheMidia? = null
         var cacheEstado = CacheSessao.DESLIGADO
         fun construido() = ::p.isInitialized
@@ -1443,10 +1447,11 @@ object NvPlayer {
         }
         informarTela(activity)
         informarAudio(activity)
+        informarSaidas(activity)
         val audio = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
         audio.registerAudioDeviceCallback(object : android.media.AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(devices: Array<out android.media.AudioDeviceInfo>) { informarAudio(activity) }
-            override fun onAudioDevicesRemoved(devices: Array<out android.media.AudioDeviceInfo>) { informarAudio(activity) }
+            override fun onAudioDevicesAdded(devices: Array<out android.media.AudioDeviceInfo>) { informarAudio(activity); informarSaidas(activity) }
+            override fun onAudioDevicesRemoved(devices: Array<out android.media.AudioDeviceInfo>) { informarAudio(activity); informarSaidas(activity) }
         }, principal)
         val d = decoders4k
         try { nativeDecoder4k(d[0], d[1], d[2], d[3]) }
@@ -1485,6 +1490,19 @@ object NvPlayer {
         } catch (e: Throwable) {
             Log.w(TAG, "informarTela: $e")
             nativeTela(-1, -1)   // #759: unknown display must not hide HDR sources
+        }
+    }
+
+    // Saidas ligadas e, quando o sistema diz, por onde a midia sai.
+    private fun informarSaidas(activity: Activity) {
+        if (!BuildConfig.NUVIO_AUDIO_DELAY_EXPERIMENT) return
+        try {
+            val manager = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val saidas = SaidaSom.lista(manager)
+            nativeAudioSaidas(IntArray(saidas.size) { saidas[it].first }, Array(saidas.size) { saidas[it].second },
+                SaidaSom.provavel(manager, recursosAtuais?.trilha?.get()))
+        } catch (e: Throwable) {
+            Log.w(TAG, "informarSaidas: $e")
         }
     }
 
@@ -2450,11 +2468,14 @@ object NvPlayer {
 
                 override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
                                             enableAudioTrackPlaybackParams: Boolean): AudioSink {
-                    val sink = DefaultAudioSink.Builder(context).setEnableFloatOutput(saida.floatAbaixo)
+                    val construtor = DefaultAudioSink.Builder(context).setEnableFloatOutput(saida.floatAbaixo)
                         .setEnableAudioTrackPlaybackParams(false)
                         .setAudioProcessors(if (r.stereoDownmix)
                             arrayOf(r.noite, stereoDownmixProcessor(), r.proc)
-                        else arrayOf(r.noite, r.proc)).build()
+                        else arrayOf(r.noite, r.proc))
+                    if (BuildConfig.NUVIO_AUDIO_DELAY_EXPERIMENT)
+                        construtor.setAudioTrackProvider(SaidaSom.provedor { r.trilha = java.lang.ref.WeakReference(it) })
+                    val sink = construtor.build()
                     return SaidaAudioSink(reserva?.controlador?.wrapAudioSink(sink) ?: sink,
                         r.estadoAudio, { r.velocidadePcm || r.stereoDownmix }, { r.adotado },
                         { saida.aceitaBitstream(it) },
@@ -3025,6 +3046,9 @@ object NvPlayer {
                 thumbnailState, thumbnailPlaying, thumbnailPlayWhenReady, thumbnailBufferMs,
                 thumbnailAllocatedBytes, thumbnailTargetBytes, thumbnailBufferStable)
             if (!taxaDecidida) taxaPendente(minha)
+            if (BuildConfig.NUVIO_AUDIO_DELAY_EXPERIMENT) SaidaSom.rota(recursosAtuais?.trilha?.get())?.let {
+                try { nativeAudioSaidaRota(it) } catch (_: UnsatisfiedLinkError) {}
+            }
             if (++statsTiques >= 4) { statsTiques = 0; relatarStats(p) }
             if (cacheMidia != null && cacheEstado == CacheSessao.ATIVO && ++cacheTiques >= CACHE_RELATO_TIQUES) {
                 cacheTiques = 0

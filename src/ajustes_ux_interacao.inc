@@ -358,6 +358,7 @@ static void ajIptvSalvar(void) {
     uxNotificar(r?"Não foi possível salvar. O valor anterior foi mantido.":"Não foi possível agora. Tente novamente.");return;
   }
   registro_aviso_legal_conta(ajIptvNome(iptv_conta_indice()));
+  if(afFora) { ajIptvLimparForm();uxAviso[0]=0;return; }   // fora dos Ajustes nao ha lista para abrir
   ajIptvListaAbrir(tipo);uxNotificar("Ajuste salvo nesta TV.");
 }
 // CANAIS GRATUITOS (iptv-org, iptvorg.h). O seletor: o pais deste aparelho

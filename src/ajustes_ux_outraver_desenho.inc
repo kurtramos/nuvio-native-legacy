@@ -138,7 +138,7 @@ static void ovDesenharLinha(const OvLinha *l, float x, float y, float w, float a
   }
   if (l->comeco && l->tipo != OV_L_TEXTO) {
     TxtLinha c = ajTxt(TXT_V2_24, "\xe2\x80\xa2");
-    txt_desenhar_alpha(c, tx - 20.0f, y, 0.4f * a);
+    txt_desenhar_alpha(c, tx - 20.0f, y, 0.55f * a);
   }
   txt_desenhar_alpha(txt_linha_cru(TXT_V2_24, t, AJ_TX), tx, y, (l->tipo == OV_L_TEXTO ? 0.72f : 0.86f) * a);
 }

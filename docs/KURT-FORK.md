@@ -1006,3 +1006,6 @@ menus and posters are drawn, never the video.
     player. Now only when an outside app is chosen and not yet known.
   - Start-up, about 0.6 s: `col_arte_conta` read all account collections again on the first frame. Skipped when no folder uses the
     packaged art.
+
+
+**Sixth round of the catch-up (2 January 2027, iqui27's d20c0b779: his PRs 1803-1805 and 1807-1822).** Audio delay kept per output (TV, headphones, soundbar; `atrasosaida.c`, `SaidaSom.kt`), the performance meter that says whether the interface is smooth, step 2 of the first use by task, motion of the island and the player on the frame clock, the lower quality of Real-Debrid starting at the point of the film (still off by default), contrast of the Settings texts, smaller cards on the Profile page. Kept of ours in the joins: our audio path in `NvPlayer.kt` (his track provider is added to our sink), "Most watched" below the Profile page and the name that gives way to the music island (with his new sizes), no landing picture after a seek (`capaPouso` stays removed). His 29 new texts got Filipino and Korean. Not taken: his open PRs (1823, 1820, 1798, 1774, 1733, 1602; 1799 and 1800 were already in).
