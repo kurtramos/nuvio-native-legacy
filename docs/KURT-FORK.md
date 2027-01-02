@@ -984,3 +984,15 @@ menus and posters are drawn, never the video.
 - Namer03 ec0ba0621: plain Arabic and Persian subtitles no longer draw as boxes on Android (`src/assrender.c`).
 - NOT taken: iqui27 #1399 (a new profile inherits the files of the removed one). It deletes every `-pN` file of the slot and asks
   the server to delete that profile's Diary copy. Check it against our own per-profile files first.
+
+## Fifth round of the catch-up (2 January 2027)
+
+- Joined iqui27 `integracao/2.1` up to d57bdea6d (Sense wording, adaptive quality deadline), plus two fixes still open there:
+  #1800 (a `tmdb:` or `kitsu:` title is no longer all of them) and #1799 (an episode marked as not watched comes back to Continue
+  watching). One conflict, in `src/cinemab.inc`: both behaviours are kept (`cbMontar`, `cbEpSincronizar`).
+- **Live games went black now and then.** Some servers sign every address again each time the live list is read. `src/liveturbo.c`
+  compared whole addresses, took the same pieces for new ones and downloaded each about five times, until the server refused
+  (HTTP 403). A piece is now known by its number (`EXT-X-MEDIA-SEQUENCE`) and file name, keeps its local name, gets the fresh address,
+  and is asked for again if it had been refused. Test: `assinados()` in `tests/liveturbo.c`.
+- **The app closed after a skip in a LegacyTube video.** The thumbnail engine was asked a question before it was ever loaded
+  (`mSeekRecente`, `src/miniatura_android.c`).
