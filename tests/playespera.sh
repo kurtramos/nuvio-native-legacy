@@ -19,7 +19,9 @@ def bloco(assinatura):
         n += (app[f] == '{') - (app[f] == '}')
         f += 1
     return app[i:f]
-partes = ['static int fonteJobCancelado(void *u);', app[app.index('typedef struct {\n  _Atomic int estado;'):app.index('} FonteJob;')] + '} FonteJob;\nstatic FonteJob fonteJob;']
+partes = ['static int fonteJobCancelado(void *u);', app[app.index('typedef struct {\n  _Atomic int estado;'):app.index('} FonteJob;')] + '} FonteJob;\nstatic FonteJob fonteJob;',
+          # adaptive quality is not in this test: the same empty pair src/app.c has without it
+          'static void renovarPrazoAdaptavel(void) {}', 'static int menorNaoAbriu(void) { return 0; }']
 for s in ('static Uint32 inicioPrazoFonte(void) {',
           'static OrigemPedidoFonte origemPedidoFonte(',
           'static int jobDeEntradaVOD(',

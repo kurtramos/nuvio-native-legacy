@@ -26,6 +26,8 @@ for signature in ('static int debridDaFonte(', 'int stream_automatico_excluir_av
     elif signature.startswith('int '):
         parts.append('int stream_automatico_excluir_aviso(int i) { (void)i; return 0; }')
 # Execute the production auto-play entry, ending before ordinary transport failures.
+# Adaptive quality is not in this test: the empty stand-in src/app.c has without it.
+parts.append('static void renovarPrazoAdaptavel(void) {}')
 start = a.index('static void tentarProximaFonteVOD(void) {')
 end = a.index('  desde = SDL_GetTicks() - fonteVODDesde;', start)
 parts.append(a[start:end] + '\n}')
