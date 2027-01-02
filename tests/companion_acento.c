@@ -42,6 +42,7 @@ int prog_ler(ProgRegistro *r, int n) {
   return 2;
 }
 
+#include "nv_tokens.h"
 #include "companion_acento.inc"
 
 static void conferir(int perfil, const char *cor) {

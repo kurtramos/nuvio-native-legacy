@@ -1009,3 +1009,13 @@ menus and posters are drawn, never the video.
 
 
 **Sixth round of the catch-up (2 January 2027, iqui27's d20c0b779: his PRs 1803-1805 and 1807-1822).** Audio delay kept per output (TV, headphones, soundbar; `atrasosaida.c`, `SaidaSom.kt`), the performance meter that says whether the interface is smooth, step 2 of the first use by task, motion of the island and the player on the frame clock, the lower quality of Real-Debrid starting at the point of the film (still off by default), contrast of the Settings texts, smaller cards on the Profile page. Kept of ours in the joins: our audio path in `NvPlayer.kt` (his track provider is added to our sink), "Most watched" below the Profile page and the name that gives way to the music island (with his new sizes), no landing picture after a seek (`capaPouso` stays removed). His 29 new texts got Filipino and Korean. Not taken: his open PRs (1823, 1820, 1798, 1774, 1733, 1602; 1799 and 1800 were already in).
+
+## Seventh round of the catch-up (2 January 2027, evening)
+
+Joined iqui27's `integracao/2.1` up to 1e59c1441: AIOStreams "Prepare for a weak network", a failed refresh no longer deletes the login or the draft, "Guest phone" in Search and Spotlight, a screen saver fix for LG.
+
+- Guest phone uses OUR typing card (`src/celbotao.c`): same glass card, PIN or single-use link, only the title and the sentence change (`visita`). His saved house token is not taken: our address already has a new PIN or a new link every time it opens.
+- "Excluir" now means Exclude (a filter). To delete something use "Apagar".
+- 19 new texts, with Filipino and Korean written by hand.
+
+Waiting for approval, nothing coded: the mockups of VPN, world radio, live channels on Home, My Files, My channels, road map maker, phone remote, watch app and the small additions (private repo, `New features January 2027`).
