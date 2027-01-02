@@ -53,4 +53,11 @@ class TvHomeTest {
         }
         assertEquals(mapOf("last_playback_position_millis" to null, "duration_millis" to null), values.toMap())
     }
+
+    @Test fun picturesOnlyFromYouTube() {
+        for (ok in listOf("https://i.ytimg.com/vi/abc/mqdefault.jpg?x=1", "https://lh3.googleusercontent.com/a=w544", "https://yt3.ggpht.com/b"))
+            org.junit.Assert.assertEquals(ok, tvHomeImage(ok))
+        for (bad in listOf("", "http://i.ytimg.com/a", "https://ytimg.com.evil.net/a", "https://evil.net/i.ytimg.com/a", "https://me@i.ytimg.com/a", "https://192.168.1.2/cover?key=1"))
+            org.junit.Assert.assertEquals("", tvHomeImage(bad))
+    }
 }

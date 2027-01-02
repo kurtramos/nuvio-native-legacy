@@ -139,6 +139,10 @@ int main(void) {
   CHECK(!deeplink_parse("nuvio-legacy://game/basketball/nba/123456789012345678901234", &d));
   CHECK(deeplink_parse("nuvio-legacy://channel/00ff00ff00ff00ff?tvprofile=3", &d) && d.tipo == DL_CANAL);
   CHECK(d.canal == 0x00ff00ff00ff00ffull && d.tvProfile == 3);
+  CHECK(deeplink_parse("nuvio-legacy://tile/c/Y:PL_a-b.1?tvprofile=3", &d) && d.tipo == DL_MAIS && d.mais == 'c' && !strcmp(d.maisId, "Y:PL_a-b.1") && d.tvProfile == 3);
+  CHECK(!deeplink_parse("nuvio-legacy://tile/c/Y:PL", &d));                    // no profile
+  CHECK(!deeplink_parse("nuvio-legacy://tile/x/abc?tvprofile=3", &d));
+  CHECK(!deeplink_parse("nuvio-legacy://tile/v/a%0ab?tvprofile=3", &d));
   CHECK(!deeplink_parse("nuvio-legacy://channel/00ff", &d) && !deeplink_parse("nuvio-legacy://channel/zzzzzzzzzzzzzzzz", &d));
   CHECK(!deeplink_parse("stremio://channel/00ff00ff00ff00ff", &d) && !deeplink_parse("nuvio-legacy://channel/0000000000000000", &d));
   printf(falhas ? "deeplink: %d falha(s)\n" : "deeplink: ok\n", falhas);

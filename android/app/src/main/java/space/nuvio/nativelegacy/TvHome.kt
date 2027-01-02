@@ -39,8 +39,16 @@ internal inline fun tvHomePlaybackColumns(isNext: Boolean, durationMs: Int, posi
     )
 }
 
+/** The pictures of songs and videos: only from where YouTube keeps them. The launcher loads them itself. */
+internal fun tvHomeImage(value: String): String {
+    val host = Regex("https://([a-z0-9.-]+)/[^\\s]*").matchEntire(value)?.groupValues?.get(1) ?: return ""
+    return if (host == "i.ytimg.com" || host.endsWith(".ytimg.com") || host.endsWith(".googleusercontent.com") || host.endsWith(".ggpht.com")) value else ""
+}
+
 internal object TvHome {
     private const val JOB = 2121
+    private val MORE = listOf("radio", "music", "tube")       // src/tvhomemais.c
+    private val KINDS = listOf("fav", "recent") + MORE
     const val JOB_LIVE = 2122
     private val executor = Executors.newSingleThreadExecutor()
     private val titles = Executors.newSingleThreadExecutor()   // neither do the title designs
@@ -138,7 +146,7 @@ internal object TvHome {
             val items = snapshot.getJSONArray("items")
             for (n in 0 until items.length()) items.getJSONObject(n).let { if (!it.optBoolean("popular")) mine.put(it) }
             val own = JSONObject().put("items", mine)
-            for (kind in arrayOf("fav", "recent"))   // guide not loaded yet: its channels stay
+            for (kind in KINDS)   // guide not loaded yet: its channels stay
                 (snapshot.optJSONArray(kind) ?: was?.optJSONArray(kind))?.let { own.put(kind, it) }
             kept.put(id.toString(), own)
         }
@@ -196,7 +204,7 @@ internal object TvHome {
         val keep = snapshot.optBoolean("keepPopular")
         if (profile <= 0 && parts.none { it.profile > 0 }) {
             for (id in oldWatch.values) resolver.delete(ContentUris.withAppendedId(watch, id), null, null)
-            for ((key, id) in oldPreview) if (!keep || !(key.startsWith("popular/") || key.startsWith("fav/")))
+            for ((key, id) in oldPreview) if (!keep || !(key.startsWith("popular/") || key.startsWith("fav/") || key.startsWith("radio/")))
                 resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
             return
         }
@@ -205,21 +213,29 @@ internal object TvHome {
         // In this order: launchers that list an app's rows use the order they were made.
         row(context, oldChannels, "live", names)
         val popularId = row(context, oldChannels, "popular", names) ?: return
-        for (kind in arrayOf("fav", "recent")) {
-            val id = row(context, oldChannels, kind, names) ?: return
+        for (kind in KINDS) {
             val list = parts.flatMap { p -> objects(p.data.optJSONArray(kind)).map { p to it } }
+            val more = kind in MORE
+            if (more && list.isEmpty() && oldChannels[kind] == null) continue   // never an empty row nobody asked for
+            val id = row(context, oldChannels, kind, names) ?: return
             for ((n, entry) in list.withIndex()) {
                 val (part, c) = entry
                 val art = c.optString("art")
-                if (art.isEmpty()) continue
+                val image = if (more) tvHomeImage(c.optString("image")) else ""
+                if (art.isEmpty() && image.isEmpty()) continue
                 val key = "$kind/${part.profile}/${c.getString("id")}"
                 upsert(context, preview, oldPreview.remove(key), PreviewProgram.Builder().setChannelId(id)
                     .setInternalProviderId(key).setTitle(c.getString("title")).setWeight(list.size - n)
-                    .setDescription(part.name)
-                    .setType(TvContractCompat.PreviewProgramColumns.TYPE_CHANNEL).setLive(true)
-                    .setPosterArtUri(TvHomeArt.uri(context, art))
-                    .setPosterArtAspectRatio(TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
-                    .setIntentUri(link(context, "nuvio-legacy://channel/${c.getString("id")}?tvprofile=${part.profile}"))
+                    .setDescription(listOf(part.name, c.optString("sub")).filter { it.isNotEmpty() }.joinToString(" · "))
+                    .setType(when (kind) {
+                        "music" -> TvContractCompat.PreviewProgramColumns.TYPE_TRACK
+                        "tube" -> TvContractCompat.PreviewProgramColumns.TYPE_CLIP
+                        else -> TvContractCompat.PreviewProgramColumns.TYPE_CHANNEL
+                    }).setLive(!more || kind == "radio")
+                    .setPosterArtUri(if (image.isNotEmpty()) Uri.parse(image) else TvHomeArt.uri(context, art))
+                    .setPosterArtAspectRatio(if (kind == "music" && image.isNotEmpty()) TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_1_1
+                        else TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
+                    .setIntentUri(link(context, "nuvio-legacy://${if (more) "tile" else "channel"}/${c.getString("id")}?tvprofile=${part.profile}"))
                     .build().toContentValues())
             }
         }
@@ -299,7 +315,7 @@ internal object TvHome {
         for (id in oldPreview.values) resolver.delete(ContentUris.withAppendedId(preview, id), null, null)
         if (!(profile <= 0 && keep)) TvHomeArt.prune(context, "cw-", used)
         draw(context, wanted)
-        TvHomeArt.prune(context, "ch-", arrayOf("fav", "recent").flatMap { kind ->
+        TvHomeArt.prune(context, "ch-", KINDS.flatMap { kind ->
             parts.flatMap { p -> objects(p.data.optJSONArray(kind)).map { it.optString("art") } }
         }.toSet())
         // Counts only, never titles: tells "we did not send" from "the launcher does not show".
@@ -370,7 +386,7 @@ internal object TvHome {
             before.optJSONObject(key)?.let { snapshot.put(key, it) }
         val same = before != null && (picker || before.optInt("guideOf") == snapshot.optInt("profile"))
         snapshot.put("guideOf", if (picker) before?.optInt("guideOf") ?: 0 else snapshot.optInt("profile"))
-        for (kind in arrayOf("fav", "recent")) {
+        for (kind in KINDS) {
             val list = snapshot.optJSONArray(kind)
             if (list == null) {   // the guide was not loaded: this profile's channels stay
                 if (same) before!!.optJSONArray(kind)?.let { snapshot.put(kind, it) }
@@ -378,7 +394,8 @@ internal object TvHome {
             }
             for (i in 0 until list.length()) {
                 val c = list.getJSONObject(i)
-                c.put("art", TvHomeArt.channel(context, c.getString("id"), c.getString("title"), c.optString("logo")) ?: "")
+                if (tvHomeImage(c.optString("image")).isEmpty())
+                    c.put("art", TvHomeArt.channel(context, c.getString("id").replace('/', '-').replace(':', '-'), c.getString("title"), c.optString("logo")) ?: "")
                 c.remove("logo")
             }
         }

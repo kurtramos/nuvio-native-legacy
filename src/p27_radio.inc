@@ -353,3 +353,4 @@ static void rdAtivar(int p, int id) {
     default: break;
   }
 }
+void p27_radio_aparelho(void) { if (fase / 10 == P27_RADIO) irPara(RD_TOCA, RI_PLAY); }

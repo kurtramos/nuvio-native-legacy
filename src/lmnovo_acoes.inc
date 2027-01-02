@@ -664,6 +664,7 @@ void lmnovo_ui_abrir(void) {
   miniLivre(); giroAte = 0;
   entrar();
 }
+void lmnovo_ui_ir(const char *id, const char *nome) { if (id && id[0]) ir(T_PAG, id, nome ? nome : ""); }
 int lmnovo_ui_quer_sair(void) { int r = sair_; sair_ = 0; return r; }
 int lmnovo_ui_pediu_relogio(void) { return 0; }
 int lmnovo_ui_tela_cheia(void) { return tl.t != T_CLIPE ? 0 : clControles() ? 1 : 2; }

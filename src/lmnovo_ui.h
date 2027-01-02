@@ -10,6 +10,7 @@
 #include <SDL2/SDL.h>
 
 void lmnovo_ui_abrir(void);
+void lmnovo_ui_ir(const char *id, const char *nome);   // the page of an album, an artist or a playlist, over the first one
 void lmnovo_ui_retomar(void);
 void lmnovo_ui_evento(const SDL_Event *e);
 void lmnovo_ui_atualizar(float dt, Uint32 agora);

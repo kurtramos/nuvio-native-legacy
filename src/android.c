@@ -5,6 +5,7 @@
 #include "queda.h"
 #include "layout.h"
 #include "tvhome.h"
+#include "tvhomemais.h"
 #include "guia.h"
 #include "arena.h"
 #include "idioma.h"
@@ -1051,7 +1052,7 @@ void android_quadro(void) { __atomic_add_fetch(&quadrosFeitos, 1, __ATOMIC_RELAX
 // o filme tocando, quase sempre para achar o mesmo texto. O minuto cobre a estreia que chega.
 typedef struct {
   int profile, minimo, concluido, proximo, idioma;
-  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto, guia, arena, escolha;
+  unsigned prog, bloco, itens, eps, epsGer, futuros, minuto, guia, arena, escolha, mais;
 } TvHomeChave;
 // The leagues, teams and score setting the sports row is made of.
 static unsigned tvHomeArena(void) {
@@ -1138,6 +1139,7 @@ static TvHomeChave tvHomeChave(int profile, Uint32 now) {
   k.minuto = now / 60000u;
   k.guia = guia_tvhome_revisao(); k.arena = tvHomeArena();
   k.escolha = ajustes_tv_home_escolhidos() ? tvHomeEscolha(NULL) : 0;
+  k.mais = profile ? thm_rev(now) : 0;
   return k;
 }
 static void tvHomeAtualizar(int ready, int forcar) {
@@ -1237,12 +1239,14 @@ static void tvHomeAtualizar(int ready, int forcar) {
   jsw_cs(&w, "nuvio", i18n("Continuar assistindo")); jsw_cs(&w, "live", i18n("Esportes ao vivo agora"));
   jsw_cs(&w, "popular", i18n("Populares")); jsw_cs(&w, "fav", i18n("Canais favoritos"));
   jsw_cs(&w, "recent", i18n("Canais recentes"));
+  jsw_cs(&w, "radio", i18n("Rádio")); jsw_cs(&w, "music", "LegacyMusic"); jsw_cs(&w, "tube", "LegacyTube");
   jsw_obj_fim(&w);
   // Without a loaded guide nothing is said about channels: Kotlin keeps this profile's.
   if (profile && guia_canal_regra_campos(0, NULL, NULL, NULL, NULL, NULL)) {
     tvHomeCanais(&w, "fav", guia_canais_favoritos);
     tvHomeCanais(&w, "recent", guia_canais_recentes);
   }
+  if (profile) thm_write(&w, profile);
   // Games are nobody's history: a PIN does not hide them; a kids profile does.
   if (ready && sessao_logada() && ajustes_tv_home() && !perfil_infantil_ativo()) tvHomeEsportes(&w);
   jsw_obj_fim(&w);

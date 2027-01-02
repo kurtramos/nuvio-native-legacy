@@ -623,6 +623,8 @@ static void abrirLista(const char *ref, const char *nome) {
   ytconta_abrir_lista(ref);
 }
 
+void legacytubeui_abrir_lista(const char *id, const char *nome) { if (modo != LT_VIDEOS) legacytubeui_abrir(LT_VIDEOS); abrirLista(id, nome); }
+
 // --- o item em foco -------------------------------------------------------------
 static LtItem *itemFocado(void) {
   if (pag.aberta) {

@@ -10,6 +10,7 @@ enum { P27_NADA = 0, P27_VPN, P27_RADIO, P27_ARQUIVOS, P27_CANAIS, P27_CONTROLE,
 int  p27_tem(int pag);                  // this device has it
 void p27_arte(const char *dir);         // the folder of the art of the package
 int  p27_aberto(void);
+void p27_radio_aparelho(void);   // the radio page, on the radio itself: a station is playing
 void p27_abrir(int pag);
 void p27_fechar(void);
 void p27_evento(const SDL_Event *e);

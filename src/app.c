@@ -240,6 +240,10 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "rotasui.h"
 #include "p27.h"
 #include "radio.h"
+#include "tvhomemais.h"
+#include "lmcol.h"
+#include "lmpag.h"
+#include "radio.h"
 #include "esmaecer.h"
 #include "verdepois.h"
 #include "somnav.h"
@@ -8938,6 +8942,51 @@ static int tvCanalTocar(void) {
   tocarCanal(&it);
   return 1;
 }
+// A station, a song, a playlist or a video of the home screen (tvhomemais.h).
+static char tvListaId[64];      // an album or playlist that plays as soon as its songs are here (LegacyMusic's first two looks)
+static Uint32 tvListaEm;
+static void tvMaisPasso(void) {
+  static LtItem v[LM_FILA_MAX];
+  int n = 0;
+  if (!tvListaId[0]) return;
+  if (tela != TELA_LEGACYTUBE || ltModo != LT_MUSICA || SDL_GetTicks() - tvListaEm > 20000u) { tvListaId[0] = 0; return; }
+  if (!strncmp(tvListaId, "Y:", 2)) n = ytconta_lista_itens(tvListaId + 2, v, LM_FILA_MAX);
+  else if (!strncmp(tvListaId, "F:", 2)) n = ytconta_curtidos(v, LM_FILA_MAX, 1);
+  else if (!strncmp(tvListaId, "C:", 2)) {
+    const LmcolLista *l = lmcol_lista(lmcol_achar(tvListaId + 2));
+    for (int i = 0; l && i < l->n && n < LM_FILA_MAX; i++) v[n++] = l->fx[i].it;
+  } else {
+    const LmpPagina *p;
+    lmp_passo(); p = lmp_pagina(tvListaId);
+    for (int i = 0; p && i < p->nFx && n < LM_FILA_MAX; i++) v[n++] = p->fx[i].it;
+  }
+  if (n > 0) { tvListaId[0] = 0; lmus_tocar_lista(v, n, 0); }
+}
+static void tvMaisAbrir(const DeepLink *d) {
+  ThmItem t;
+  if (!thm_find(perfis_ativo(), d->mais, d->maisId, &t)) { glem_aviso_curto(i18n("Este cartão não está mais aqui.")); return; }
+  if (d->mais == 'r') {
+    RadEst *m = calloc(RAD_MEUS, sizeof *m);
+    LtItem *v = calloc(RAD_MEUS, sizeof *v);
+    int n = m && v ? radio_meus(m, RAD_MEUS) : 0, k = -1;
+    for (int i = 0; i < n; i++) { radio_item(&m[i], &v[i]); if (!strcmp(v[i].id, d->maisId)) k = i; }
+    if (k >= 0) { lmus_tocar_lista(v, n, k); p27_abrir(P27_RADIO); p27_radio_aparelho(); }
+    free(m); free(v);
+    return;
+  }
+  ltModo = d->mais == 'v' || d->mais == 'l' ? LT_VIDEOS : LT_MUSICA;
+  if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE);
+  else if (ltModo == LT_MUSICA) lmui_abrir(); else legacytubeui_abrir(ltModo);
+  menu_definir_destino(ltModo == LT_MUSICA ? MENU_LEGACYMUSIC : MENU_LEGACYTUBE);
+  if (d->mais == 'v') legacytubeui_tocar_item(&t.it);
+  else if (d->mais == 'l') legacytubeui_abrir_lista(t.id, t.title);
+  else if (d->mais == 'm') { lmus_tocar_lista(&t.it, 1, 0); }
+  else if (ajustes_lm_design() == 2) lmnovo_ui_ir(t.id, t.title);
+  else {
+    snprintf(tvListaId, sizeof tvListaId, "%s", t.id); tvListaEm = SDL_GetTicks();
+    if (!strncmp(t.id, "Y:", 2)) ytconta_abrir_lista(t.id + 2); else if (t.id[1] != ':') lmp_repetir(t.id);
+  }
+}
 static void tvHomeAbrir(const DeepLink *d) {
   if (player_aberto() || player_retido()) player_encerrar();
   if (detail_aberto()) detail_fechar_seco();
@@ -8949,6 +8998,7 @@ static void tvHomeAbrir(const DeepLink *d) {
     if (l >= 0) jogosui_abrir_partida(l, d->evento);
     return;
   }
+  if (d->tipo == DL_MAIS) { tvMaisAbrir(d); return; }
   tvCanalMarca = d->canal; tvCanalEm = SDL_GetTicks();
   guia_preparar_busca();                       // the list saved on this device
   if (!tvCanalTocar() && appLiveTvPermitida()) trocarTela(TELA_GUIA);   // loads it; tvCanalPasso plays
@@ -8993,7 +9043,7 @@ static void deeplinkAbrir(const DeepLink *d) {
       return;
     tvHomePending = *d;
   }
-  if (d->tipo == DL_JOGO || d->tipo == DL_CANAL) { tvHomePending.tipo = DL_NENHUM; tvHomeAbrir(d); return; }
+  if (d->tipo == DL_JOGO || d->tipo == DL_CANAL || d->tipo == DL_MAIS) { tvHomePending.tipo = DL_NENHUM; tvHomeAbrir(d); return; }
 #endif
   farolPendCancelar();
   cwCancelar();
@@ -15004,6 +15054,7 @@ void app_atualizar(float dt, Uint32 agora) {
   }
 #ifdef NV_ANDROID
   tvCanalPasso();
+  tvMaisPasso();
 #endif
   { DeepLink dl;
     if (tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL &&

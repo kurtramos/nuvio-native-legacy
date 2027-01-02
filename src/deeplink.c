@@ -184,6 +184,17 @@ int deeplink_parse(const char *url, DeepLink *o) {
     o->tipo = DL_CANAL;
     return 1;
   }
+  if (nativo && len[0] == 4 && !strncmp(seg[0], "tile", 4)) {
+    // nuvio-legacy://tile/{kind}/{id}?tvprofile=: opens only what this device published for that profile
+    if (n != 3 || len[1] != 1 || !strchr("rmcvl", seg[1][0]) || len[2] >= sizeof o->maisId || !o->tvProfile) goto lixo;
+    for (size_t i = 0; i < len[2]; i++) {
+      char c = seg[2][i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == ':' || c == '.')) goto lixo;
+      o->maisId[i] = c;
+    }
+    o->mais = seg[1][0]; o->tipo = DL_MAIS;
+    return 1;
+  }
   if (nativo ? (len[0] == 4 && !strncmp(seg[0], "meta", 4)) : (len[0] == 6 && !strncmp(seg[0], "detail", 6))) {
     // nuvio-legacy://meta/{type}/{id}; stremio:///detail/{type}/{id}[/{videoId}]
     if (n < 3 || n > (nativo ? 3 : 4)) goto lixo;
