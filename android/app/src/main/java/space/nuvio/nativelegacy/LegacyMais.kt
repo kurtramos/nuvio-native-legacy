@@ -12,11 +12,12 @@ object LegacyMais {
             "arq" -> ArquivosApp.chamar(act, a, arg)
             "chat" -> ChatApp.chamar(a, arg)
             "anime" -> AnimeNitido.chamar(act, a, arg)
+            "controle" -> ControleApp.chamar(act, a, arg)
             "casa" -> CasaApp.chamar(act, a, arg)
             "radio" -> RadioApp.chamar(a, arg)
             else -> "{}"
         }
     } catch (e: Throwable) { Log.w("nuvio", "mais: $acao: ${e.javaClass.simpleName}"); "{\"erro\":\"falhou\"}" }
     fun resultado(act: NuvioActivity, pedido: Int, ok: Boolean, d: Intent?): Boolean = VpnApp.resultado(act, pedido, ok, d) || ArquivosApp.resultado(act, pedido, ok, d)
-    fun encerrar(act: NuvioActivity) { VpnApp.encerrar(act) }
+    fun encerrar(act: NuvioActivity) { VpnApp.encerrar(act); ControleApp.encerrar(act) }
 }

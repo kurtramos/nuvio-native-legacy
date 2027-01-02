@@ -128,6 +128,7 @@ static void mcSegurou(int id);
 #include "p27_chat.inc"
 #include "p27_tv.inc"
 #include "p27_anime.inc"
+#include "p27_controle.inc"
 
 typedef struct { int (*tem)(void); void (*abrir)(void); void (*desenhar)(int passo); void (*ativar)(int passo, int id); void (*voltar)(int passo); int (*tecla)(int passo, SDL_Keycode k, int desce); void (*passo)(Uint32 agora); const char *(*estado)(void); } Pagina;
 static const Pagina PAG[P27_N] = {
@@ -135,6 +136,7 @@ static const Pagina PAG[P27_N] = {
   [P27_RADIO] = { rdTem, rdAbrir, rdDesenhar, rdAtivar, rdVoltar, rdTecla, rdPasso, rdEstado },
   [P27_ARQUIVOS] = { arTem, arAbrir, arDesenhar, arAtivar, arVoltar, NULL, arPasso, NULL },
   [P27_CANAIS] = { mcTem, mcAbrir, mcDesenhar, mcAtivar, mcVoltar, NULL, mcPasso, mcEstado },
+  [P27_CONTROLE] = { coTem, coAbrir, coDesenhar, coAtivar, coVoltar, coTeclaFisica, coPasso, coEstado },
   [P27_CASA] = { tvTem, tvAbrir, tvDesenhar, tvAtivar, tvVoltar, NULL, tvPasso, tvEstado },
   [P27_ANIME] = { anTem, anAbrir, anDesenhar, anAtivar, anVoltar, anTecla, anPasso, NULL },
   [P27_CASAVIVO] = { cvTem, cvAbrir, cvDesenhar, cvAtivar, cvVoltar, NULL, cvPasso, NULL },
@@ -149,6 +151,7 @@ int  p27_pediu(P27Pedido *p) { if (!ped.que) return 0; *p = ped; ped.que = 0; re
 static void ativar(int id) { const Pagina *p = atual(); if (!p) return; if (id == I_VOLTAR) p->voltar(fase % 10); else p->ativar(fase % 10, id); }
 static int rolar(const PonteiroRolagem *e) {
   if (fase == RD_CASA && rdArrasta(e)) return 1;       // a finger turns the globe
+  if (fase == CO_REM && coArrasta(e)) return 1;
   if (fase == AN_PAG && anArrasta(e)) return 1;        // or moves the line between before and after
   if (e->fase == PONT_ROL_INICIO) return e->eixoY && rolMax > 0.0f;
   if (e->fase == PONT_ROL_MOVER || e->fase == PONT_ROL_INERCIA) {

@@ -1,7 +1,7 @@
 // SHARPER ANIME (drawing 13): before and after on a picture of ours, made by the GPU of this very
 // device (AnimeNitido.kt), the three choices, and the test that says if it is too heavy here.
 enum { AN_PAG = P27_ANIME * 10 };
-enum { AL_TESTE = 23 };
+enum { AL_TESTE = 31 };
 enum { NI_LINHA = 10, NI_NIVEL, NI_TESTE = 14 };
 #define AN_TETO 15.0                     // ms a frame: the GPU also draws the page and the subtitles
 static double anMs[3]; static char anF[3][300]; static int anLido, anPeso[3], anFalhou, anAviso;
