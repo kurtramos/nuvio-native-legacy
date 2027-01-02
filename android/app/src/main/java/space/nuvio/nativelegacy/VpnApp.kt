@@ -54,12 +54,12 @@ object VpnApp {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    private fun trancar(f: File, t: String) {
+    internal fun trancar(f: File, t: String) {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, chave()) }
         val b = c.doFinal(t.toByteArray())
         f.writeBytes(byteArrayOf(c.iv.size.toByte()) + c.iv + b)
     }
-    private fun abrir(f: File): String? = try {
+    internal fun abrir(f: File): String? = try {
         val b = f.readBytes(); val n = b[0].toInt()
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, chave(), GCMParameterSpec(128, b, 1, n)) }
         String(c.doFinal(b, 1 + n, b.size - 1 - n))
@@ -132,7 +132,7 @@ object VpnApp {
                 } catch (e: Exception) { chegou = "{\"erro\":\"seletor\"}" }
             }
             "chegou" -> { val r = chegou; chegou = ""; return r.ifEmpty { "{}" } }
-            "usb" -> return usb(c)
+            "usb" -> { ArquivosApp.pedirPermissao(act); return usb(c) }
             "usbpor" -> { val f = File(arg); return if (f.length() > TETO) "{\"erro\":\"arquivo\"}" else por(c, f.name, f.readText()) }
             "lugar" -> return lugar()
         }

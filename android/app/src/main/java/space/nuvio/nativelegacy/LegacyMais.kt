@@ -9,10 +9,11 @@ object LegacyMais {
         val a = acao.substringAfter('.')
         when (acao.substringBefore('.')) {
             "vpn" -> VpnApp.chamar(act, a, arg)
+            "arq" -> ArquivosApp.chamar(act, a, arg)
             "radio" -> RadioApp.chamar(a, arg)
             else -> "{}"
         }
     } catch (e: Throwable) { Log.w("nuvio", "mais: $acao: ${e.javaClass.simpleName}"); "{\"erro\":\"falhou\"}" }
-    fun resultado(act: NuvioActivity, pedido: Int, ok: Boolean, d: Intent?): Boolean = VpnApp.resultado(act, pedido, ok, d)
+    fun resultado(act: NuvioActivity, pedido: Int, ok: Boolean, d: Intent?): Boolean = VpnApp.resultado(act, pedido, ok, d) || ArquivosApp.resultado(act, pedido, ok, d)
     fun encerrar(act: NuvioActivity) { VpnApp.encerrar(act) }
 }

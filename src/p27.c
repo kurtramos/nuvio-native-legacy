@@ -121,11 +121,14 @@ static float aba(float *x, float y, int id, const char *s, int on) {   // one ca
 static int casaRadio(const RadEst *e, int muda);
 #include "p27_radio.inc"
 #include "p27_casa.inc"
+static void arSegurou(int id);
+#include "p27_arquivos.inc"
 
 typedef struct { int (*tem)(void); void (*abrir)(void); void (*desenhar)(int passo); void (*ativar)(int passo, int id); void (*voltar)(int passo); int (*tecla)(int passo, SDL_Keycode k, int desce); void (*passo)(Uint32 agora); const char *(*estado)(void); } Pagina;
 static const Pagina PAG[P27_N] = {
   [P27_VPN] = { vpTem, vpAbrir, vpDesenhar, vpAtivar, vpVoltar, NULL, vpPasso, vpEstado },
   [P27_RADIO] = { rdTem, rdAbrir, rdDesenhar, rdAtivar, rdVoltar, rdTecla, rdPasso, rdEstado },
+  [P27_ARQUIVOS] = { arTem, arAbrir, arDesenhar, arAtivar, arVoltar, NULL, arPasso, NULL },
   [P27_CASAVIVO] = { cvTem, cvAbrir, cvDesenhar, cvAtivar, cvVoltar, NULL, cvPasso, NULL },
 };
 static const Pagina *atual(void) { int p = fase / 10; return p > 0 && p < P27_N && PAG[p].desenhar ? &PAG[p] : NULL; }

@@ -14044,6 +14044,22 @@ static void p27Passo(Uint32 agora) {
   p27_passo(agora);
   if (!p27_pediu(&p)) return;
   if (p.que == P27P_PAUSAR && player_aberto()) player_pausar(1);
+  else if (p.que == P27P_VIDEO) {       // a file of the person: its title from the catalogue, or one only for this TV
+    int k = cat_indice_por_imdb_tipo(p.id, p.tipo);
+    if (k < 0) {
+      CatItem *c = calloc(1, sizeof *c);
+      if (!c) return;
+      snprintf(c->imdb, sizeof c->imdb, "%s", p.id); snprintf(c->tipo, sizeof c->tipo, "%s", p.tipo); snprintf(c->titulo, sizeof c->titulo, "%s", p.titulo);
+      snprintf(c->genero, sizeof c->genero, "%s", p.sub); snprintf(c->backdrop, sizeof c->backdrop, "%s", p.capa);
+      k = cat_acrescentar(c); free(c);
+    }
+    if (k < 0) { p27_avisar(i18n("Não foi possível abrir este título.")); return; }
+    if (player_aberto()) player_encerrar();
+    video_definir_cabecalhos(p.cab);
+    player_abrir(k, p.url);
+    if (p.e > 0 && !strcmp(p.tipo, "series")) player_definir_episodio(p.t, p.e);
+    if (p.ini > 30.0) player_retomar_em(p.ini); else if (!strncmp(p.id, "dv:", 3)) player_do_inicio();
+  }
   else if (p.que == P27P_CANAL) { CatItem it; if (canalGuardado(p.id, p.titulo, p.url, &it) > 0) { p27_fechar(); tocarCanal(&it); } }
 }
 static void recarregarListaDoPlayer(void) {

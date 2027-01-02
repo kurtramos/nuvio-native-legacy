@@ -30,6 +30,7 @@
     <!-- Biblioteca Hi-Res local do LegacyMusic Studio (LmBiblioteca.kt):
          pedida em tempo de execucao antes da primeira varredura local. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Android 11+: sem isto resolveActivity nao enxerga a tela de voz do
