@@ -58,6 +58,8 @@ android {
             "NUVIO_AUDIO_DELAY_EXPERIMENT",
             if ((findProperty("nuvio.audioDelayExperiment") as String?) == "0") "false" else "true",
         )
+        // Last.fm (LastfmApp.kt): the key of the app, when the build has one. Never in the repo.
+        for (k in listOf("LASTFM_KEY", "LASTFM_SECRET")) buildConfigField("String", k, "\"" + (System.getenv(k) ?: "").filter { it in '0'..'9' || it in 'a'..'f' } + "\"")
         minSdk = 24
         targetSdk = 35
         versionCode = if (vw != null) (vx * 10000 + vy * 100 + vz) * 10000 + vw else vx * 10000 + vy * 100 + vz

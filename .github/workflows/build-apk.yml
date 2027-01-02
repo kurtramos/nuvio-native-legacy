@@ -267,6 +267,9 @@ jobs:
         run: bash tools/p2p-motor/fetch-android.sh /home/runner/p2p-motor/android
 
       - name: Build the APK
+        env:                       # Last.fm: without them the person types a key of their own
+          LASTFM_KEY: ${{ secrets.LASTFM_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
         run: |
           set -o pipefail
           bash tools/android.sh 2>&1 | tee build.log

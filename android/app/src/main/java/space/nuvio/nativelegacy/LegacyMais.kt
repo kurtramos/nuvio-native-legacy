@@ -13,6 +13,7 @@ object LegacyMais {
             "chat" -> ChatApp.chamar(a, arg)
             "anime" -> AnimeNitido.chamar(act, a, arg)
             "controle" -> ControleApp.chamar(act, a, arg)
+            "lastfm" -> LastfmApp.chamar(act, a, arg)
             "casa" -> CasaApp.chamar(act, a, arg)
             "radio" -> RadioApp.chamar(a, arg)
             else -> "{}"

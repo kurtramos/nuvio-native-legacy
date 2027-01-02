@@ -12,6 +12,7 @@
 #include "ilha.h"
 #include "js.h"
 #include "layout.h"
+#include "lmaddon_core.h"
 #include "lmcaminho.h"
 #include "lmnivel.h"
 #include "lmusica.h"
@@ -129,6 +130,7 @@ static void mcSegurou(int id);
 #include "p27_tv.inc"
 #include "p27_anime.inc"
 #include "p27_controle.inc"
+#include "p27_lastfm.inc"
 
 typedef struct { int (*tem)(void); void (*abrir)(void); void (*desenhar)(int passo); void (*ativar)(int passo, int id); void (*voltar)(int passo); int (*tecla)(int passo, SDL_Keycode k, int desce); void (*passo)(Uint32 agora); const char *(*estado)(void); } Pagina;
 static const Pagina PAG[P27_N] = {
@@ -137,6 +139,7 @@ static const Pagina PAG[P27_N] = {
   [P27_ARQUIVOS] = { arTem, arAbrir, arDesenhar, arAtivar, arVoltar, NULL, arPasso, NULL },
   [P27_CANAIS] = { mcTem, mcAbrir, mcDesenhar, mcAtivar, mcVoltar, NULL, mcPasso, mcEstado },
   [P27_CONTROLE] = { coTem, coAbrir, coDesenhar, coAtivar, coVoltar, coTeclaFisica, coPasso, coEstado },
+  [P27_LASTFM] = { lfTem, lfAbrir, lfDesenhar, lfAtivar, lfVoltar, NULL, lfPasso, lfEstado },
   [P27_CASA] = { tvTem, tvAbrir, tvDesenhar, tvAtivar, tvVoltar, NULL, tvPasso, tvEstado },
   [P27_ANIME] = { anTem, anAbrir, anDesenhar, anAtivar, anVoltar, anTecla, anPasso, NULL },
   [P27_CASAVIVO] = { cvTem, cvAbrir, cvDesenhar, cvAtivar, cvVoltar, NULL, cvPasso, NULL },
