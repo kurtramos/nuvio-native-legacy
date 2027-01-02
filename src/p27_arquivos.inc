@@ -248,7 +248,7 @@ static void arCasa(void) {
       GfxRect r = { x + (cw + g) * (float)(i % cf), y + (h + g) * (float)(i / cf), cw, h };
       if (i < arNF) { arCartaoFonte(i, r); continue; }
       gfx_cor(r, ra(r, 26), 1, 1, 1, 0.035f); gfx_vidro_aro(r, ra(r, 26), 1.5f, 1, 1, 1, 0.22f);
-      IC("aj_folder-plus", r.x + Q(44), r.y + r.h * 0.5f - Q(22), Q(44), C1);
+      IC("aj_folder-input", r.x + Q(44), r.y + r.h * 0.5f - Q(22), Q(44), C1);
       T(cabe(21, 13, 1, i18n("Adicionar uma pasta"), r.w - Q(130)), i18n("Adicionar uma pasta"), r.x + Q(112), r.y + r.h * 0.5f - Q(30), r.w - Q(130), C1);
       T(E(14, 0), i18n("Pendrive, computador ou servidor"), r.x + Q(112), r.y + r.h * 0.5f + Q(6), r.w - Q(130), C3);
       if (emFoco(AI_MAIS)) anel(r, 26);

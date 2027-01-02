@@ -154,6 +154,7 @@ void player_episodio_atual(int *temporada, int *episodio);
 unsigned player_reproducao_seq(void);
 // Muda também ao substituir a fonte do mesmo título. Identifica prévias obsoletas.
 unsigned player_fonte_geracao(void);
+double player_creditos_em(void);      // where the credits begin, in seconds; 0 = not known
 void player_aprender_creditos(void);
 int player_indice(void);
 const char *player_linha_episodio(void);

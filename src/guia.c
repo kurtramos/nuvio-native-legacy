@@ -63,6 +63,7 @@ extern int ajustes_guia_transparente(void);
 #include "rolagemtoque.h"
 #include "telefoneui.h"
 #include "epg.h"
+#include "canalmeu.h"
 #include "ondever.h"
 #include "rede.h"
 #include "addons.h"
@@ -3066,6 +3067,15 @@ static void *fioGuia(void *u) {
         if (sCanalAdd(fl, &c)) ok = 1;
       }
     }
+    if (canalmeu_guia && cargaAtual()) {          // the person's own channels: never from the cache, they change here
+      int fl = -1;
+      char id[24], nome[60], logo[200];
+      for (i = 0; canalmeu_guia(i, id, sizeof id, nome, sizeof nome, logo, sizeof logo); i++) {
+        if (fl < 0 && (fl = sFonteChave("meuscanais", LTV_M3U, i18n("Meus canais"), "")) < 0) break;
+        GCru c = { id, nome, logo, "", "", "", "", "", "", i18n("Meus canais"), "tv", NULL, MC_NUMERO + i, 0 };
+        if (sCanalAdd(fl, &c)) ok = 1;
+      }
+    }
     tIptv = SDL_GetTicks() - tIni;
     printf("[guia] listas de IPTV: %d canais em %d fonte(s), %u ms\n", sNCanais, sNLtvF, (unsigned)tIptv);
     fflush(stdout);
@@ -4382,7 +4392,19 @@ static void dicaTalvez(void) {
 static int pedirAddons, painelAvulso;   // avulso: aberto sem o Guia v5 por baixo
 static void painelAbrir(void);
 void guia_pedir_addons(void) { pedirAddons = 1; }
+// The person's own channels changed since the guide read them: it reads its lists again (the others come from the cache).
+#pragma weak canalmeu_n
+static int ehMeu(const char *id);
+static void meusConferir(void) {
+  static unsigned visto;
+  int tem = 0;
+  if (!canalmeu_revisao || !canalmeu_n || canalmeu_revisao() == visto) return;
+  visto = canalmeu_revisao();
+  for (int i = 0; i < nCanais && !tem; i++) tem = ehMeu(canais[i].id);
+  if (tem || canalmeu_n() > 0) guia_fontes_mudaram();
+}
 void guia_abrir(void) {
+  meusConferir();
 #ifdef NV_TOUCH_UI
   toqueLimpar();
   rolVazio = 0.0f;
@@ -4795,7 +4817,7 @@ static GCanal *canalDeBaseTrocada(const char *id, const char *nome, const char *
 int guia_canal_espera_lista(const char *id, const char *nome, const char *base, int comecar) {
   if (!id || !*id || !base || !*base || addons_n() < 1 || baseConhecida(base) ||
       stalker_e_id(id) || xtream_e_id(id) || guia_e_m3u(id) || m3u_e_id(id) ||
-      !strncmp(id, "g5live:", 7) || canalDeBaseTrocada(id, nome, base)) return 0;
+      !strncmp(id, "g5live:", 7) || !strncmp(id, MC_ID, sizeof MC_ID - 1) || canalDeBaseTrocada(id, nome, base)) return 0;
   if (comecar && estado != G_PRONTO) guia_carregar();
   if (canalDeBaseTrocada(id, nome, base)) return 0;
   return estado == G_BAIXANDO || (estado == G_PARADO && (fioVivo || recarregarPend)) ? 1 : -1;
@@ -6370,7 +6392,26 @@ static int xtCurta(GCanal *c) {
   xtepg_querer(c->id);
   return 1;
 }
+// MY CHANNELS (canalmeu.h): their programmes come from the list of the person, not from an XMLTV.
+#pragma weak canalmeu_grade
+#pragma weak canalmeu_guia
+#pragma weak canalmeu_revisao
+static int ehMeu(const char *id) { return canalmeu_grade && id && !strncmp(id, MC_ID, sizeof MC_ID - 1); }
+static int meuFaixa(const char *id, time_t de, time_t ate, int pular, EpgProg *out, int cap) {
+  long long ini[32], fim[32];
+  const char *tit[32];
+  int n = 0, k;
+  if (!out) return canalmeu_grade(id, de, ate, pular, NULL, NULL, NULL, 0);
+  while (n < cap) {
+    k = canalmeu_grade(id, de, ate, pular + n, ini, fim, tit, cap - n < 32 ? cap - n : 32);
+    for (int i = 0; i < k; i++) { out[n + i].ini = (time_t)ini[i]; out[n + i].fim = (time_t)fim[i]; out[n + i].titulo = tit[i]; out[n + i].desc = ""; }
+    n += k;
+    if (k < 32) break;
+  }
+  return n;
+}
 static int gAgora(GCanal *c, time_t t, EpgProg *p) {
+  if (ehMeu(c->id)) return meuFaixa(c->id, t, t + 1, 0, p, 1) > 0;
   int epg = epgDo(c), off = fusoDe(c), r;
   if (epg >= 0) r = epg_agora(epg, t - off, p);
   else r = xtCurta(c) && xtepg_agora(c->id, t - off, p);
@@ -6378,6 +6419,7 @@ static int gAgora(GCanal *c, time_t t, EpgProg *p) {
   return r;
 }
 static int gProximo(GCanal *c, time_t t, int k, EpgProg *p) {
+  if (ehMeu(c->id)) return k >= 0 && meuFaixa(c->id, t, t + 48 * 3600, k, p, 1) > 0;
   int epg = epgDo(c), off = fusoDe(c), r;
   if (epg >= 0) r = epg_proximo(epg, t - off, k, p);
   else r = xtCurta(c) && xtepg_proximo(c->id, t - off, k, p);
@@ -6386,6 +6428,7 @@ static int gProximo(GCanal *c, time_t t, int k, EpgProg *p) {
 }
 // 0 = available, -1 = pending, -2 = no schedule, -3 = failed.
 static int gEstadoGrade(GCanal *c) {
+  if (ehMeu(c->id)) return 0;
   int epg = epgDo(c);
   if (epg >= 0) return 0;
   if (xtCurta(c)) {
@@ -6398,6 +6441,7 @@ static int gEstadoGrade(GCanal *c) {
   return epg_fonte_estado(chaveDo(c)) == EPG_FALHOU ? -3 : epg;
 }
 static int gFaixaDesde(GCanal *c, time_t de, time_t ate, int pular, EpgProg *out, int cap) {
+  if (ehMeu(c->id)) return meuFaixa(c->id, de, ate, pular, out, cap);
   int epg = epgDo(c), off = fusoDe(c), n;
   if (epg >= 0) n = epg_faixa_desde(epg, de - off, ate - off, pular, out, cap);
   else n = xtCurta(c) ? xtepg_faixa_desde(c->id, de - off, ate - off, pular, out, cap) : 0;
@@ -6405,6 +6449,7 @@ static int gFaixaDesde(GCanal *c, time_t de, time_t ate, int pular, EpgProg *out
   return n;
 }
 static int gFaixa(GCanal *c, time_t de, time_t ate, EpgProg *out, int cap) {
+  if (ehMeu(c->id)) return meuFaixa(c->id, de, ate, 0, out, cap);
   int epg = epgDo(c), off = fusoDe(c), n, i;
   if (epg >= 0) n = epg_faixa(epg, de - off, ate - off, out, cap);
   else n = xtCurta(c) ? xtepg_faixa(c->id, de - off, ate - off, out, cap) : 0;

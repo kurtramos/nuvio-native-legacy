@@ -8383,6 +8383,7 @@ static int concluiuAgora(double cred) {
   return player_regra_concluiu(posSeg, duracaoSeg, cred);
 }
 
+double player_creditos_em(void) { double c = comVideo && duracaoReal ? credEfetivo() : 0.0; return c > 0.0 ? c : 0.0; }
 int player_janela_proximo(double antecedencia) {
   double posAntecipada = posSeg + antecedencia * player_velocidade_efetiva() / 100.0;
   // SEM A DURACAO DO VIDEO NAO SE DECIDE NADA. Log da 2.0.0: "creditos

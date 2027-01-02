@@ -241,6 +241,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "p27.h"
 #include "radio.h"
 #include "tvhomemais.h"
+#include "canalmeu.h"
 #include "lmcol.h"
 #include "lmpag.h"
 #include "radio.h"
@@ -7259,6 +7260,9 @@ static void tocarCanal(const CatItem *it) {
     return;
   }
   if (!it || !it->imdb[0] || !g5ui_check_channel(it)) return;
+  { int meu = canalmeu_indice(it->imdb);        // one of the person's own: what is on there is a film or an episode
+    char l[200];
+    if (meu >= 0) { if (canalmeu_ligar(meu, l, sizeof l)) deeplink_postar(l); return; } }
   if (player_aberto() && player_id_canal()[0] &&
       (strcmp(player_id_canal(), it->imdb) || strcmp(atualCanalBase, guia_canal_origem()))) {
     ultimoCanalDefinir(player_id_canal(), player_titulo_canal(), atualCanalBase);
@@ -14110,6 +14114,7 @@ static void p27Passo(Uint32 agora) {
     if (p.e > 0 && !strcmp(p.tipo, "series")) player_definir_episodio(p.t, p.e);
     if (p.ini > 30.0) player_retomar_em(p.ini); else if (!strncmp(p.id, "dv:", 3)) player_do_inicio();
   }
+  else if (p.que == P27P_LINK) { p27_fechar(); deeplink_postar(p.url); }
   else if (p.que == P27P_CANAL) { CatItem it; if (canalGuardado(p.id, p.titulo, p.url, &it) > 0) { p27_fechar(); tocarCanal(&it); } }
 }
 static void recarregarListaDoPlayer(void) {
@@ -16885,7 +16890,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // O PREVIEW DO GUIA e uma sessao "mini no guia" do player: mesma busca de
   // fonte, mesmo watchdog, e o OK nele depois so faz a janela crescer.
   { CatItem it;
-    if (aguardandoFonte != 2 && guia_pediu_preview(&it)) {
+    if (aguardandoFonte != 2 && guia_pediu_preview(&it) && canalmeu_indice(it.imdb) < 0) {
       // UMA conexao por vez (conta limitada ou nao): o preview novo so abre
       // depois de a sessao anterior estar fechada — nunca duas no ar.
       if (player_mini_no_guia_ativo() &&
@@ -17115,7 +17120,13 @@ void app_atualizar(float dt, Uint32 agora) {
     guiaComCanalNoAr();
   // Um bloco de A noite fecha sozinho no fim: quem vem depois ja esta escolhido.
   if (player_aberto()) { const CatItem *cn = player_indice() >= 0 ? cat_item(player_indice()) : NULL;
-    if (cn && sensepag_noite_tocando(cn->imdb)) player_fim_proprio(1); }
+    if (cn && sensepag_noite_tocando(cn->imdb)) player_fim_proprio(1);
+    if (cn && !player_eh_canal() && canalmeu_no_ar(cn->imdb)) {          // my channel: the next programme at the end, or at the credits
+      double cr = canalmeu_creditos() ? player_creditos_em() : 0.0;
+      char l[200];
+      player_fim_proprio(1);
+      if (cr > 60.0 && player_posicao_seg() >= cr && canalmeu_seguir(cn->imdb, 1, l, sizeof l)) deeplink_postar(l);
+    } }
   ltPaginaPasso();
   // LEGACYTUBE NO CANTO ("Ao sair de um video", sairmodo.h): Mini player,
   // Perguntar e So audio levam o video ao MESMO canto do PiP de canal; Parar
@@ -17166,12 +17177,13 @@ void app_atualizar(float dt, Uint32 agora) {
     snprintf(fundoVoo, sizeof fundoVoo, "%s", ci ? ci->backdrop : "");
     snprintf(imdbSaiu, sizeof imdbSaiu, "%s", ci ? ci->imdb : "");
     { unsigned vivoAntes = ilhacart_vivo_seq();
-      int eraPassivo = player_passivo();
+      int eraPassivo = player_passivo(), canalAcabou = video_terminou();
       if (!ajustes_saida_player_home() || !player_suspender()) player_encerrar();
       // Titulo visto: arma o aviso das Conquistas (so se ligado em Ajustes).
       celebracaoSaiuDoPlayer();
       const int visto = player_saiu_visto();
       if (visto) conquistas_aviso_armar();
+      { char l[200]; if (canalmeu_seguir(imdbSaiu, canalAcabou, l, sizeof l)) deeplink_postar(l); }
       if (!eraPassivo && !juntos_no_player() && sensepag_noite_saiu(imdbSaiu, visto, ajustes_proximo_auto() ? ajustes_proximo_contagem() : 0)) {
         if (detail_aberto()) detail_fechar_seco();
         if (vertudo_aberta()) vertudo_fechar_seco();
