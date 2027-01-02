@@ -5984,6 +5984,7 @@ int ajustes_lm_velocidade(void) {
 int ajustes_lm_timer(void) { return ajFaixa(AJ_LM_TIMER, 6); }
 unsigned ajustes_lm_timer_geracao(void) { return lmTimerGer; }
 void ajustes_lm_timer_desligar(void) { valor[AJ_LM_TIMER] = 0; }
+int  ajustes_lm_timer_ciclar(void) { valor[AJ_LM_TIMER] = (ajustes_lm_timer() + 1) % 5; lmTimerGer++; return valor[AJ_LM_TIMER]; }
 int ajustes_lm_letras(void) {
   static const int M[5] = { 7, 5, 3, 4, 0 };   // bits: 1 LRCLIB sincronizada, 2 LRCLIB simples, 4 YouTube
   return M[ajFaixa(AJ_LM_LETRAS, 5)];

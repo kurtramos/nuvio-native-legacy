@@ -9,6 +9,7 @@ object LegacyMais {
         val a = acao.substringAfter('.')
         when (acao.substringBefore('.')) {
             "vpn" -> VpnApp.chamar(act, a, arg)
+            "radio" -> RadioApp.chamar(a, arg)
             else -> "{}"
         }
     } catch (e: Throwable) { Log.w("nuvio", "mais: $acao: ${e.javaClass.simpleName}"); "{\"erro\":\"falhou\"}" }

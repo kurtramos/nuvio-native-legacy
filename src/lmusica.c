@@ -1,4 +1,5 @@
 // Ver lmusica.h.
+#include "radio.h"
 #include "lmusica.h"
 #include "ajustes.h"
 #include "lmaddon.h"
@@ -222,7 +223,7 @@ static unsigned sorteio(void) {   // xorshift: o aleatorio nao precisa de mais
 // `fixa` (a "Tocar a seguir"), depois o resto sorteado; sem: a lista como e.
 static void refazerOrdem(int ci, int fixa) {
   int k = 0;
-  if (!aleat) {
+  if (!aleat || (nFila && radio_eh(fila[0].id))) {   // stations stay in their places on the dial
     for (int i = 0; i < nFila; i++) ordem[i] = i;
     pos = ci >= 0 ? ci : 0;
     return;
@@ -265,7 +266,7 @@ static LmusHistExt histExt;
 void lmus_definir_resolvedor_externo(LmusResolvedorExt fn) { resolvedorExt = fn; }
 void lmus_definir_hist_externo(LmusHistExt fn) { histExt = fn; }
 
-int lmus_id_local(const char *id) { return id && (!strncmp(id, "loc:", 4) || !strncmp(id, "sub:", 4)); }
+int lmus_id_local(const char *id) { return id && (!strncmp(id, "loc:", 4) || !strncmp(id, "sub:", 4) || radio_eh(id)); }   // a station is never looked for on YouTube either
 
 typedef struct { int ger, qualidade, destino, quer; char id[64], yt[24]; LmaQuero q; LtItem it; } PedidoR;   // yt: the song that plays in the place of `id`
 static int resolverParou(void *u) {
@@ -375,7 +376,10 @@ static void *fioResolver(void *a) {
     }
   }
   for (int i = 0; i < p->q.nTent; i++) ytJa |= !strcmp(p->q.tent[i], LMA_YT);
-  if (lmus_id_local(p->id)) {
+  if (radio_eh(p->id)) {
+    RadEst e;
+    if ((ok = radio_achar(p->id, &e))) { snprintf(r->url, sizeof r->url, "%s", e.url); snprintf(r->codec, sizeof r->codec, "%s", e.codec); r->kbps = e.kbps; }
+  } else if (lmus_id_local(p->id)) {
     // Faixa local Hi-Res / .cue ou Subsonic (My server): nunca cai no NewPipe.
     ok = resolvedorExt && resolvedorExt(p->id, r->url, sizeof r->url, r->codec, sizeof r->codec, &r->bits, &r->hz, &r->kbps,
                                         r->origem, sizeof r->origem, &r->iniSeg, &r->fimSeg);
@@ -924,10 +928,12 @@ static int parouNaMarcada(void) {
   return 1;
 }
 
+static int naRadio(void) { int ci = atualIdx(); return ci >= 0 && radio_eh(fila[ci].id); }
 // Fim da faixa (`auto`) ou "Proxima". 0 = acabou a fila.
 static int avancar(int automatico) {
   if (!nFila) return 0;
   largarMarcada();
+  if (naRadio()) { if (!automatico) pos = (pos + 1) % nFila; resolverAtual(); return 1; }
   if (automatico && repet == LM_REP_UMA) { resolverAtual(); return 1; }
   if (pos + 1 < nFila) pos++;
   else if (repet == LM_REP_TUDO && !contPend) { if (aleat) refazerOrdem(-1, -1); pos = 0; }
@@ -1093,6 +1099,7 @@ void lmus_proxima(void) {
 }
 void lmus_anterior(void) {
   if (atualIdx() < 0) return;
+  if (naRadio()) { pos = (pos + nFila - 1) % nFila; falhas = 0; resolverAtual(); return; }   // the dial goes round
   if (estado != LM_PARADO && lmus_pos() > 3.0) { lmus_buscar(0.0); return; }
   largarMarcada();
   if (pos > 0) pos--;
@@ -1210,14 +1217,14 @@ static void falhou(const char *porque) {
   int ci = atualIdx(), semRede = ci >= 0 && !lmus_id_local(fila[ci].id) && !temRede();
   pararSom();
   snprintf(m, sizeof m, "%s", semRede ? i18n("Sem internet. Toque em Tocar quando ela voltar.")
-           : legacytube_bloqueio(porque) ? i18n(LT_MSG_BLOQUEIO) : i18n("Não deu para tocar esta música"));
+           : naRadio() ? i18n("Esta rádio não respondeu. Tente outra.") : legacytube_bloqueio(porque) ? i18n(LT_MSG_BLOQUEIO) : i18n("Não deu para tocar esta música"));
   printf("[legacymusic] falha: %s\n", porque ? porque : "?");
   fflush(stdout);
   ilha_avisar("legacymusic", ILHA_ERRO, "aj_music", m, 4000u, 0);
   // Pula para a proxima, ate tres seguidas (rede caida nao vira laco). Pausada,
   // nada comeca sozinho: fica nesta, e Tocar tenta de novo.
   // Sem rede nenhuma a fila espera nesta musica: Tocar tenta de novo quando ela voltar.
-  if (!pausada && !semRede && ++falhas < 3 && avancar(1)) return;
+  if (!naRadio() && !pausada && !semRede && ++falhas < 3 && avancar(1)) return;
   estado = LM_PARADO;
 }
 
@@ -1229,7 +1236,7 @@ static const char *nomeTrecho(const char *cat) {
 
 static void registrarHistorico(void) {
   int ci = atualIdx();
-  if (ci < 0) return;
+  if (ci < 0 || radio_eh(fila[ci].id)) return;
   marcarTocada(fila[ci].id);
   // Faixas locais ("loc:") ou de servidor proprio ("sub:") nunca entram no
   // historico compartilhado com a V1 nem no arquivo sincronizado pelo LegaSync.
@@ -1485,7 +1492,7 @@ void lmus_passo(int naTela) {
     volEnviado = -1;
     // VELOCIDADE (Ajustes > LegacyMusic), mantendo o tom; o backend aplica
     // quando o pipeline fica pronto.
-    velAplicada = ajustes_lm_velocidade();
+    velAplicada = naRadio() ? 100 : ajustes_lm_velocidade();
     if (velAplicada != 100 && video_velocidade_suportada()) video_velocidade(velAplicada);
     else velAplicada = 100;
     memcpy(trechos, res.tr, sizeof trechos);
@@ -1521,6 +1528,13 @@ void lmus_passo(int naTela) {
   // O timer para dormir (minutos): o volume ja desceu nos ultimos 10 s.
   if (estado == LM_TOCANDO && timerModo >= 1 && timerModo <= 4 && timerFim &&
       (Sint32)(SDL_GetTicks() - timerFim) >= 0) { timerDisparou(); return; }
+  if (naRadio() && video_terminou()) {   // a station never ends: it was cut, and comes back
+    static Uint32 voltou;
+    if (!voltou || SDL_GetTicks() - voltou > 90000u) falhas = 0;
+    voltou = SDL_GetTicks();
+    if (++falhas > 3) falhou("radio"); else resolverAtual();
+    return;
+  }
   if (video_terminou()) {
     falhas = 0;
     if (timerModo == 5) {   // "Fim da musica": para aqui, sem a proxima

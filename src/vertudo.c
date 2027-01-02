@@ -45,6 +45,9 @@
 #include "anos.h"
 #include "salvos.h"
 #include "rotasui.h"
+#include "casavivo.h"
+#pragma weak casavivo_pasta
+#pragma weak casavivo_abrir
 #include "dados.h"
 #include "home.h"
 #include "fileiras.h"
@@ -1004,6 +1007,7 @@ void vertudo_colecao(const ColFolder *folder) {
   int i;
   pedRelogio = 0;
   if(!folder||!folder->nSources)return;
+  if (casavivo_pasta && casavivo_pasta(folder)) { casavivo_abrir(folder); return; }
   if (rotasui_pasta && rotasui_pasta(folder)) { rotasui_abrir(folder->id + 8); return; }   // "roadmap_<id>": a map, not a wall
   vitTudo = 0; vitTudoTecla = 0;
   vitCancelar();

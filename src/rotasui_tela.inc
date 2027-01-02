@@ -38,6 +38,7 @@ static void cartao(const Rota *r, GfxRect q) {
 void rotasui_cartao(const ColFolder *f, GfxRect r, float alfa) {
   int i = daPasta(f);
   float u = U;
+  if (casavivo_pasta && casavivo_pasta(f)) { casavivo_cartao(f, r, alfa); return; }
   if (i < 0 || alfa < 0.05f) return;
   cores();
   U = anim_clamp(r.w / 370.0f, 0.75f, 2.4f);
@@ -49,6 +50,7 @@ int rotasui_banner(const ColFolder *f, char *meta, size_t nm, char *linha, size_
   const Rota *r = rota(i);
   const RotaParada *p, *q = NULL;
   char a[160], b[160], s[120];
+  if (casavivo_pasta && casavivo_pasta(f)) return casavivo_banner(f, meta, nm, linha, nl);
   if (!r) return 0;
   p = rota_vis(r, r->atual);
   for (int k = r->atual + 1; p && k < r->nVis && !q; k++) if (rota_vis(r, k)->estado == RP_NADA) q = rota_vis(r, k);

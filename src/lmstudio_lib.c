@@ -1,4 +1,5 @@
 // Ver lmstudio_lib.h.
+#include "radio.h"
 #include "lmstudio_lib.h"
 #include "dados.h"
 #include "idioma.h"
@@ -928,6 +929,7 @@ int lmstudio_lib_capa_url(const char *id, char *dst, size_t n) {
   int ok = 0;
   if (!dst || n < 1) return 0;
   dst[0] = 0;
+  if (radio_eh(id)) { RadEst e; if (radio_achar(id, &e)) snprintf(dst, n, "%s", e.capa); return dst[0] != 0; }
   if (!id || (strncmp(id, "sub:", 4) && strncmp(id, "loc:", 4))) return 0;
 
   pthread_mutex_lock(&trava);

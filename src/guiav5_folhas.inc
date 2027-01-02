@@ -182,11 +182,12 @@ static void gd_canal_folha(void){
   char disp[160],sub[200],rot[220],fn[80],hi[16];
   const char *nd=c?gv_nome_disp(c,disp,sizeof disp):"";
   if(gd_canal_sub&&c){gd_canal_fontes(c,nd);return;}
-  gf_abrir(2,9,0,nd);
+  gf_abrir(2,10,0,nd);
   if(!c){gf_fechar();return;}
   int tier=guia_canal_epg_tier(c->id,fn,sizeof fn);
   snprintf(sub,sizeof sub,i18n("Canal %d"),c->num);gf_grupo(sub);
   gf(1920,"aj_star",i18n(c->fav?"Remover dos favoritos":"Adicionar aos favoritos"),NULL,NULL,GF_NADA);
+  if(casavivo_tem)gf(1929,"aj_house",i18n("Mostrar no Início"),i18n("Na fileira Meus canais ao vivo"),NULL,casavivo_tem(c->id)?GF_LIGA:GF_DESLIGA);
   gf(1927,"aj_shuffle",i18n("Trocar a fonte"),NULL,guia_canal_fonte_em_uso(c->id),GF_SETA);
   gf(1928,"aj_lock",i18n("Pedir PIN neste canal"),pr_tem(1,c->id)?i18n("Pede o PIN para desligar"):gd_perfil_pin()?NULL:i18n("Crie um PIN para este perfil primeiro"),NULL,pr_tem(1,c->id)?GF_LIGA:GF_DESLIGA);
   gf(1925,"aj_folders",i18n("Adicionar a uma pasta"),NULL,NULL,GF_SETA);

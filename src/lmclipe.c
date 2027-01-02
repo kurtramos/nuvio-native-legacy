@@ -170,7 +170,7 @@ void lmk_par_agora(const LtItem *it, int querM, int querC, LmkPar *o) {
   int tem = 0, mudo = 0, de, tipoAntes;
   Ent *e;
   memset(o, 0, sizeof *o);
-  if (!it->id[0] || !strncmp(it->id, "loc:", 4) || !strncmp(it->id, "sub:", 4)) return;
+  if (!it->id[0] || !strncmp(it->id, "loc:", 4) || !strncmp(it->id, "sub:", 4) || !strncmp(it->id, "rad:", 4)) return;
   pthread_mutex_lock(&trava);
   if ((e = achar(it->id))) { *o = e->p; tem = e->tem; e->uso = ++uso; }
   pthread_mutex_unlock(&trava);
@@ -210,7 +210,7 @@ int lmk_par(const LtItem *it, LmkPar *o) {
   pthread_t t;
   int r = 0;
   memset(o, 0, sizeof *o);
-  if (!it->id[0] || !it->titulo[0] || it->vivo || !strncmp(it->id, "loc:", 4) || !strncmp(it->id, "sub:", 4)) return -1;
+  if (!it->id[0] || !it->titulo[0] || it->vivo || !strncmp(it->id, "loc:", 4) || !strncmp(it->id, "sub:", 4) || !strncmp(it->id, "rad:", 4)) return -1;
   pthread_mutex_lock(&trava);
   e = achar(it->id);
   if (e) {

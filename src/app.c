@@ -239,6 +239,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "botoesui.h"
 #include "rotasui.h"
 #include "p27.h"
+#include "radio.h"
 #include "esmaecer.h"
 #include "verdepois.h"
 #include "somnav.h"
@@ -9668,6 +9669,7 @@ static void lmForaVigiar(void) {
   int naAba = lmNaAba();
   lmGirarPasso();
   if (naAbaAnt && !naAba) lmnovo_ui_soltar();
+  { LtItem t; if (!naAba && lmus_atual(&t) && radio_eh(t.id) && lmTocandoOuTrocando() && !player_aberto()) { naAbaAnt = 0; lmForaOk = 1; trailer_bloquear_lm(1); return; } }   // the radio goes on everywhere
   if (naAba || !lmus_tem() || (lmus_estado() == LM_PARADO && !lmus_esperando_continuacao())) lmForaOk = 0;
   if (naAbaAnt && !naAba && lmTocandoOuTrocando()) {
     int m = ajustes_sair_lm();
@@ -14042,6 +14044,7 @@ static void p27Passo(Uint32 agora) {
   p27_passo(agora);
   if (!p27_pediu(&p)) return;
   if (p.que == P27P_PAUSAR && player_aberto()) player_pausar(1);
+  else if (p.que == P27P_CANAL) { CatItem it; if (canalGuardado(p.id, p.titulo, p.url, &it) > 0) { p27_fechar(); tocarCanal(&it); } }
 }
 static void recarregarListaDoPlayer(void) {
   static Stream s;

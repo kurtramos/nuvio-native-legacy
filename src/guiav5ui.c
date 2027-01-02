@@ -1,4 +1,7 @@
 /* Approved Guide v5, native renderer. No network work in drawing. */
+#include "casavivo.h"
+#pragma weak casavivo_tem
+#pragma weak casavivo_canal
 #include "ilha.h"
 #include "padrao_nuvio.h"
 #include "guiav5ui.h"
@@ -4473,6 +4476,7 @@ static int gv_activate(void){
       snprintf(gv_pin_canal,sizeof gv_pin_canal,"%s",c->id);
       if(pr_tem(1,c->id))want_pin(3);else{pr_alternar(1,c->id);gv_snap_force=1;}
       return 1;}
+    if(focus==1929&&casavivo_canal){if(casavivo_canal(c->id,c->nome,c->base,c->logo)<0)glem_aviso_curto(i18n("Já são 24 canais no Início. Tire um primeiro."));return 1;}
     if(focus==1920){guia_alternar_favorito(c->id);gv_snap_force=1;gv_voltar();}
     else if(focus==1921){
       char disp[160];const char *nd=gv_nome_disp(c,disp,sizeof disp);

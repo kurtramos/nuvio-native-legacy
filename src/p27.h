@@ -6,7 +6,7 @@
 #define NV_P27_H
 #include <SDL2/SDL.h>
 #include <stddef.h>
-enum { P27_NADA = 0, P27_VPN, P27_RADIO, P27_ARQUIVOS, P27_CANAIS, P27_CONTROLE, P27_LASTFM, P27_CASA, P27_ANIME, P27_N };
+enum { P27_NADA = 0, P27_VPN, P27_RADIO, P27_ARQUIVOS, P27_CANAIS, P27_CONTROLE, P27_LASTFM, P27_CASA, P27_ANIME, P27_CASAVIVO, P27_N };
 int  p27_tem(int pag);                  // this device has it
 void p27_arte(const char *dir);         // the folder of the art of the package
 int  p27_aberto(void);
@@ -18,7 +18,7 @@ void p27_desenhar(Uint32 agora);
 void p27_avisar(const char *s);
 const char *p27_estado(int pag);        // the value at the right of its row in Settings ("" = none)
 // What app.c has to do. The texts live until the next call of p27_passo.
-enum { P27P_NADA = 0, P27P_VIDEO, P27P_PAUSAR, P27P_TITULO };
+enum { P27P_NADA = 0, P27P_VIDEO, P27P_PAUSAR, P27P_TITULO, P27P_CANAL };
 typedef struct { int que; char id[64], tipo[8], titulo[200], sub[200], capa[512]; int t, e; double ini; char url[2048]; } P27Pedido;
 int  p27_pediu(P27Pedido *p);
 int  p27_vpn_ligada(void);              // for the small shield beside the clock

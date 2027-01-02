@@ -1,5 +1,9 @@
 // See rotasui.h. Sizes are the px of the approved drawing times `U` (paginakit.inc).
 #include "rotasui.h"
+#include "casavivo.h"
+#pragma weak casavivo_pasta
+#pragma weak casavivo_cartao
+#pragma weak casavivo_banner
 #include "ajustes.h"
 #include "anim.h"
 #include "anos.h"
@@ -232,7 +236,7 @@ static void casaPassar(void) {
   casaOk = 1; casaHash = h;
   col_extra_definir_grupo(ROTASUI_GRUPO, casaP, n);
 }
-int rotasui_pasta(const ColFolder *f) { return f && !strcmp(f->groupId, ROTASUI_GRUPO); }
+int rotasui_pasta(const ColFolder *f) { return f && (!strcmp(f->groupId, ROTASUI_GRUPO) || (casavivo_pasta && casavivo_pasta(f))); }   // my live channels draw and open the same way
 static int daPasta(const ColFolder *f) { return rotasui_pasta(f) && !strncmp(f->id, "roadmap_", 8) ? rota_achar(f->id + 8) : -1; }
 
 // --- network: one job at a time, in a thread of its own --------------------------------

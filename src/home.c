@@ -128,6 +128,9 @@ static void heroTempoInicio(int indice) {
 #include "gif.h"
 #include "gifcolecao.h"
 #include "rotasui.h"
+#include "casavivo.h"
+#pragma weak casavivo_pasta
+#pragma weak casavivo_gerir
 #include "badges.h"
 #include "selospacote.h"
 #include "svdesenho.h"
@@ -2150,6 +2153,7 @@ static void abrirMenuCartaz(void) {
     int fixada = !strncmp(s->chave, CF_PREFIXO, strlen(CF_PREFIXO));
     char pinId[CF_ID_MAX] = "";
     const ColFolder *pf = !fixada && foco.coluna >= 0 && foco.coluna < s->n ? col_folder(s->folders[foco.coluna]) : NULL;
+    if (pf && casavivo_pasta && casavivo_pasta(pf)) { casavivo_gerir(pf); return; }   // move or remove this channel
     if (pf) cf_pin_id_pasta(pf, pinId, sizeof pinId);
     ctx_abrir_filmenu(s->chave, s->titulo, fixada ? s->chave + strlen(CF_PREFIXO) : pinId,
                       s->tipo != FILEIRA_CATALOGOS);

@@ -13,12 +13,15 @@
 #include "js.h"
 #include "layout.h"
 #include "lmcaminho.h"
+#include "lmnivel.h"
+#include "lmusica.h"
 #include "perfilinfantil.h"
 #include "perfiltv.h"
 #include "perfis.h"
 #include "pessoas.h"
 #include "ponte.h"
 #include "ponteiro.h"
+#include "radio.h"
 #include "rede.h"
 #include "teclado.h"
 #include "teclavoltar.h"
@@ -115,10 +118,15 @@ static float aba(float *x, float y, int id, const char *s, int on) {   // one ca
 }
 
 #include "p27_vpn.inc"
+static int casaRadio(const RadEst *e, int muda);
+#include "p27_radio.inc"
+#include "p27_casa.inc"
 
 typedef struct { int (*tem)(void); void (*abrir)(void); void (*desenhar)(int passo); void (*ativar)(int passo, int id); void (*voltar)(int passo); int (*tecla)(int passo, SDL_Keycode k, int desce); void (*passo)(Uint32 agora); const char *(*estado)(void); } Pagina;
 static const Pagina PAG[P27_N] = {
   [P27_VPN] = { vpTem, vpAbrir, vpDesenhar, vpAtivar, vpVoltar, NULL, vpPasso, vpEstado },
+  [P27_RADIO] = { rdTem, rdAbrir, rdDesenhar, rdAtivar, rdVoltar, rdTecla, rdPasso, rdEstado },
+  [P27_CASAVIVO] = { cvTem, cvAbrir, cvDesenhar, cvAtivar, cvVoltar, NULL, cvPasso, NULL },
 };
 static const Pagina *atual(void) { int p = fase / 10; return p > 0 && p < P27_N && PAG[p].desenhar ? &PAG[p] : NULL; }
 int  p27_tem(int p) { return p > 0 && p < P27_N && PAG[p].desenhar && PAG[p].tem(); }
@@ -129,6 +137,7 @@ const char *p27_estado(int p) { return p27_tem(p) && PAG[p].estado ? PAG[p].esta
 int  p27_pediu(P27Pedido *p) { if (!ped.que) return 0; *p = ped; ped.que = 0; return 1; }
 static void ativar(int id) { const Pagina *p = atual(); if (!p) return; if (id == I_VOLTAR) p->voltar(fase % 10); else p->ativar(fase % 10, id); }
 static int rolar(const PonteiroRolagem *e) {
+  if (fase == RD_CASA && rdArrasta(e)) return 1;       // a finger turns the globe
   if (e->fase == PONT_ROL_INICIO) return e->eixoY && rolMax > 0.0f;
   if (e->fase == PONT_ROL_MOVER || e->fase == PONT_ROL_INERCIA) {
     float antes = rol;

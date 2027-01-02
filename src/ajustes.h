@@ -1014,6 +1014,7 @@ int ajustes_lm_velocidade(void);
 int ajustes_lm_timer(void);
 unsigned ajustes_lm_timer_geracao(void);
 void ajustes_lm_timer_desligar(void);
+int  ajustes_lm_timer_ciclar(void);          // off, 15, 30, 45, 60 minutes
 int ajustes_lm_letras(void);
 int ajustes_lm_radio_fim(void);
 int ajustes_lt_reforco_db(void);
