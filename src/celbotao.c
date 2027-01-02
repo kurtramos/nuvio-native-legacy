@@ -32,6 +32,9 @@
 #define CB_VAO     14.0f   // entre o botao e o cartao
 
 static int     dono, aberto;
+// CELULAR DE VISITA (celb_abrir_visita): o mesmo cartao com outro titulo. O PIN e
+// o endereco de uso unico ja sao novos a cada abertura, entao nada mais muda.
+static int     visita;
 // HOSPEDADO (celbotao.h): o dono desenha o QR dentro da propria superficie
 // (celb_desenhar_em) e o cartao flutuante nao existe.
 static int     embutido;
@@ -178,13 +181,14 @@ void celb_botao(int d, GfxRect r, int focado, PonteiroFn focar, int a, int b, fl
 void celb_campo(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = SDL_GetTicks(); }
 void celb_campo_largar(int d) { if (d > CELB_NENHUM && d < CELB_N) vistoEm[d] = 0; }
 
-int celb_abrir(int d, const char *t) {
+static int abrirCartao(int d, const char *t, int v) {
   if (d <= CELB_NENHUM || d >= CELB_N) return 0;
   // O registro nao e "digitar pelo celular": so depende do interruptor dele.
   if (d == CELB_LOG ? !ajustes_diagnostics_qr() || !celular_disponivel() : !celb_disponivel()) return 0;
   snprintf(titulo, sizeof titulo, "%s", t ? t : "");
   dono = d;
   aberto = 1;
+  visita = v;
   abertoEm = SDL_GetTicks();
   embutido = saindo = 0;
   nuvem = 0; logcloud_esquecer();
@@ -195,6 +199,9 @@ int celb_abrir(int d, const char *t) {
   printf("[celular] cartao aberto (dono %d)\n", d);
   return 1;
 }
+
+int celb_abrir(int d, const char *t) { return abrirCartao(d, t, 0); }
+int celb_abrir_visita(int d, const char *t) { return celb_digitar_disponivel() && abrirCartao(d, t, 1); }
 
 int celb_abrir_embutido(int d, const char *t) {
   if (!celb_abrir(d, t)) return 0;
@@ -428,6 +435,10 @@ static const char *msgSemQr(int est) {
 #define CB2_VAO     22.0f
 static const char *FRASE_PIN = "Aponte a câmera para o código ou digite o endereço. Mesma rede Wi-Fi da TV. PIN novo a cada abertura; 5 PINs errados bloqueiam.";
 static const char *FRASE_LINK = "Um endereço aleatório novo a cada vez. O mais privado: depois de um envio ele para de responder.";
+static const char *FRASE_VISITA = "Mesma rede Wi-Fi. Vale para um texto só, por 5 minutos.";
+static const char *fraseCartao(int pin) {
+  return pin ? FRASE_PIN : visita ? FRASE_VISITA : "Aponte a câmera do celular. Mesma rede Wi-Fi, vale por 5 minutos.";
+}
 
 // Quem esta pareado e pode digitar daqui (vazio: nenhum): um celular aceito
 // no "Enviar para a TV" (papel 'c'), com "Digitar pelos celulares pareados"
@@ -491,7 +502,7 @@ static float alturaCartao(int temQr) {
   }
   if (!temQr) return CB2_PAD + CB2_CAB + 18.0f + 3 * CB_LINHA_H + CB2_PAD;
   h = CB2_PAD + CB2_CAB + CB2_VAO + CB2_LADO + CB2_VAO;
-  h += txt_bloco(TXT_G18M, i18n(celular_modo_pin() ? FRASE_PIN : "Aponte a câmera do celular. Mesma rede Wi-Fi, vale por 5 minutos."),
+  h += txt_bloco(TXT_G18M, i18n(fraseCartao(celular_modo_pin())),
                  0, 0, 0, 0, 0, CB2_W - 2 * CB2_PAD, 27.0f, 0.0f, 3);
   if (celb_celular_pareado()[0]) h += CB2_VAO + 84.0f;
   h += CB2_VAO + 30.0f + CB2_PAD;
@@ -595,7 +606,7 @@ static void celb_desenharCorpo_(void) {
     TxtLinha ts = txt_linha(TXT_G14B, selo, pinModo ? (int)(ar * 255) : 255, pinModo ? (int)(ag * 255) : 212,
                             pinModo ? (int)(ab * 255) : 138, 255);
     float sw = ts.w + 28.0f;
-    TxtLinha t = txt_linha_corta(TXT_G30B, i18n("Digitar pelo celular"), 245, 248, 255, 255, w - 2 * CB2_PAD - CB2_CAB - 20.0f - sw - 16.0f);
+    TxtLinha t = txt_linha_corta(TXT_G30B, i18n(visita ? "Celular de visita" : "Digitar pelo celular"), 245, 248, 255, 255, w - 2 * CB2_PAD - CB2_CAB - 20.0f - sw - 16.0f);
     gfx_cor(ic, 0.3f, ar, ag, ab, 0.18f * a);
     gfx_cor((GfxRect){ ic.x + 8, ic.y, ic.w - 16, 1.0f }, 0.5f, 1, 1, 1, 0.3f * a);
     gfx_icone((GfxRect){ ic.x + 14, ic.y + 14, 26, 26 }, "aj_smartphone", ar, ag, ab, a);
@@ -662,7 +673,7 @@ static void celb_desenharCorpo_(void) {
       txt_bloco(TXT_G18M, i18n(FRASE_LINK), 185, 190, 201, cx, cy, cw, 26.0f, a * 0.95f, 4);
     } }
   y += CB2_LADO + CB2_VAO;
-  y += txt_bloco(TXT_G18M, i18n(pinModo ? FRASE_PIN : "Aponte a câmera do celular. Mesma rede Wi-Fi, vale por 5 minutos."),
+  y += txt_bloco(TXT_G18M, i18n(fraseCartao(pinModo)),
                  195, 200, 210, x + CB2_PAD, y, w - 2 * CB2_PAD, 27.0f, a, 3);
   // O celular pareado: o caminho mais curto (o ponto vivo respira na cor viva).
   if (par[0]) {

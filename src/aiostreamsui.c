@@ -13,6 +13,7 @@
 #include "catalogo.h"
 #include "celular.h"
 #include "celbotao.h"
+#include "debrid.h"
 #include "descoberta.h"
 #include "fileiras.h"
 #include "fontefalha.h"
@@ -188,6 +189,7 @@ static void hub4RevisarNotificarDesfeito(Uint32 agora);
 static void hub4RevisarNotificarConflito(Uint32 agora);
 static void hub4RevisarNotificarErroEnvio(void);
 static void hub4RevisarAbrirModalAplicar(void);
+static int  hub4RevisarEnvioEmVoo(void);
 static void hub4RevisarAbrirModalConflito(void);
 static void hub4RevisarDispararEnvioUnico(int op, int forceOverwrite);
 static void hub4PairReset(void);
@@ -481,7 +483,8 @@ static float detalheA(void) {
 /* A CENA no alto do inspetor. Correndo a lista, a cena antiga segura 140 ms antes de trocar:
  * o foco responde na hora e so se pinta a cena em que a pessoa parou. */
 #define HUB_CENA_Y       148.0f
-#define HUB_CENA_TEXTO   512.0f   /* onde o texto comeca, embaixo dela */
+#define HUB_CENA_K       ((HUB_INSP_W - 2.0f * HUB_INSP_PAD) / HP_W)   /* a arte nasceu mais larga que a ilha */
+#define HUB_CENA_TEXTO   (HUB_CENA_Y + HP_H * HUB_CENA_K + 24.0f)   /* onde o texto comeca, embaixo dela */
 #define HUB_CENA_ESPERA  140u
 // A cena e uma textura feita no tamanho em que aparece: sai em px da tela real, ja multiplicada,
 // em vez de ser pintada maior e reduzida.
@@ -517,7 +520,7 @@ static void hubCenaDesenhar(const HubPeca *p, float a) {
   if (hubShotId) ja = 1;
 #endif
   if (ja) atual = alvo;
-  { GfxRect r = {HUB_INSP_X + HUB_INSP_PAD, HUB_CENA_Y, HP_W, HP_H};
+  { GfxRect r = {HUB_INSP_X + HUB_INSP_PAD, HUB_CENA_Y, HP_W * HUB_CENA_K, HP_H * HUB_CENA_K};
     HUB_CENA_INI(r); hubpeca_desenhar(&atual, r, a); HUB_CENA_FIM(); }
   hubInspY = HUB_CENA_TEXTO;
 }
@@ -632,6 +635,8 @@ typedef struct {
   int cachedDiffN;
   int cachedPendingCount;
   int cachedExcludeUncached;
+  int cachedLeveIdx, cachedLeveLigada, cachedLeveChaves, cachedLimiteGlobal; /* aiostreamsui_leve.inc */
+  int cachedLeveServidor, cachedLeveHerda;
   int cachedCleanResults;
   int cachedPresetActive[AIO_MAX];
   int hasConflict, conflictOp;
@@ -886,7 +891,74 @@ static int editSchemaSecretPath(const char *path) {
   }
   return 0;
 }
+#define LEVE_MARCA "Nuvio: rede fraca"
+static void leveAbrir(void);
+static void leveAposAplicar(Uint32 agora);
+/* Instância que esconde a chave devolve vazio, máscara ou {{modelo}}. */
+static int leveChaveValida(const char *k) {
+  size_t n = strlen(k);
+  if (n < 20 || n >= 199) return 0;
+  for (; *k; k++) if (!isalnum((unsigned char)*k) && *k != '-' && *k != '_') return 0;
+  return 1;
+}
+/* Filha de outra configuração: com "inherit" (o padrão) o AIOStreams troca as
+ * nossas regras pelas da principal. O ajuste do campo vence o do grupo. */
+static int leveHerda(const AioJsonNode *root, const char *grupo, const char *campo) {
+  const AioJsonNode *p = aiojson_path(root, "parentConfig");
+  char v[16] = "inherit", c[112];
+  if (!p || p->type != AIOJSON_OBJECT) return 0;
+  snprintf(c, sizeof c, "parentConfig.mergeStrategies.%s", grupo);
+  const AioJsonNode *m = aiojson_path(root, c);
+  if (m) aiojson_node_str(m, v, sizeof v);
+  snprintf(c, sizeof c, "parentConfig.mergeStrategies.fieldOverrides.%s", campo);
+  m = aiojson_path(root, c);
+  if (m) aiojson_node_str(m, v, sizeof v);
+  return !strcmp(v, "inherit");
+}
+static int leveRegra(const AioJsonNode *root, int *idx) {
+  const AioJsonNode *a = aiojson_path(root, "excludedStreamExpressions");
+  int i = 0, b;
+  if (a && a->type == AIOJSON_ARRAY) for (const AioJsonElem *e = a->u.arr.first; e; e = e->next, i++) {
+    char x[512];
+    const AioJsonNode *o = e->val && e->val->type == AIOJSON_OBJECT ? aiojson_obj_get(e->val, "expression") : e->val;
+    if (!aiojson_node_str(o, x, sizeof x) || !strstr(x, LEVE_MARCA)) continue;
+    b = 1;
+    if (e->val->type == AIOJSON_OBJECT) aiojson_node_bool(aiojson_obj_get(e->val, "enabled"), &b);
+    if (idx) *idx = i;
+    return b;
+  }
+  return 0;
+}
+/* O que está gravado no servidor (r0), nunca o rascunho: regra valendo e chaves. */
+static void leveRefreshServidor(const AioJsonDoc *d) {
+  editState.cachedLeveServidor = leveRegra(d->root, NULL);
+  /* Serviços herdados: a chave que vale é a da principal, não a daqui. */
+  const AioJsonNode *a = leveHerda(d->root, "services", "services") ? NULL : aiojson_path(d->root, "services");
+  if (a && a->type == AIOJSON_ARRAY) for (const AioJsonElem *e = a->u.arr.first; e; e = e->next) {
+    char id[32] = "", k[200] = "";
+    int b = 0;
+    if (!e->val || e->val->type != AIOJSON_OBJECT) continue;
+    aiojson_node_str(aiojson_obj_get(e->val, "id"), id, sizeof id);
+    aiojson_node_bool(aiojson_obj_get(e->val, "enabled"), &b);
+    int s = !strcasecmp(id, "realdebrid") ? 1 : !strcasecmp(id, "torbox") ? 2 : 0;
+    if (!b || !s) continue;
+    if (aiojson_node_str(aiojson_path(e->val, "credentials.apiKey"), k, sizeof k) && leveChaveValida(k))
+      editState.cachedLeveChaves |= s;
+    wipeBuf(k, sizeof k);
+  }
+}
+static void leveRefresh(const AioJsonDoc *d) {
+  int64_t g = 0;
+  editState.cachedLeveLigada = leveRegra(d->root, &editState.cachedLeveIdx);
+  editState.cachedLeveHerda = leveHerda(d->root, "filters", "excludedStreamExpressions");
+  if (!leveHerda(d->root, "sorting", "resultLimits") &&
+      aiojson_node_int64(d, aiojson_path(d->root, "resultLimits.global"), &g) && g > 0 && g < 100000)
+    editState.cachedLimiteGlobal = (int)g;
+}
 static void editRefreshCache(void) {
+  editState.cachedLeveIdx = -1;
+  editState.cachedLeveLigada = editState.cachedLeveChaves = editState.cachedLimiteGlobal = 0;
+  editState.cachedLeveServidor = editState.cachedLeveHerda = 0;
   editState.cachedPendingCount = 0;
   editState.cachedDiffN = 0;
   editState.cachedExcludeUncached = snap.regraUncached;
@@ -908,11 +980,18 @@ static void editRefreshCache(void) {
     int b = 0;
     if (aiojson_node_bool(aiojson_path(dV.root, "excludeUncached"), &b)) editState.cachedExcludeUncached = b;
     if (aiojson_node_bool(aiojson_path(dV.root, "cleanResults"), &b)) editState.cachedCleanResults = b;
+    leveRefresh(&dV);
+    if (!editState.draftJson) leveRefreshServidor(&dV);
     for (int i = 0; i < snap.addons && i < AIO_MAX; i++) {
       if (snap.addon[i].legenda) continue;
       char pPath[48]; snprintf(pPath, sizeof pPath, "presets.%d.enabled", i);
       if (aiojson_node_bool(aiojson_path(dV.root, pPath), &b)) editState.cachedPresetActive[i] = b;
     }
+  }
+  if (editState.r0Json && editState.draftJson) {
+    AioJsonDoc dS;
+    aiojson_arena_reset(&editState.arena);
+    if (aiojson_parse(&editState.arena, editState.r0Json, editState.r0Len, &dS) == AIOJSON_OK && dS.root) leveRefreshServidor(&dS);
   }
   if (editState.r0Json && editState.draftJson && editState.nTouched > 0) {
     aiojson_arena_reset(&editState.arena);
@@ -1053,6 +1132,14 @@ static void pedirJson(const char *metodo, const char *u, const char *auth, const
   if (hdrOut && r.cabecalhos) { *hdrOut = r.cabecalhos; r.cabecalhos = NULL; }
   if (bodyOut && r.erro == REDE_OK && r.status >= 200 && r.status < 300 && r.corpo) { *bodyOut = r.corpo; r.corpo = NULL; }
   rede_resposta_limpar(&r);
+}
+/* O servidor le o Authorization antes do cookie e responde 401 sem olhar a
+ * sessao: o manifesto traz a senha cifrada, que /user recusa. Com login pelo
+ * celular vai so a sessao, como na leitura. */
+static void credencialSessao(const char *url, const char *scope, const char **auth) {
+  char cookie[512] = "";
+  if (scope && *scope && rede_aio_sessao_cabecalho(scope, url, cookie, sizeof cookie)) *auth = NULL;
+  wipeBuf(cookie, sizeof cookie);
 }
 static int manifestConfig(AioSnapshot *s, const char *manifest) {
   char *expanded = nv_longa_expandir(manifest);
@@ -1225,7 +1312,15 @@ static void *worker(void *arg) {
       const char *scopeUse = (p->scope[0] && !strncmp(ep, "https://", 8)) ? p->scope : NULL;
       snprintf(url, sizeof url, "%s/api/v1/user?raw=true", ep);
       int st = 0, rt = 0;
+      const char *authBasic = authUse;
+      credencialSessao(url, scopeUse, &authUse);
       pedirJson("GET", url, authUse, scopeUse, NULL, 0, &st, &rt, &body, NULL);
+      /* 400/401 é sessão recusada; 403 ou 5xx passa sozinho e não a apaga. */
+      if (authBasic && !authUse && (st == 400 || st == 401)) {
+        authUse = authBasic; scopeUse = NULL;
+        pedirJson("GET", url, authUse, NULL, NULL, 0, &st, &rt, &body, NULL);
+        if (body) { rede_aio_sessao_limpar(p->scope); wMode = AIO_AUTH_BASIC; }
+      }
       s->http[2] = st; s->retry[2] = rt;
       char *r1Data = NULL; size_t r1DataLen = 0;
       if (body && extractRawUserData(body, strlen(body), &r1Data, &r1DataLen, &wParent, &wVariants, wVarSum, sizeof wVarSum)) {
@@ -1330,6 +1425,7 @@ static void *worker(void *arg) {
                 built = aiojson_build_user_data_body(&qa, ud, udLen, &reqBody, &reqLen);
             }
             if (built && reqBody) {
+              credencialSessao(url, scopeUse, &authUse);
               pedirJson("POST", url, authUse, scopeUse, reqBody, reqLen, &wOpHttp, &wOpRetry, &body, NULL);
               if (body) {
                 if (p->op == AIO_OP_FETCH_CATALOGS) {
@@ -1431,10 +1527,9 @@ static void *worker(void *arg) {
         snprintf(url, sizeof url, "%s/api/v1/user?raw=true", reqEp);
         const char *hdrAuth = hasSessionCookie ? NULL : auth;
         buscarComScope(s, url, hdrAuth, p->scope[0] ? p->scope : NULL, 2, &body, NULL);
-        if (!body && hasSessionCookie && authorized) {
-          hasSessionCookie = 0;
-          if (p->scope[0]) rede_aio_sessao_limpar(p->scope);
+        if (!body && hasSessionCookie && authorized && (s->http[2] == 400 || s->http[2] == 401)) {
           buscarComScope(s, url, auth, NULL, 2, &body, NULL);
+          if (body) { hasSessionCookie = 0; if (p->scope[0]) rede_aio_sessao_limpar(p->scope); }
         }
         if (body) {
           aio_configuracao(s, body);
@@ -1672,11 +1767,14 @@ static void hubSaidaRascunhoCb(int acaoId, void *ctx) {
   if (acaoId == 1) {
     mudar(REVISAR);
   } else if (acaoId == 2) {
+    if (hub4RevisarEnvioEmVoo()) { hub4ToastMostrar(i18n("Enviando…"), 0, SDL_GetTicks()); return; }
     editDiscard();
     fechar();
   }
 }
 static void tentarFechar(void) {
+  /* Gravação já pedida: descartar aqui mentiria. A resposta chega em segundos. */
+  if (hub4RevisarEnvioEmVoo()) { hub4ToastMostrar(i18n("Enviando…"), 0, SDL_GetTicks()); return; }
   if (editPendingCount() > 0 && !hubReadOnlyWgt()) {
     hub4PerguntaAbrirSaidaRascunho(editPendingCount(), hubSaidaRascunhoCb, NULL);
     return;
@@ -2130,7 +2228,7 @@ static int nConteudo(void) {
   if(pagina==LINKS) return nLinksVisiveis()+1;
   if(pagina==FILTROS) {
     if(regraSelecionada>=0) { int n=2; for(int i=0;i<snap.detalhes;i++) if(regraPertence(&snap.detalhe[i])) n++; return n; }
-    return 11;
+    return 12;
   }
   if(pagina==SAUDE) return 4 + (histCount > 0 ? histCount : 0);
   if(pagina==AVANCADO) return 14;
@@ -2293,6 +2391,7 @@ static void acao(void) {
       else if (btn == 2) startLogoutSession();
       else if (btn == 3 && editPendingCount() > 0) mudar(REVISAR);
       else if (btn == 4 && editUndoAvailable(SDL_GetTicks())) startMutationPedido(AIO_OP_UNDO_SAVE, 0);
+      else if (btn == 5 && hub4RevisarEnvioEmVoo()) hub4ToastMostrar(i18n("Enviando…"), 0, SDL_GetTicks());
       else if (btn == 5) { editDiscard(); snprintf(mensagem, sizeof mensagem, "%s", i18n("Rascunho")); }
       else if (btn == 6) campo(1);
       else if (btn == 7) openSub(SUB_CONTA_STATUS, 0, foco);
@@ -2352,6 +2451,7 @@ static void acao(void) {
     if(regraSelecionada<0 && foco==0) {
       if (editCycleTriBool("excludeUncached")) snprintf(mensagem, sizeof mensagem, "%s", i18n("Rascunho"));
     } else if(regraSelecionada<0 && foco>=1 && foco<=10) { regraSelecionada=foco-1; foco=0; }
+    else if(regraSelecionada<0 && foco==11) leveAbrir();
     else if(regraSelecionada>=0 && foco==nConteudo()-2) openRegraEditor(regraSelecionada, foco);
     else if(foco==nConteudo()-1) mudar(editPendingCount() > 0 ? REVISAR : SERVICOS);
   } else if(pagina==AVANCADO) {
@@ -2726,7 +2826,7 @@ static void eventoHub(const SDL_Event *e) {
     else if(pagina==TITULO) { first=2;total=evidenciaSelecionada?snap.evidencias:snap.resultados; }
     else if(pagina==FONTES) total=hubFontesFechada()?1:(snap.addons-nLegendas()+hubFontesServicosVisiveis()+7);
     else if(pagina==LINKS) total=nConteudo();
-    else if(pagina==FILTROS) total=regraSelecionada>=0?nConteudo()-1:11;
+    else if(pagina==FILTROS) total=regraSelecionada>=0?nConteudo()-1:12;
     else if(pagina==LEGENDAS) total=nConteudo();
     else if(pagina==SAUDE) total=nConteudo();
     else if(pagina==AVANCADO) total=nConteudo();
@@ -2997,11 +3097,13 @@ void aioui_atualizar(float dt,Uint32 agora) {
           memcpy(snap.resumo, entrega.resumo, sizeof snap.resumo);
           snap.usenet = entrega.usenet;
           editRefreshCache();
+          authMode = entregaAuthMode;
           desc_repetir(); desc_remontar_fileiras();
-          if (entregaOp == AIO_OP_APPLY_DRAFT) hub4RevisarNotificarAplicado(agora);
+          if (entregaOp == AIO_OP_APPLY_DRAFT) { hub4RevisarNotificarAplicado(agora); leveAposAplicar(agora); }
           else hub4RevisarNotificarDesfeito(agora);
         } else {
           hub4RevisarNotificarErroEnvio();
+          authMode = entregaAuthMode;
           snprintf(mensagem, sizeof mensagem, i18n("O servidor devolveu HTTP %d. Em HTTP 429, aguarde antes de tentar de novo."), entrega.http[2]);
         }
       } else if (entregaOp != AIO_OP_LOGOUT_SESSION) {
@@ -3111,7 +3213,11 @@ void aioui_atualizar(float dt,Uint32 agora) {
           rateCooldownSet(ep, k, (int)wait, agora);
           pendente = 0; // Stop spinner immediately on HTTP 429!
         }
-        if((configAuth[0] || authMode != AIO_AUTH_NONE) && snap.configAccess==AIO_RESTRICTED) {
+        if (snap.http[2] == 403 && editState.r0Json) {
+          /* Acesso que já abriu a configuração: 403 pode passar sozinho. Fica o login, o rascunho e o desfazer. */
+          snap.configAccess = AIO_FAILED;
+          snprintf(mensagem, sizeof mensagem, i18n("O servidor devolveu HTTP %d. Em HTTP 429, aguarde antes de tentar de novo."), 403);
+        } else if((configAuth[0] || authMode != AIO_AUTH_NONE) && snap.configAccess==AIO_RESTRICTED) {
           clearAuthorization();
           editRefreshCache();
           snprintf(mensagem,sizeof mensagem,"%s",i18n("Acesso recusado. Confira UUID e senha."));
@@ -4087,7 +4193,7 @@ static int dashboardTotal(int card) {
 static const char *valorRegra(const char *value);
 static void dashboardLabel(const char *key,char *out,size_t n) {
   const char *prefix[]={"excluded","required","included","preferred"};
-  const char *verb[]={"Excluir","Exigir","Incluir","Preferir"};
+  const char *verb[]={"Excluído","Exigir","Incluir","Preferir"};
   const char *suffix[]={"Resolutions","Qualities","VisualTags","AudioTags","Languages","Subtitles","StreamTypes","Encodes","AudioChannels","ReleaseGroups","RegexPatterns","Keywords","StreamExpressions"};
   const char *label[]={"resolução","qualidade","vídeo","áudio","idiomas","legendas","tipo de fonte","codec","canais de áudio","grupo de lançamento","regex","palavras-chave","expressão"};
   for(int i=0;i<4;i++) for(int j=0;j<13;j++) {
@@ -4422,7 +4528,7 @@ static void dashboard(void) {
   if (!skel) {
     int ids[3], n = cabecalhoIds(ids);
     int inCool = !snap.valida && rateMaxActive(apiBase[0] ? apiBase : host, agora) > 0;
-    float bx = 1836.0f + HUB_DIR;
+    float bx = HUB_LIST_X + HUB_WIDE_W - 36.0f;
     for (int i = n - 1; i >= 0; i--) {
       const char *nm = botaoNome(ids[i]), *ic = botaoIcone(ids[i]);
       float bw = largura(hubPapel(NV_TXT_LABEL_SIZE, NV_TXT_LABEL_WEIGHT), nm) + 72.0f;
@@ -4466,13 +4572,13 @@ static void dashboard(void) {
   } else {
     GfxRect ban = {DASH_X, 240.0f, HUB_WIDE_W - 72.0f, 104.0f};
     hubCardSurface(ban, NV_R_TILE, 1.0f);
-    hubCor((GfxRect){222.0f, 268.0f, 48.0f, 48.0f}, NV_R_COMPACT, hubKeyTok(), 1.0f);
-    gfx_icone((GfxRect){234.0f, 280.0f, 24.0f, 24.0f}, snap.valida ? "aj_key" : "aj_server-off",
+    hubCor((GfxRect){ban.x + 26.0f, 268.0f, 48.0f, 48.0f}, NV_R_COMPACT, hubKeyTok(), 1.0f);
+    gfx_icone((GfxRect){ban.x + 38.0f, 280.0f, 24.0f, 24.0f}, snap.valida ? "aj_key" : "aj_server-off",
               snap.valida ? GFX_TOK_R(NV_C_GLASS_FG) : hubR(NV_C_PRESSURE_CRIT),
               snap.valida ? GFX_TOK_G(NV_C_GLASS_FG) : hubG(NV_C_PRESSURE_CRIT),
               snap.valida ? GFX_TOK_B(NV_C_GLASS_FG) : hubB(NV_C_PRESSURE_CRIT), 1.0f);
     int cta = dashboardCta();
-    botaoPrimario(cta, 1810.0f + HUB_DIR, 264.0f);
+    botaoPrimario(cta, ban.x + ban.w - 26.0f, 264.0f);
     hubTxt(hubPapel(NV_TXT_TITLE_SIZE, NV_TXT_TITLE_WEIGHT), i18n(snap.valida ? "Veja sua configuração completa" : "A instância não respondeu"), DASH_X + 92.0f, 258.0f, 1120.0f, NV_C_TEXT_PRIMARY, 1.0f, 0);
     char bsub[256];
     int cool = !snap.valida ? rateMaxActive(apiBase[0] ? apiBase : host, agora) : 0;
@@ -4827,6 +4933,7 @@ static void catalogoPreenche(SecLinha *e) {
 #include "aiostreamsui_hub2.inc"
 #include "aiostreamsui_hub3.inc"
 #include "aiostreamsui_hub4.inc"
+#include "aiostreamsui_leve.inc"
 /* Tamanho escrito no nome da fonte ("58 GB", "940 MB"). 0 = nao diz. */
 static float hubTamanhoGb(const char *s) {
   for (const char *p = s; p && *p; p++) {
@@ -5377,11 +5484,19 @@ static void secoes(void) {
       if (i == 0) e->grupoR = i18n("10 grupos");
       e->tipo = SV_SETA;
     }
+    SecLinha *lv = secAdd(11, i18n("REDE"), "aj_gauge", NULL, i18n("Preparar para rede fraca"),
+                          i18n("Mantém fontes leves com som 5.1 na lista"));
+    lv->tipo = SV_TEXTO; lv->h = 76.0f;
+    snprintf(lv->val, sizeof lv->val, "%s", leveEstado());
     secLista(976.0f + HUB_PE);
     secCena(hubCenaFiltro(exUnc));
-    secTopo(foco >= 1 && foco <= 10 ? i18n(gruposNome[foco - 1]) : i18n("Excluir fora de cache"), NULL, NULL, 0,
-            foco >= 1 && foco <= 10 ? i18n("Toque em Editar nativamente para configurar neste aparelho.") :
-            i18n("Ativado: só aparecem fontes já em cache no debrid. Não informado: vale o padrão da instância."));
+    if (foco == 11)
+      secTopo(i18n("Preparar para rede fraca"), NULL, NULL, 0,
+              i18n("Guarda fontes leves para quando a rede cair e copia a chave do debrid para esta TV. Você vê o que muda antes."));
+    else
+      secTopo(foco >= 1 && foco <= 10 ? i18n(gruposNome[foco - 1]) : i18n("Excluir fora de cache"), NULL, NULL, 0,
+              foco >= 1 && foco <= 10 ? i18n("Toque em Editar nativamente para configurar neste aparelho.") :
+              i18n("Ativado: só aparecem fontes já em cache no debrid. Não informado: vale o padrão da instância."));
     char n[16], rp[32];
     snprintf(n, sizeof n, "%d", snap.detalhes); secFato(i18n("Filtros"), n, NULL);
     snprintf(rp, sizeof rp, "%d", editState.cachedPendingCount);
@@ -5659,7 +5774,7 @@ static void workspace(void) {
       const char *k[] = {"OK", "▶", "Voltar"}, *l[] = {"Ligar ou desligar", "Detalhes", "Visão geral"};
       hubDicas(k, l, 3, secFX + HUB_INSP_PAD, 952.0f + HUB_PE, 0, 1.0f);
     } else if (pagina == FILTROS && regraSelecionada < 0) {
-      const char *k[] = {"OK", "Voltar"}, *l[] = {foco == 0 ? "Trocar valor" : "Abrir grupo", "Visão geral"};
+      const char *k[] = {"OK", "Voltar"}, *l[] = {foco == 0 ? "Trocar valor" : foco == 11 ? "Preparar" : "Abrir grupo", "Visão geral"};
       hubDicas(k, l, 2, secFX + HUB_INSP_PAD, 952.0f + HUB_PE, 0, 1.0f);
     } else if (pagina == SAUDE) {
       const char *k[] = {"OK", "Voltar"}, *l[] = {"Atualizar", "Visão geral"};
@@ -6297,6 +6412,13 @@ void aioui_shot_hub(int specId, const AioHub1ShotCfg *cfg) {
       hub3ShotProxy(2);
       break;
 
+    case AIO_HUB_SHOT_LEVE_LINHA:
+    case AIO_HUB_SHOT_LEVE_PERGUNTA:
+      pagina = FILTROS; regraSelecionada = -1; foco = 11;
+      editState.cachedLeveChaves = 3; editState.cachedLimiteGlobal = 20;   /* o texto mais longo */
+      if (specId == AIO_HUB_SHOT_LEVE_PERGUNTA) { leveAbrir(); hub4ShotPerguntaOverride(1.0f, 1, 0); }
+      break;
+
     case AIO_HUB_SHOT_HF03:
     case AIO_HUB_SHOT_HF06: {
       pagina = SAUDE;
@@ -6362,6 +6484,22 @@ void aioui_shot_hub(int specId, const AioHub1ShotCfg *cfg) {
       (void)editSetStrPath("services.1.credentials.apiKey", "fixture-hidden-rd-key");
       hub4ShotRevisarEstado(0, "21:33", "21:48", 15, 0);
       break;
+
+    case AIO_HUB_SHOT_SEM_LOGIN:
+      pagina = PAINEL;
+      snap.configurada = 0;
+      snap.configAccess = AIO_RESTRICTED;
+      break;
+
+    case AIO_HUB_SHOT_ENVIO_FALHOU: {
+      char m[256];
+      pagina = REVISAR;
+      (void)editArrInsertRaw("excludedStreamExpressions", 0, "{\"expression\":\"" LEVE_EXPR "\",\"enabled\":true}");
+      hub4ShotRevisarEstado(0, "21:33", "21:48", 15, 0);
+      snprintf(m, sizeof m, i18n("O servidor devolveu HTTP %d. Em HTTP 429, aguarde antes de tentar de novo."), 500);
+      hub4ShotToastOverride(m, 0, 1.0f);
+      break;
+    }
 
     case AIO_HUB_SHOT_HT06:
       pagina = REVISAR;
