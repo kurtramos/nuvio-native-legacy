@@ -97,6 +97,13 @@ for abi in arm64-v8a armeabi-v7a; do
   if [ -f "$f" ]; then mkdir -p "$EST/jnilibs/$abi"; cp "$f" "$EST/jnilibs/$abi/"; else echo "  aviso: $abi sem Tailscale"; fi
 done
 
+# OpenVPN for the VPN of the app. Without it only WireGuard files are taken (NUVIO_OVPN=0 skips it).
+if [ "${NUVIO_OVPN:-1}" = 1 ]; then
+  ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}" bash tools/android/openvpn.sh "$EST/ovpn" arm64-v8a armeabi-v7a
+  for abi in arm64-v8a armeabi-v7a; do mkdir -p "$EST/jnilibs/$abi"; cp "$EST/ovpn/$abi/libnvovpn.so" "$EST/jnilibs/$abi/"; done
+  mkdir -p "$EST/assets/licencas/openvpn"; cp "$EST"/ovpn/licencas/* "$EST/assets/licencas/openvpn/"
+fi
+
 echo "[4/5] gradle"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.2.12479018}"
 FFMPEG_AAR="$EST/media3-ffmpeg-16kb.aar"

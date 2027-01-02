@@ -126,7 +126,8 @@ class VpnServico : Service() {
         val agora = SystemClock.elapsedRealtime()
         val d = m.medir()
         rx = d.rx; tx = d.tx
-        if (d.erro == "senha") { parar(FALHOU, "senha"); return }
+        if (d.erro == "senha" || d.erro == "arquivo") { parar(FALHOU, d.erro); return }
+        if (d.erro == "servidor" && !trava) { parar(FALHOU, "silencio"); return }
         if (d.erro == "fechada") { parar(CAIU, "fechada"); return }   // another VPN took its place, or the person ended it
         val viva = d.apertoMs > 0 && (System.currentTimeMillis() - d.apertoMs < SILENCIO_MS || tx == txAntes)
         txAntes = tx
@@ -211,8 +212,15 @@ object VpnTexto {
             ?: Regex("(?im)^\\s*remote\\s+(\\S+)").find(t)?.groupValues?.get(1) ?: "").take(80)
 
     /** The OpenVPN engine is only in builds that carry it (tools/android/openvpn.sh). */
-    fun temOvpn(): Boolean = try { Class.forName("space.nuvio.nativelegacy.MotorOvpn"); true } catch (e: Throwable) { false }
+    fun temOvpn(): Boolean = try { (VpnTexto::class.java.classLoader as? dalvik.system.BaseDexClassLoader)?.findLibrary("nvovpn") != null } catch (e: Throwable) { false }
+    /** Everything public, the person's tunnel and its DNS; ::/0 when the tunnel has IPv6 (without it Android holds IPv6 back). */
+    fun rotasOvpn(enderecos: List<String>, dns: String): List<String> =
+        (PUBLICAS + enderecos.filter { ':' !in it }.map { rede(it) } + dns.split(' ').filter { Regex("\\d+\\.\\d+\\.\\d+\\.\\d+").matches(it) }.map { "$it/32" } + if (enderecos.any { ':' in it }) listOf("::/0") else emptyList()).distinct()
+    private fun rede(e: String): String {
+        val m = e.substringAfter('/').toInt(); val a = ip(e.substringBefore('/')) and (if (m == 0) 0L else (0xFFFFFFFFL shl (32 - m)) and 0xFFFFFFFFL)
+        return "${(a shr 24) and 255}.${(a shr 16) and 255}.${(a shr 8) and 255}.${a and 255}/$m"
+    }
     fun motorOvpn(c: Context): MotorVpn? = try {
-        Class.forName("space.nuvio.nativelegacy.MotorOvpn").getConstructor(Context::class.java).newInstance(c) as MotorVpn
+        if (temOvpn()) MotorOvpn(c) else null
     } catch (e: Throwable) { null }
 }

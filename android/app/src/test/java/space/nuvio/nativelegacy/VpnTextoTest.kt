@@ -31,4 +31,10 @@ class VpnTextoTest {
         assertEquals("1.2.3.4", VpnTexto.servidor(wg))
         assertTrue(VpnTexto.pedeSenha("client\nauth-user-pass\n")); assertFalse(VpnTexto.pedeSenha("client\n"))
     }
+    @Test fun openVpnRoutes() {
+        val r = VpnTexto.rotasOvpn(listOf("10.96.0.37/16"), "10.96.0.1 1.1.1.1")
+        assertTrue("10.96.0.0/16" in r); assertTrue("10.96.0.1/32" in r); assertFalse("::/0" in r)
+        assertFalse(r.any { it.startsWith("192.168.") || it == "0.0.0.0/0" })
+        assertTrue("::/0" in VpnTexto.rotasOvpn(listOf("10.8.0.2/24", "fd00::2/64"), ""))
+    }
 }
