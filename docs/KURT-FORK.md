@@ -996,3 +996,11 @@ menus and posters are drawn, never the video.
   and is asked for again if it had been refused. Test: `assinados()` in `tests/liveturbo.c`.
 - **The app closed after a skip in a LegacyTube video.** The thumbnail engine was asked a question before it was ever loaded
   (`mSeekRecente`, `src/miniatura_android.c`).
+- **Freezes, measured on the 2 GB TCL.** Three pauses came from work repeated on the drawing thread:
+  - Legacy Arena, 0.4 to 0.9 s: a channel whose guide source failed, or has none, was searched in the whole guide again at every
+    question. `epgDo` (`src/guia.c`) now remembers "no match" until the guide changes (`epgSem`), and `regras` (`src/epg.c`) skips
+    names no guide key starts with (same results, checked against the old code on 60,000 names).
+  - Every video start, 0.2 to 0.5 s: `extplayer_tentar` asked Android for all video apps and their names even with the built-in
+    player. Now only when an outside app is chosen and not yet known.
+  - Start-up, about 0.6 s: `col_arte_conta` read all account collections again on the first frame. Skipped when no folder uses the
+    packaged art.

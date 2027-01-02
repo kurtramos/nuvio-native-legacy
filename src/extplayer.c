@@ -100,7 +100,14 @@ int extplayer_tentar(const char *url, const char *titulo, int anime,
   const char *pkg;
   if (!url || !url[0]) return 0;
   if (perguntaAberta) return 1;   // modal aberto: o segundo pedido espera a resposta
-  extplayer_atualizar_apps();
+  // A lista de apps so decide quando um app foi escolhido. A consulta ao
+  // Android roda no fio do desenho e carrega o nome de cada app: 0,2 a 0,5 s
+  // por abertura na TCL (02/01/2027), ate com o player interno. App removido
+  // depois: abrirExterno falha e o interno toca.
+  { int m = ajustes_player_externo(0);
+    const char *p = ajustes_player_pacote(0);
+    if (anime && ajustes_player_externo(1) >= 0) { m = ajustes_player_externo(1); p = ajustes_player_pacote(1); }
+    if (m == EXTPLAYER_APP && (!p || !extplayer_app_instalado(p))) extplayer_atualizar_apps(); }
   d = extplayer_escolher(anime, ajustes_player_externo(0), ajustes_player_pacote(0),
                          ajustes_player_externo(1), ajustes_player_pacote(1),
                          extplayer_app_instalado, &pkg, &recuou);

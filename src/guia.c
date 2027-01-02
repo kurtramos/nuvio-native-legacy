@@ -312,6 +312,7 @@ typedef struct {
   unsigned long long logoId, logoNome;  // donor lookup keys; provider metadata stays intact
   int  cat;             // indice em cats[]
   int  epg;             // -1 = ainda nao resolvido; -2 = sem grade real
+  unsigned epgSem;      // revisao da grade (+1) em que nada casou; 0 = nunca procurado
   int  fav;             // espelho do arquivo, para o desenho nao varrer a lista
   int  numero;          // do provedor (tvg-chno, num) ou a posicao na fonte
   short fonte;          // indice em ltvF[]
@@ -6334,8 +6335,14 @@ static int epgDo(GCanal *c) {
     m = mapaDe(c);
     if (m && !strcmp(m->gid, "-")) { c->epg = -2; c->epgMetodo = EPG_M_MANUAL; return -2; }
     if (m && (c->epg = epg_achar(m->gf, m->gid)) >= 0) { c->epgMetodo = EPG_M_MANUAL; return c->epg; }
-    c->epg = epg_casar(chaveDo(c), c->epgId, c->tvgNome, c->nome, &met);
-    c->epgMetodo = (short)met;
+    // Fonte sem grade propria, falha ou ainda baixando fica em -1. A procura
+    // por nome so muda com a grade: sem isto ela se repetia para cada canal a
+    // cada consulta (Arena, zap com jogo).
+    if (c->epgSem != epg_revisao() + 1u) {
+      c->epg = epg_casar(chaveDo(c), c->epgId, c->tvgNome, c->nome, &met);
+      c->epgMetodo = (short)met;
+      if (c->epg < 0) c->epgSem = epg_revisao() + 1u;
+    }
     if (c->epg < 0) {
       int estadoFonte=epg_fonte_estado(chaveDo(c));
       if (estadoFonte == EPG_FALHOU) return -2;

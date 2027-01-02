@@ -948,6 +948,7 @@ static int xperienceEstilo(const char *url) {
 // a arte da regra anterior, entao o pacote e relido e a ultima resposta da
 // conta, guardada aqui, e aplicada de novo.
 static int arteConta;
+static int casadasPacote;   // pastas da conta que ficaram com a arte do pacote na ultima publicacao
 static char *ultimoJson;
 static int ultimoComConta;
 
@@ -1255,7 +1256,7 @@ static int adotarPronta(ColPronta *m, int fresco) {
     col_soltar(m); return 0;
   }
   int antesTela = count;
-  int recarregou = 0;
+  int recarregou = 0, casou = 0;
   // O QUE ESTA NA TELA, antes de mexer: decide no fim se a Home remonta. So os
   // CABECALHOS (~4 KB cada); as fontes ficam no bloco velho ate a comparacao.
   for (int i = 0; i < count; i++) resolverBases(&PASTA(i));
@@ -1383,6 +1384,7 @@ static int adotarPronta(ColPronta *m, int fresco) {
     }
     printf("[colecoes] %d pastas da conta casaram com a arte do pacote, %d com fundo escolhido no Xperience, %d com a arte da conta\n",
            casadas, fundosXp, arteDaConta);
+    casou = casadas;
   }
   if (nConta) {
     // SO AQUI, e nao na entrada da funcao. Bumpar de saida faria a assinatura
@@ -1419,6 +1421,7 @@ static int adotarPronta(ColPronta *m, int fresco) {
   free(tela);
   free(fontesVelhas);
   semConta = nConta == 0;
+  casadasPacote = casou;
   contaAplicada = 1;
   contaFresca = fresco;
   contaPerfil = perfis_ativo ? perfis_ativo() : 1;
@@ -1488,6 +1491,10 @@ void col_arte_conta(int sim) {
   // Sem resposta da conta (ou sem pacote) nao ha casamento a refazer: o proximo
   // col_definir_json ja le o valor novo.
   if (!ultimoJson || !ultimoComConta || !dirPacote[0]) return;
+  // Nenhuma pasta da conta usa a arte do pacote: a escolha nao muda nada na
+  // tela. Este ajuste chega no primeiro quadro, e reler 615 pastas ali parava a
+  // abertura por ~0,6 s (TCL, 02/01/2027).
+  if (!casadasPacote) return;
   j = strdup(ultimoJson);
   if (!j) return;
   pthread_mutex_lock(&colTrava);

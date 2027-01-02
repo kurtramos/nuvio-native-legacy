@@ -1561,6 +1561,14 @@ static int cortaNumero(const char *k, long corte) {
 // por canal) levava minutos numa TV; aqui cada regra e O(tamanho do nome x
 // log n). Com a trava.
 static int idxCanalCom(const char *k, int fonte) { return idxMelhor(k, fonte); }
+// Alguma chave da grade comeca com estas `n` letras? Uma busca so descarta
+// todos os tamanhos >= n a partir do mesmo ponto: a lista de 1.943 canais com
+// 1.300 sem grade custava 0,4-0,9 s por volta numa TV (TCL, 02/01/2027).
+static int idxTemInicio(const char *k, int n) {
+  int a = 0, b = P.nIdx;
+  while (a < b) { int m = (a + b) / 2; if (strncmp(P.k + P.idx[m].chave, k, (size_t)n) < 0) a = m + 1; else b = m; }
+  return a < P.nIdx && !strncmp(P.k + P.idx[a].chave, k, (size_t)n);
+}
 static int regras(const char *k1, const char *k2, const char *prim, int fonte) {
   int j, L;
   long t = (long)strlen(k1);
@@ -1573,7 +1581,7 @@ static int regras(const char *k1, const char *k2, const char *prim, int fonte) {
       if (c >= 0) DEVOLVE(c, ALIAS[j][1]);
     }
   // a grade e PREFIXO do canal ("recordtvpaulista" -> "recordtv"): a mais comprida
-  for (L = (int)t - 1; L >= 4; L--) {
+  for (L = t > 4 && idxTemInicio(k1, 4) ? (int)t - 1 : 0; L >= 4; L--) {
     int c;
     if (cortaNumero(k1, L)) continue;
     memcpy(sub, k1, (size_t)L); sub[L] = 0;
@@ -1597,7 +1605,11 @@ static int regras(const char *k1, const char *k2, const char *prim, int fonte) {
   // uma chave comprida da grade INTEIRA dentro do nome ("TV Cidade - RecordTV"):
   // vence a mais comprida; empate de tamanho com chaves DIFERENTES e ambiguo.
   { const char *nomes[2] = { k1, k2 };
-    for (L = (int)t - 1; L >= 6; L--) {
+    unsigned char pode[2][96] = {{0}};
+    int algum = 0;
+    for (int q = 0; q < 2 && t > 6; q++)
+      for (int i = 0, tk = (int)strlen(nomes[q]); i + 6 <= tk; i++) algum |= pode[q][i] = (unsigned char)idxTemInicio(nomes[q] + i, 6);
+    for (L = algum ? (int)t - 1 : 0; L >= 6; L--) {
       int achou = -1, ambig = 0, q, i;
       char chaveAchada[96] = "";
       for (q = 0; q < 2; q++) {
@@ -1605,7 +1617,7 @@ static int regras(const char *k1, const char *k2, const char *prim, int fonte) {
         int tk = (int)strlen(k);
         for (i = 0; i + L <= tk; i++) {
           int c;
-          if (cortaNumero(k + i, L)) continue;
+          if (!pode[q][i] || cortaNumero(k + i, L)) continue;
           memcpy(sub, k + i, (size_t)L); sub[L] = 0;
           if ((c = idxCanalCom(sub, fonte)) < 0) continue;
           if (achou < 0) { achou = c; snprintf(chaveAchada, sizeof chaveAchada, "%s", sub); }
