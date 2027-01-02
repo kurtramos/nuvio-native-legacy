@@ -142,6 +142,10 @@ static void telaMapaTv(const Rota *r, const char *nome) {
     { const char *s = i18n(rotas_so_faltam() ? "Mostrar o que já vi" : "Esconder o que já vi");
       if (xx + larg(E(19, 1), s) + 130.0f * U < LW - x - 60.0f * U) xx += botao(I_FALTAM, xx, y, 0, 46, s, rotas_so_faltam() ? "aj_eye" : "aj_eye-off", 0) + 12.0f * U;
       else xx += redondo(I_FALTAM, xx, y, h, rotas_so_faltam() ? "aj_eye" : "aj_eye-off", rotas_so_faltam()) + 12.0f * U; }
+    { const char *s = i18n("Compartilhar"), *ad = i18n("Adicionar uma parada");
+      float lim = LW - x - 60.0f * U;
+      if (r->n) { if (r->propria && xx + larg(E(19, 1), s) + 90.0f * U < lim) xx += botao(I_DA, xx, y, 0, 46, s, "aj_qr-code", 0) + 12.0f * U; else xx += redondo(I_DA, xx, y, h, "aj_qr-code", 0) + 12.0f * U; }
+      if (r->propria) { if (xx + larg(E(19, 1), ad) + 90.0f * U < lim) xx += botao(I_POR, xx, y, 0, 46, ad, "aj_plus", 0) + 12.0f * U; else xx += redondo(I_POR, xx, y, h, "aj_plus", 0) + 12.0f * U; } }
     redondo(I_MAIS, xx, y, h, r->propria ? "aj_pencil" : "aj_settings", 0); }
   alvo = anim_clamp((float)(na - 3) * passo, 0.0f, fmaxf(0.0f, (float)r->nVis * passo - (LW - 2.0f * x)));
   rolH = rolH < 0.0f ? alvo : ir(rolH, alvo);
@@ -186,6 +190,7 @@ static void telaMapaCel(const Rota *r, const char *nome) {
   gfx_recorte(0, 0, LW, LH);
   setaVoltar(x, y);
   redondo(I_MAIS, x + w - 44.0f * U, y, 44.0f * U, r->propria ? "aj_pencil" : "aj_settings", 0);
+  if (r->n) redondo(I_DA, x + w - 98.0f * U, y, 44.0f * U, "aj_qr-code", 0);
   y += 62.0f * U;
   { TxtEstilo e = cabe(30, 19, 1, nome, w); T(e, nome, x, y, w, C1); y += altE(e) + 12.0f * U; }
   { TxtEstilo e = E(13.5f, 1); float tw; snprintf(a, sizeof a, i18n("%d de %d"), r->feitas, totalDe(r)); tw = larg(e, a); barra(x, y + altE(e) * 0.5f - 3.0f * U, w - tw - 14.0f * U, 6.0f * U, (float)r->feitas / (float)totalDe(r)); T(e, a, x + w - tw, y, tw + 2.0f, C1); y += altE(e) + 16.0f * U; }
@@ -338,10 +343,11 @@ static void telaEscolha(void) {
     linha(I_ORDEM, xx + 10.0f * U, (YY) + hl, ww - 20.0f * U, hl, NULL, i18n("Ordem"), i18n("Ordem da história ou de lançamento"), ord, -1); \
     linha(I_EXTRA, xx + 10.0f * U, (YY) + 2 * hl, ww - 20.0f * U, hl, NULL, i18n("Curtas e especiais"), i18n("Especiais de fim de ano e filmes curtos"), NULL, rotas_extras()); \
     linha(I_FUTURO, xx + 10.0f * U, (YY) + 3 * hl, ww - 20.0f * U, hl, NULL, i18n("Esconder o que ainda não estreou"), i18n("Desligado, mostra a data de estreia"), NULL, rotas_esconde_futuro()); \
-    linha(I_NOVA, xx + 10.0f * U, (YY) + 4 * hl, ww - 20.0f * U, hl - 8.0f * U, "aj_plus", i18n("Faça o seu"), NULL, NULL, -1); } while (0)
+    linha(I_NOVA, xx + 10.0f * U, (YY) + 4 * hl, ww - 20.0f * U, hl - 8.0f * U, "aj_plus", i18n("Faça o seu"), NULL, NULL, -1); \
+    linha(I_CODIGO, xx + 10.0f * U, (YY) + 5 * hl - 8.0f * U, ww - 20.0f * U, hl - 8.0f * U, "aj_qr-code", i18n("Tenho um código"), NULL, NULL, -1); } while (0)
   gfx_recorte(0, y0 - 6.0f, c ? LW : x + w + 10.0f * U, fim - y0 + 6.0f); cy0 = y0 - 6.0f; cy1 = fim;
   y = y0 - rol;
-  if (c) { painel((GfxRect){ x, y, w, 5 * hl + 8.0f * U }, 24); LINHAS(y + 8.0f * U); y += 5 * hl + 24.0f * U; }
+  if (c) { painel((GfxRect){ x, y, w, 6 * hl }, 24); LINHAS(y + 8.0f * U); y += 6 * hl + 16.0f * U; }
   { float n = 0.0f, hp;
     int cs = 0;
     for (size_t k = 0; k < sizeof CAT / sizeof *CAT; k++) for (int i = 0; i < rotas_n(); i++) if (!strcmp(rota(i)->cat, CAT[k].k)) { cs++; break; }
@@ -354,8 +360,8 @@ static void telaEscolha(void) {
   if (foco >= I_ROTA) seguir(y0 + 34.0f * U, fim - 14.0f * U);
   if (!c) {
     const Rota *r = rota(sel);
-    float yp = y0 + 5 * hl + 28.0f * U;
-    painel((GfxRect){ xx, y0, ww, 5 * hl + 8.0f * U }, 24); LINHAS(y0 + 8.0f * U);
+    float yp = y0 + 6 * hl + 20.0f * U;
+    painel((GfxRect){ xx, y0, ww, 6 * hl }, 24); LINHAS(y0 + 8.0f * U);
     if (r && fim - yp > 100.0f * U) {
       GfxRect q = { xx, yp, ww, fim - yp };
       const RotaParada *p = cara(r);
@@ -419,7 +425,7 @@ static void telaEdita(void) {
 static void telaLinha(void) {   // one title of the person's own map
   const Rota *r = rota(sel);
   const RotaParada *p = r && parada >= 0 && parada < r->n ? &r->p[parada] : NULL;
-  float hr = 56.0f * U, pad = 22.0f * U, h = pad * 2.0f + 40.0f * U + 4.0f * hr;
+  float hr = 56.0f * U, pad = 22.0f * U, h = pad * 2.0f + 40.0f * U + 5.0f * hr;
   char n[140];
   if (!p) { fase = F_EDITA; return; }
   telaEdita();
@@ -431,17 +437,55 @@ static void telaLinha(void) {   // one title of the person's own map
     linha(I_SOBE, x, y, w, hr, "aj_arrow-up", i18n("Mover para cima"), NULL, NULL, -1); y += hr;
     linha(I_DESCE, x, y, w, hr, "aj_arrow-down", i18n("Mover para baixo"), NULL, NULL, -1); y += hr;
     linha(I_PAGINA, x, y, w, hr, "aj_info", i18n("Abrir a página do título"), NULL, NULL, -1); y += hr;
+    linha(I_CAPA, x, y, w, hr, "aj_image", i18n("Usar como capa do roteiro"), NULL, NULL, !strcmp(r->capa, p->id)); y += hr;
     linha(I_TIRA, x, y, w, hr, "aj_trash-2", i18n("Tirar deste roteiro"), NULL, NULL, -1); }
+}
+// Give it to a friend: the whole map is in the square, nothing goes through a server.
+static GLuint qrT; static unsigned qrRev; static char qrId[40]; static int qrLado, qrFora;
+static void telaDa(void) {
+  const Rota *r = rota(sel);
+  int c = cel();
+  char cod[ROTA_CODIGO], link[ROTA_CODIGO + 24];
+  if (!r || !r->n) { fase = F_MAPA; return; }
+  if (qrRev != rotas_revisao() || strcmp(qrId, r->id)) {
+    Qr q;
+    int n = rota_codigo(sel, cod, sizeof cod);
+    qrRev = rotas_revisao(); snprintf(qrId, sizeof qrId, "%s", r->id);
+    qrLado = 0; qrFora = r->n - n;
+    snprintf(link, sizeof link, "nuvio-legacy://map/%s", cod);
+    if (n && qr_gerar_longo(&q, link) && qr_textura_q(&qrT, &q)) qrLado = q.lado + 8;
+  }
+  telaMapa();
+  escurecer(c ? 0.62f : 0.42f);
+  { float pad = 22.0f * U, qw = (c ? fminf(268.0f, LH / U - 330.0f) : 236.0f) * U, h, y, x, w;
+    GfxRect f;
+    TxtEstilo e1 = E(13, 1), e2 = E(15.5f, 0), e3 = E(13.5f, 0);
+    const char *t1 = i18n("Seu amigo aponta a câmera do celular ou cola o link, e ganha este roteiro com a sua ordem e a sua capa."), *t2 = i18n("Só vão os títulos e a ordem. Nunca o seu nome nem o que você viu.");
+    if (qw < 180.0f * U) qw = 180.0f * U;
+    w = c ? lar() + 32.0f * U : 320.0f * U;
+    h = pad + altE(e1) + 14.0f * U + qw + 16.0f * U + 4.4f * altE(e2) + 8.0f * U + 3.3f * altE(e3) + 12.0f * U + 50.0f * U + pad;
+    if (c) f = folha(0, h);
+    else { f = (GfxRect){ LW - x0() - w, fmaxf(16.0f * U, (LH - h) * 0.5f), w, h }; ponteiro_alvo(f.x, f.y, f.w, f.h, NULL, NULL, 0, 0); painel(f, 26); }
+    y = f.y + pad; x = f.x + pad; w = f.w - 2.0f * pad;
+    TC(e1, i18n("Para dar a um amigo"), f.x + f.w * 0.5f, y, w, C3); y += altE(e1) + 14.0f * U;
+    { GfxRect q = { f.x + (f.w - qw) * 0.5f, y, qw, qw };
+      gfx_cor(q, ra(q, 18), 1, 1, 1, 1);
+      if (qrLado) { float m = qw * 0.94f; gfx_tex_aspect_atual = 0; gfx_rect((GfxRect){ q.x + (qw - m) * 0.5f, q.y + (qw - m) * 0.5f, m, m }, qrT, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, 1); } }
+    y += qw + 16.0f * U;
+    y += PC(e2, t1, f.x + f.w * 0.5f, y, w, C1) + 8.0f * U;
+    PC(e3, t2, f.x + f.w * 0.5f, y, w, C3);
+    y = f.y + f.h - pad - 50.0f * U;
+    if (c) { botao(I_LINK, x, y, w, 50, i18n("Copiar o link"), "aj_copy", 1); } else botao(I_LINK, x, y, w, 50, i18n("Pronto"), "aj_check", 1); }
 }
 static int prontas(int k) { for (int i = 0; i < rotas_n(); i++) if (!rota(i)->propria && !k--) return i; return -1; }
 static int nOpc(void) { int n = 0; if (lista == L_FONTE) return lst_carregando() ? 0 : lst_n(); if (lista == L_PRONTAS) { while (prontas(n) >= 0) n++; return n; } return nAch; }
 static void telaLista(void) {
-  static const char *const TIT[] = { "", "Adicionar um filme ou série", "Uma coleção de filmes", "Escolha a lista", "Uma cópia de um pronto" };
+  static const char *const TIT[] = { "", "Adicionar um filme ou série", "Uma coleção de filmes", "Escolha a lista", "Uma cópia de um pronto", "Roteiro de um amigo" };
   float x = x0() - (cel() ? 0.0f : 8.0f * U), y0, fim = cel() ? LH : LH - 50.0f * U, w = cel() ? lar() : 760.0f * U, h = 66.0f * U, y;
-  int n = nOpc(), indo = espera == J_TITULOS || espera == J_SAGAS || espera == J_PARTES || lendoItens || (lista == L_FONTE && lst_carregando());
+  int n = nOpc(), indo = espera == J_TITULOS || espera == J_SAGAS || espera == J_PARTES || espera == J_CODIGO || lendoItens || (lista == L_FONTE && lst_carregando());
   char q[200], url[160];
   fundo(NULL, 0);
-  y0 = topo(rota(sel) ? rota(sel)->nome : "", i18n(TIT[lista]));
+  y0 = topo(lista == L_CODIGO ? codNome : rota(sel) ? rota(sel)->nome : "", i18n(TIT[lista]));
   if (n > 90) n = 90;
   if (indo || !n) {
     const char *s = i18n(indo ? "Procurando…" : "Nada encontrado.");
@@ -552,7 +596,7 @@ static void desenhar(int fim) {
   cores();
   gfx_escala_sair(laEsc());
   nIt = 0; itFase = fase; cy0 = 0; cy1 = LH;
-  if (!(fase == F_PARADA || fase == F_LINHA)) rolMax = 0;
+  if (!(fase == F_PARADA || fase == F_LINHA || fase == F_DA)) rolMax = 0;
   ponteiro_camada();
   if (!fim) { ponteiro_alvo(0, 0, LW, LH, NULL, NULL, 0, 0); ponteiro_rolagem(rolar); }
   switch (fase) {
@@ -563,6 +607,7 @@ static void desenhar(int fim) {
     case F_LINHA: telaLinha(); break;
     case F_LISTA: telaLista(); break;
     case F_FIM: telaFim(); break;
+    case F_DA: telaDa(); break;
     default: break;
   }
   if (!fim) avisoDesenhar();
@@ -599,7 +644,8 @@ static void voltar(void) {
     case F_PARADA: { float g = rol; irPara(F_MAPA, parVolta); rol = g; (void)r; } break;
     case F_LINHA: { float g = rol; irPara(F_EDITA, I_STOP + (r && parada < r->n ? parada : r && r->n ? r->n - 1 : 0)); rol = g; if (r && !r->n) foco = I_POR; } break;
     case F_EDITA: if (pega >= 0) { pega = -1; break; } recalcular(sel); irPara(F_ESCOLHA, I_ROTA + sel); break;
-    case F_LISTA: lendoItens = 0; seq++; espera = 0; irPara(F_EDITA, I_POR); break;
+    case F_DA: { float g = rol; irPara(F_MAPA, I_DA); rol = g; } break;
+    case F_LISTA: lendoItens = 0; seq++; espera = 0; if (lista == L_CODIGO) { irPara(F_ESCOLHA, I_CODIGO); break; } irPara(F_EDITA, I_POR); break;
     default: rotasui_fechar(); break;
   }
 }
@@ -654,6 +700,13 @@ static void ativar(int id) {
     case I_VISTO: if (p) { marcar(sel, p, p->estado != RP_VISTO); voltar(); } break;
     case I_PULA: if (p) { rota_pular(sel, p, !rota_pulada(sel, p)); recalcular(sel); voltar(); } break;
     case I_SOBE: case I_DESCE: { int q = parada + (id == I_SOBE ? -1 : 1); if (r && q >= 0 && q < r->n) { rota_mover(sel, parada, q); parada = q; } } break;
+    case I_CAPA: if (p) { rota_definir_capa(sel, p->id); voltar(); } break;
+    case I_DA: { float g = rol; irPara(F_DA, I_LINK); rol = g; } break;
+    case I_LINK:
+      if (cel()) { char cod[ROTA_CODIGO], l[ROTA_CODIGO + 24]; if (rota_codigo(sel, cod, sizeof cod)) { snprintf(l, sizeof l, "nuvio-legacy://map/%s", cod); SDL_SetClipboardText(l); voltar(); avisar(i18n("Link copiado.")); } }
+      else voltar();
+      break;
+    case I_CODIGO: pedirCodigo(); break;
     case I_TIRA: rota_tirar(sel, parada); recalcular(sel); voltar(); break;
     case I_CASA: rotas_definir_home(!rotas_home()); break;
     case I_ORDEM: rotas_definir_ordem(!rotas_ordem()); for (int i = 0; i < rotas_n(); i++) recalcular(i); break;

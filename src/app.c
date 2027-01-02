@@ -9024,6 +9024,14 @@ static void tvCanalPasso(void) {
 #endif
 static void deeplinkAbrir(const DeepLink *d) {
   int k = -1, i;
+  if (d->tipo == DL_MAPA) {   // a friend's road map
+    if (perfil_infantil_ativo()) return;
+    if (player_aberto() || player_retido()) player_encerrar();
+    if (detail_aberto()) detail_fechar_seco();
+    if (menu_aberto()) menu_fechar();
+    rotasui_receber(d->mapa);
+    return;
+  }
 #ifdef NV_ANDROID
   tvHomePending.tipo = DL_NENHUM;
   if (d->tvProfile) {

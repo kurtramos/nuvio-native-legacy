@@ -20,7 +20,7 @@
 #ifndef NV_QR_H
 #define NV_QR_H
 
-#define QR_MAX_LADO 41   // versao 6: 17 + 4*6
+#define QR_MAX_LADO 77   // version 15 (qr_gerar_longo); the others stop at 41, version 6
 #define QR_MAX_BYTES 134
 
 typedef struct {
@@ -33,6 +33,10 @@ typedef struct {
 typedef enum { QR_L, QR_Q, QR_H } QrNivel;
 int qr_gerar_nivel(Qr *q, const char *texto, QrNivel nivel);
 int qr_gerar(Qr *q, const char *texto);
+// A long text, up to version 15 (a shared road map). Only for a large symbol on the screen:
+// the small cards keep the limit above and fall back to the address in letters.
+#define QR_MAX_LONGO 520
+int qr_gerar_longo(Qr *q, const char *texto);
 
 static inline int qr_modulo(const Qr *q, int x, int y) {
   if (!q || x < 0 || y < 0 || x >= q->lado || y >= q->lado) return 0;

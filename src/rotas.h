@@ -28,6 +28,7 @@ typedef struct {
 typedef struct {
   char id[40], nome[64], cat[12];
   int propria, na, n, nCap;     // `na` = chosen for Home
+  char capa[48];                // own maps: the title whose picture it wears ("" = the one under way)
   RotaParada *p;
   char (*cap)[64];
   // what rota_calcular leaves: the visible stops in the order in use
@@ -76,4 +77,15 @@ void rota_renomear(int i, const char *nome);
 int  rota_por(int i, const char *id, char tipo, const char *nome, int rel, int min);
 void rota_tirar(int i, int k);                        // k = index in p
 void rota_mover(int i, int k, int para);
+void rota_definir_capa(int i, const char *id);        // the same id again or "" = automatic
+
+// A map for a friend: its name, its titles, their order and the cover. Never what was
+// watched, nor by whom. The text is letters, digits, '-' and '_' only, and it always fits
+// `nuvio-legacy://map/<code>` and one QR (80 stops: under 490 characters).
+#define ROTA_CODIGO 500
+typedef struct { char id[16], tipo; int temp; } RotaItem;
+int rota_codigo(int i, char *d, size_t n);            // stops in it; 0 = nothing to share
+int rota_codigo_ler(const char *cod, char nome[64], RotaItem *it, int max, int *capa);   // stops, 0 = not one of ours; capa: index or -1
+const char *rota_nome_pronto(const char *id);         // the name of a title the ready maps know, NULL = none
+int rota_por_temp(int i, const char *id, char tipo, int temp, const char *nome, int rel, int min);
 #endif

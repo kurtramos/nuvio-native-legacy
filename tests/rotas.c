@@ -65,6 +65,18 @@ int main(void) {
   rota_mover(own, 2, 0); assert(!strcmp(rota(own)->p[0].id, "tt1457767")); rota_mover(own, 0, 2); assert(!strcmp(rota(own)->p[2].id, "tt1457767"));
   x = rota_copiar(rota_achar("starwars"), "Mine"); assert(x == own + 1 && rota(x)->n == 21 && rota(x)->nCap == 5);
   rota_tirar(x, 0); assert(rota(x)->n == 20);
+  // a map for a friend: name, titles, seasons, order and cover; any damage is refused
+  { char cod[ROTA_CODIGO], nm[64], lk[600]; RotaItem it[ROTA_PARADAS]; int cp, k = rota_achar("mcu"), q;
+    rota_definir_capa(own, "tt1234567");
+    assert(rota_codigo(own, cod, sizeof cod) == 3 && rota_codigo_ler(cod, nm, it, ROTA_PARADAS, &cp) == 3);
+    assert(!strcmp(nm, "My   horror nights") && cp == 1 - 0 && !strcmp(it[cp].id, "tt1234567") && it[cp].tipo == 's' && !strcmp(it[0].id, rota(own)->p[0].id));
+    snprintf(lk, sizeof lk, "nuvio-legacy://map/%s\n", cod); assert(rota_codigo_ler(lk, nm, it, ROTA_PARADAS, &cp) == 3);
+    for (size_t i = 0; i < strlen(cod); i++) { char d[ROTA_CODIGO]; strcpy(d, cod); d[i] = d[i] == 'Q' ? 'R' : 'Q'; if (strcmp(d, cod)) (void)rota_codigo_ler(d, nm, it, ROTA_PARADAS, &cp); d[i] = 0; assert(!rota_codigo_ler(d, nm, it, ROTA_PARADAS, &cp)); }
+    assert(!rota_codigo_ler("", nm, it, ROTA_PARADAS, &cp) && !rota_codigo_ler("https://example.com/x", nm, it, ROTA_PARADAS, &cp));
+    q = rota_codigo(k, cod, sizeof cod); assert(q >= 40 && rota_codigo_ler(cod, nm, it, ROTA_PARADAS, &cp) == q && cp == -1);
+    { int s2 = 0; for (int i = 0; i < q; i++) s2 += it[i].temp == 2 && !strcmp(it[i].id, "tt9140554"); assert(s2 == 1); }
+    assert(rota_por_temp(own, "tt9140554", 's', 2, "x", 0, 0) && rota_por_temp(own, "tt9140554", 's', 1, "x", 0, 0) && !rota_por(own, "tt9140554", 's', "x", 0, 0));
+    assert(rota_nome_pronto("tt9140554") && !rota_nome_pronto("tt1")); }
   rota_escolher(rota_achar("alien"), 0); rota_escolher(rota_achar("dune"), 1); rotas_definir_ordem(1);
   assert(rotas_mudou() && !rotas_mudou());
   assert(rotas_escrever(a, sizeof a) && !rotas_escrever(b, 200));
@@ -75,6 +87,7 @@ int main(void) {
   for (int i = 0; i < 20; i++) rota_nova("n");
   assert(rotas_n() == nReady + ROTA_PROPRIAS);
   x = rotas_n() - 1; for (int i = 0; i < 100; i++) { char d[20]; snprintf(d, sizeof d, "tt77%05d", i); assert(rota_por(x, d, 'm', "f", 0, 0) == (i < ROTA_PARADAS)); }
+  { char cod[ROTA_CODIGO], nm[64]; RotaItem it[ROTA_PARADAS]; rota_renomear(x, "A name that is really much longer than thirty"); assert(rota_codigo(x, cod, sizeof cod) == ROTA_PARADAS && strlen(cod) < 490 && rota_codigo_ler(cod, nm, it, ROTA_PARADAS, NULL) == ROTA_PARADAS); }
   for (int i = 0; i < 70; i++) rota_tirar(x, 0);
   for (int i = 0; i < 30; i++) { char d[20]; snprintf(d, sizeof d, "tt88%05d", i); rota_por(x, d, 's', "g", 0, 0); }
   rota_calcular(x, H); assert(rota(x)->nVis == 40);

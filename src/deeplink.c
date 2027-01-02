@@ -184,6 +184,12 @@ int deeplink_parse(const char *url, DeepLink *o) {
     o->tipo = DL_CANAL;
     return 1;
   }
+  if (nativo && len[0] == 3 && !strncmp(seg[0], "map", 3)) {
+    // nuvio-legacy://map/{code}: a friend's road map; rota_codigo_ler checks what is in it
+    if (n != 2 || len[1] < 12 || !palavra(seg[1], len[1], o->mapa, sizeof o->mapa) || strchr(o->mapa, '.')) goto lixo;
+    o->tipo = DL_MAPA;
+    return 1;
+  }
   if (nativo && len[0] == 4 && !strncmp(seg[0], "tile", 4)) {
     // nuvio-legacy://tile/{kind}/{id}?tvprofile=: opens only what this device published for that profile
     if (n != 3 || len[1] != 1 || !strchr("rmcvl", seg[1][0]) || len[2] >= sizeof o->maisId || !o->tvProfile) goto lixo;

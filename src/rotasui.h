@@ -20,6 +20,7 @@ void rotasui_fechar(void);
 void rotasui_evento(const SDL_Event *e);
 void rotasui_desenhar(Uint32 agora);
 int  rotasui_pediu(RotaPedido *p);
+void rotasui_receber(const char *cod);            // a friend's map: the code or the whole link
 void rotasui_avisar(const char *s);               // a short line at the bottom of the page
 // Home: is this folder a road map? Its card, over the picture; the texts of the banner.
 int  rotasui_pasta(const ColFolder *f) ROTAS_FRACO;

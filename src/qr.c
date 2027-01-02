@@ -5,17 +5,25 @@
 //
 // Versões 1..6. Cada coluna é um nível, com codewords de correção por
 // bloco e quantidade de blocos. Os blocos mais longos ficam por último.
-static const int TOTAL[] = {0, 26, 44, 70, 100, 134, 172};
+#define VMAX 15
+static const int TOTAL[VMAX + 1] = {0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346, 404, 466, 532, 581, 655};
+// Versions 7 to 15, level L only (qr_gerar_longo).
+static const struct { int ec, blocos; } LONGO[VMAX - 6] = { {20,2}, {24,2}, {30,2}, {18,4}, {20,4}, {24,4}, {26,4}, {30,4}, {22,6} };
+
 static const struct { int ec, blocos; } DADOS[3][7] = {
   {{0,0}, {7,1},  {10,1}, {15,1}, {20,1}, {26,1}, {18,2}}, // L
   {{0,0}, {13,1}, {22,1}, {18,2}, {26,2}, {18,4}, {24,4}}, // Q
   {{0,0}, {17,1}, {28,1}, {22,2}, {16,4}, {22,4}, {28,4}}, // H
 };
 static const int FORMATO[] = {1, 3, 2};
+static int ecDe(int nivel, int v) { return v > 6 ? LONGO[v - 7].ec : DADOS[nivel][v].ec; }
+static int blocosDe(int nivel, int v) { return v > 6 ? LONGO[v - 7].blocos : DADOS[nivel][v].blocos; }
 
 // Centro do unico padrao de alinhamento de cada versao (o outro centro e
 // sempre 6, e as tres combinacoes com ele caem em cima dos localizadores).
 static const int ALINHA[7] = { 0, 0, 18, 22, 26, 30, 34 };
+// From version 7 on there are more centres besides the 6.
+static const int ALINHA_L[VMAX - 6][3] = { {22,38,0}, {24,42,0}, {26,46,0}, {28,50,0}, {30,54,0}, {32,58,0}, {34,62,0}, {26,46,66}, {26,48,70} };
 
 // --------------------------------------------------------------- GF(256)
 
@@ -117,7 +125,19 @@ static void padroes(Qr *q, int versao) {
     por(q, i, 6, !(i & 1)); marcar(q, i, 6);
     por(q, 6, i, !(i & 1)); marcar(q, 6, i);
   }
-  if (versao >= 2) alinhamento(q, ALINHA[versao], ALINHA[versao]);
+  if (versao >= 2 && versao <= 6) alinhamento(q, ALINHA[versao], ALINHA[versao]);
+  if (versao >= 7) {
+    int c[4] = { 6, ALINHA_L[versao - 7][0], ALINHA_L[versao - 7][1], ALINHA_L[versao - 7][2] }, nc = c[3] ? 4 : 3, k;
+    unsigned v = (unsigned)versao << 12;
+    for (i = 0; i < nc; i++) for (k = 0; k < nc; k++)   // all but the three under the corner squares
+      if (!((i == 0 && k == 0) || (i == 0 && k == nc - 1) || (i == nc - 1 && k == 0))) alinhamento(q, c[i], c[k]);
+    for (i = 17; i >= 12; i--) if (v & (1u << i)) v ^= 0x1F25u << (i - 12);   // the version, BCH(18,6)
+    v |= (unsigned)versao << 12;
+    for (i = 0; i < 18; i++) {
+      int a = n - 11 + i % 3, b = i / 3, on = (int)(v >> i & 1u);
+      por(q, a, b, on); marcar(q, a, b); por(q, b, a, on); marcar(q, b, a);
+    }
+  }
 
   por(q, 8, n - 8, 1); marcar(q, 8, n - 8);   // modulo escuro fixo
 
@@ -236,25 +256,25 @@ static void escreverFormato(Qr *q, int m, QrNivel nivel) {
 
 // --------------------------------------------------------------- geracao
 
-int qr_gerar_nivel(Qr *q, const char *texto, QrNivel nivel) {
-  unsigned char bits[200], blocos[172], saida[172];
+static int gerar(Qr *q, const char *texto, QrNivel nivel, int vMax) {
+  unsigned char bits[700], blocos[655], saida[655];
   int nTexto, versao, nDados, i, j, b;
   int nBits = 0;
 
   if (!q || !texto) return 0;
   memset(q, 0, sizeof *q);
   size_t tam = strlen(texto);
-  if (nivel < QR_L || nivel > QR_H || !tam || tam > QR_MAX_BYTES) return 0;
+  if (nivel < QR_L || nivel > QR_H || !tam || tam > (vMax > 6 ? QR_MAX_LONGO : QR_MAX_BYTES)) return 0;
   nTexto = (int)tam;
 
   // Menor versao que cabe. O cabecalho do modo byte custa 12 bits (4 de modo +
   // 8 de contagem), o que da 1,5 byte — por isso a conta usa bits e nao bytes.
-  for (versao = 1; versao <= 6; versao++) {
-    nDados = TOTAL[versao] - DADOS[nivel][versao].ec * DADOS[nivel][versao].blocos;
-    if (4 + 8 + nTexto * 8 <= nDados * 8) break;
+  for (versao = 1; versao <= vMax; versao++) {
+    nDados = TOTAL[versao] - ecDe(nivel, versao) * blocosDe(nivel, versao);
+    if (4 + (versao > 9 ? 16 : 8) + nTexto * 8 <= nDados * 8) break;
   }
-  if (versao > 6) return 0;
-  nDados = TOTAL[versao] - DADOS[nivel][versao].ec * DADOS[nivel][versao].blocos;
+  if (versao > vMax) return 0;
+  nDados = TOTAL[versao] - ecDe(nivel, versao) * blocosDe(nivel, versao);
 
   // --- fluxo de bits
   memset(bits, 0, sizeof bits);
@@ -264,7 +284,7 @@ int qr_gerar_nivel(Qr *q, const char *texto, QrNivel nivel) {
         if (((valor) >> k) & 1) bits[nBits >> 3] |= (unsigned char)(0x80 >> (nBits & 7)); \
         nBits++; }
     POR_BITS(4, 4);            // modo byte
-    POR_BITS(nTexto, 8);       // contagem (8 bits ate a versao 9)
+    POR_BITS(nTexto, versao > 9 ? 16 : 8);   // contagem (8 bits ate a versao 9)
     for (i = 0; i < nTexto; i++) { POR_BITS((unsigned char)texto[i], 8); }
     // Terminador de ate 4 zeros e alinhamento ao byte; depois o enchimento
     // alternado da norma.
@@ -278,7 +298,7 @@ int qr_gerar_nivel(Qr *q, const char *texto, QrNivel nivel) {
     while (nBytes < nDados) bits[nBytes++] = (alterna++ & 1) ? 0x11 : 0xEC; }
 
   // --- blocos e entrelacamento
-  { int nBlocos = DADOS[nivel][versao].blocos, nEc = DADOS[nivel][versao].ec;
+  { int nBlocos = blocosDe(nivel, versao), nEc = ecDe(nivel, versao);
     int curto = nDados / nBlocos, resto = nDados % nBlocos;
     int off = 0, maxLen = 0;
     unsigned char ec[8][32];
@@ -351,4 +371,6 @@ int qr_gerar_nivel(Qr *q, const char *texto, QrNivel nivel) {
   return 1;
 }
 
+int qr_gerar_nivel(Qr *q, const char *texto, QrNivel nivel) { return gerar(q, texto, nivel, 6); }
+int qr_gerar_longo(Qr *q, const char *texto) { return gerar(q, texto, QR_L, VMAX); }
 int qr_gerar(Qr *q, const char *texto) { return qr_gerar_nivel(q, texto, QR_L); }

@@ -24,6 +24,7 @@
 #include "pessoas.h"
 #include "ponteiro.h"
 #include "progresso.h"
+#include "qrtex.h"
 #include "rede.h"
 #include "rotas.h"
 #include "teclado.h"
@@ -53,12 +54,12 @@ static float laEsc(void) { return cel() ? escala_min(1.75f) * layout_toque_fator
 #define PK_PARADO 0
 #define PK_ITENS 110
 static float U = 1.5f;
-enum { F_FECHADO = 0, F_MAPA, F_PARADA, F_ESCOLHA, F_EDITA, F_LINHA, F_LISTA, F_FIM };
+enum { F_FECHADO = 0, F_MAPA, F_PARADA, F_ESCOLHA, F_EDITA, F_LINHA, F_LISTA, F_FIM, F_DA };
 enum { I_VOLTAR = 1, I_CONT = 10, I_HIST, I_LANC, I_FALTAM, I_MAIS,
        I_TOCA = 20, I_PAGINA, I_VISTO, I_PULA, I_SOBE, I_DESCE, I_TIRA,
-       I_CASA = 40, I_ORDEM, I_EXTRA, I_FUTURO, I_NOVA,
+       I_CASA = 40, I_ORDEM, I_EXTRA, I_FUTURO, I_NOVA, I_CODIGO,
        I_POR = 50, I_SAGA, I_TRAKT, I_MDB, I_NUVIO, I_COPIA, I_NOME, I_APAGA,
-       I_FTOCA = 70, I_FMAPA, I_FNAO, I_ROTA = 100, I_STOP = 200, I_OPC = 300 };
+       I_FTOCA = 70, I_FMAPA, I_FNAO, I_DA = 80, I_LINK, I_CAPA, I_ROTA = 100, I_STOP = 200, I_OPC = 300 };
 static int fase, foco;
 // Every label here goes through i18n() by hand: what is drawn may be a film's title.
 #define txt_linha txt_linha_cru
@@ -136,7 +137,7 @@ static void guardar(void) {
   if (rotas_escrever(t, 200000)) dados_gravar(nome, t);
   free(t);
 }
-void rotasui_recarregar(void) { if (perfil >= 0) { ler(); if (fase == F_EDITA || fase == F_LINHA || fase == F_LISTA) { fase = F_ESCOLHA; foco = I_CASA; } else if (fase == F_PARADA) fase = F_MAPA; if (sel >= rotas_n()) sel = 0; } }
+void rotasui_recarregar(void) { if (perfil >= 0) { ler(); if (fase == F_EDITA || fase == F_LINHA || fase == F_LISTA || fase == F_DA) { fase = F_ESCOLHA; foco = I_CASA; } else if (fase == F_PARADA) fase = F_MAPA; if (sel >= rotas_n()) sel = 0; } }
 
 // --- words --------------------------------------------------------------------------
 // "Before X" and "After X" are said in the person's language; X is a film and stays.
@@ -180,7 +181,7 @@ static const char *subParada(const RotaParada *p, char *d, size_t n) {
 }
 static void poster(const char *id, char *d, size_t n) { if (!strncmp(id, "tt", 2)) snprintf(d, n, "https://images.metahub.space/poster/medium/%s/img", id); else d[0] = 0; }
 static void fundoDe(const char *id, char *d, size_t n) { if (!strncmp(id, "tt", 2)) snprintf(d, n, "https://images.metahub.space/background/medium/%s/img", id); else d[0] = 0; }
-static const RotaParada *cara(const Rota *r) { const RotaParada *p = rota_vis(r, r->atual); return p ? p : r->n ? &r->p[0] : NULL; }   // whose picture the map wears
+static const RotaParada *cara(const Rota *r) { const RotaParada *p = rota_vis(r, r->atual); for (int k = 0; r->capa[0] && k < r->n; k++) if (!strcmp(r->p[k].id, r->capa)) return &r->p[k]; return p ? p : r->n ? &r->p[0] : NULL; }   // whose picture the map wears
 static int numero(const Rota *r, const RotaParada *q) {   // the number of a stop, skipped ones do not count
   int n = 0, o = rotas_ordem() == ROTA_LANCAMENTO && !r->propria;
   if (q->extra && !rotas_extras() && !r->propria) return 0;
@@ -240,15 +241,16 @@ int rotasui_pasta(const ColFolder *f) { return f && (!strcmp(f->groupId, ROTASUI
 static int daPasta(const ColFolder *f) { return rotasui_pasta(f) && !strncmp(f->id, "roadmap_", 8) ? rota_achar(f->id + 8) : -1; }
 
 // --- network: one job at a time, in a thread of its own --------------------------------
-enum { J_NADA = 0, J_SINOPSE, J_TITULOS, J_SAGAS, J_PARTES };
+enum { J_NADA = 0, J_SINOPSE, J_TITULOS, J_SAGAS, J_PARTES, J_CODIGO };
 typedef struct { char id[48], nome[128], sub[96]; char tipo; int rel, min; long num; } Achado;
-#define ACHADOS 40
-static struct { int que, seq; char arg[200], chave[80], lang[16]; int n; Achado a[ACHADOS]; char texto[700]; } job, pronto;
+#define ACHADOS ROTA_PARADAS
+static struct { int que, seq; char arg[700], chave[80], lang[16]; int n; Achado a[ACHADOS]; char texto[700]; } job, pronto;
 static SDL_mutex *trava; static int fioVivo, temJob, temPronto, seq, espera;
 static void anoDe(const char *b, const char *f, const char *k, Achado *x) { char q[24] = ""; js_texto(b, f, k, q, sizeof q); if (strlen(q) >= 4 && isdigit((unsigned char)q[0])) { int a = atoi(q), m = strlen(q) >= 7 ? atoi(q + 5) : 1, d = strlen(q) >= 10 ? atoi(q + 8) : 1; x->rel = a * 10000 + m * 100 + d; } }
 static void codUrl(char *d, size_t n, const char *s) { static const char H[] = "0123456789ABCDEF"; size_t k = 0; for (; *s && k + 4 < n; s++) { unsigned char c = (unsigned char)*s; if (isalnum(c)) d[k++] = (char)c; else { d[k++] = '%'; d[k++] = H[c >> 4]; d[k++] = H[c & 15]; } } d[k] = 0; }
 #define TM "https://api.themoviedb.org/3"
 static int porRel(const void *a, const void *b) { int x = ((const Achado *)a)->rel, y = ((const Achado *)b)->rel; if (!x) x = 99999999; if (!y) y = 99999999; return x < y ? -1 : x > y; }
+static int trocou(void) { int v; SDL_LockMutex(trava); v = temJob || !espera; SDL_UnlockMutex(trava); return v; }   // the person left, or asked for something else
 static void fazer(int que, const char *arg, const char *ch, const char *lang) {   // fills `job` (this thread's own)
   char url[900], q[600], *t;
   codUrl(q, sizeof q, arg);
@@ -303,12 +305,34 @@ static void fazer(int que, const char *arg, const char *ch, const char *lang) { 
       if (!strncmp(x->id, "tt", 2) && x->nome[0]) job.n++;
     }
     qsort(job.a, (size_t)job.n, sizeof *job.a, porRel);
+  } else if (que == J_CODIGO) {   // arg = "<code> <one 0 or 1 a stop: 1 = a ready map knows its name>"
+    RotaItem it[ROTA_PARADAS];
+    char cod[ROTA_CODIGO + 4], nome[64];
+    const char *sabe = strchr(arg, ' ');
+    int n;
+    if (!sabe || (size_t)(sabe - arg) >= sizeof cod) return;
+    memcpy(cod, arg, (size_t)(sabe - arg)); cod[sabe - arg] = 0; sabe++;
+    n = rota_codigo_ler(cod, nome, it, ROTA_PARADAS, NULL);
+    for (int i = 0; i < n && sabe[i]; i++) {
+      Achado *x = &job.a[job.n++];
+      int s = it[i].tipo == 's';
+      memset(x, 0, sizeof *x);
+      snprintf(x->id, sizeof x->id, "%s", it[i].id); x->tipo = it[i].tipo; x->num = it[i].temp;
+      if (sabe[i] == '1' || trocou()) continue;
+      if (ch[0]) {
+        snprintf(url, sizeof url, TM "/find/%s?api_key=%s&external_source=imdb_id&language=%s", x->id, ch, lang);
+        if ((t = rede_baixar(url, 12))) { const char *b = js_array(t, NULL, s ? "tv_results" : "movie_results"); if (b) { js_texto(b, js_fim(b), s ? "name" : "title", x->nome, sizeof x->nome); anoDe(b, js_fim(b), s ? "first_air_date" : "release_date", x); } free(t); }
+      }
+      if (x->nome[0] || trocou()) continue;
+      snprintf(url, sizeof url, "https://v3-cinemeta.strem.io/meta/%s/%s.json", s ? "series" : "movie", x->id);
+      if ((t = rede_baixar(url, 12))) { const char *b = strstr(t, "\"meta\":{"); if (b) { js_texto_raiz(b + 7, "name", x->nome, sizeof x->nome); anoDe(b, NULL, "releaseInfo", x); x->min = js_int(b, NULL, "runtime", 0); } free(t); }
+    }
   }
 }
 static int fio(void *arg) {
   (void)arg;
   for (;;) {
-    char a[200], c[80], l[16];
+    char a[700], c[80], l[16];
     int q, s;
     SDL_LockMutex(trava);
     if (!temJob) { fioVivo = 0; SDL_UnlockMutex(trava); return 0; }
@@ -333,8 +357,8 @@ static void pedir(int que, const char *arg) {
 }
 
 // --- making one's own -------------------------------------------------------------------
-enum { L_NADA = 0, L_TITULOS, L_SAGAS, L_FONTE, L_PRONTAS };
-enum { T_NADA = 0, T_TITULO, T_SAGA, T_NOME, T_NOVA };
+enum { L_NADA = 0, L_TITULOS, L_SAGAS, L_FONTE, L_PRONTAS, L_CODIGO };
+enum { T_NADA = 0, T_TITULO, T_SAGA, T_NOME, T_NOVA, T_CODIGO };
 static int lista, digita, fonteL, lendoItens, deuErro;
 static Achado achados[ACHADOS]; static int nAch;
 static char sinTxt[700], sinId[52], aviso[160]; static Uint32 avisoEm;
@@ -344,6 +368,43 @@ static void irPara(int f, int alvo) { fase = f; foco = alvo; rol = 0.0f; okEm = 
 static void avisar(const char *s) { snprintf(aviso, sizeof aviso, "%s", s); avisoEm = SDL_GetTicks(); if (!avisoEm) avisoEm = 1; }
 void rotasui_avisar(const char *s) { avisar(s); }
 static void juntarN(int n) { char q[160]; if (!n) { avisar(i18n("Nada novo para juntar.")); return; } snprintf(q, sizeof q, i18n("%d adicionados"), n); avisar(q); recalcular(sel); }
+// A friend's map: what is in the code, then the names of its titles.
+static char codNome[64]; static int codCapa = -1, nCod;
+void rotasui_receber(const char *cod) {
+  RotaItem it[ROTA_PARADAS];
+  char arg[700], limpoC[ROTA_CODIGO + 4];
+  const char *s;
+  size_t k = 0;
+  if (perfil_infantil_ativo()) return;
+  if (!fase) irPara(F_ESCOLHA, I_CODIGO);
+  nCod = rota_codigo_ler(cod, codNome, it, ROTA_PARADAS, &codCapa);
+  if (!nCod) { avisar(i18n("Este código não é de um roteiro.")); return; }
+  { int q = 0; for (int i = 0; i < rotas_n(); i++) q += rota(i)->propria; if (q >= ROTA_PROPRIAS) { avisar(i18n("Já são 12 roteiros seus. Apague um para fazer outro.")); return; } }
+  if ((s = strstr(cod, "/map/"))) cod = s + 5;
+  while (*cod == ' ') cod++;
+  while (cod[k] && cod[k] > ' ' && k + 1 < sizeof limpoC) { limpoC[k] = cod[k]; k++; }
+  limpoC[k] = 0;
+  k = (size_t)snprintf(arg, sizeof arg, "%s ", limpoC);
+  for (int i = 0; i < nCod; i++) arg[k++] = rota_nome_pronto(it[i].id) ? '1' : '0';
+  arg[k] = 0;
+  lista = L_CODIGO; nAch = 0;
+  pedir(J_CODIGO, arg);
+  irPara(F_LISTA, I_VOLTAR);
+}
+static void codigoPronto(void) {
+  int i, n = 0;
+  for (int k = 0; k < nAch; k++) if (!achados[k].nome[0]) { const char *s = rota_nome_pronto(achados[k].id); if (s) snprintf(achados[k].nome, sizeof achados[k].nome, "%s", s); }
+  for (int k = 0; k < nAch; k++) n += achados[k].nome[0] != 0;
+  if (!n) { avisar(i18n("Não deu para buscar os títulos agora. Tente de novo.")); irPara(F_ESCOLHA, I_CODIGO); return; }
+  i = rota_nova(codNome);
+  if (i < 0) { irPara(F_ESCOLHA, I_CASA); return; }
+  for (int k = 0; k < nAch; k++) rota_por_temp(i, achados[k].id, achados[k].tipo, (int)achados[k].num, achados[k].nome, achados[k].rel, achados[k].min);
+  if (codCapa >= 0 && codCapa < nAch) rota_definir_capa(i, achados[codCapa].id);
+  recalcular(i);
+  sel = i; veioEscolha = 1; rolH = -1.0f;
+  irPara(F_MAPA, rota(i)->atual >= 0 ? I_CONT : I_MAIS);
+  if (n < nCod) { char q[160]; snprintf(q, sizeof q, i18n("%d adicionados"), n); avisar(q); } else avisar(i18n("Roteiro guardado. Agora ele é seu."));
+}
 static void receber(void) {
   int q = 0;
   if (!trava) return;
@@ -362,6 +423,7 @@ static void receber(void) {
     for (int i = 0; i < nAch; i++) n += rota_por(sel, achados[i].id, 'm', achados[i].nome, achados[i].rel, achados[i].min);
     juntarN(n);
     irPara(F_EDITA, I_POR);
+  } else if (q == J_CODIGO) { if (fase == F_LISTA && lista == L_CODIGO) codigoPronto();
   } else if ((q == J_TITULOS || q == J_SAGAS) && fase == F_LISTA) { foco = nAch ? I_OPC : I_VOLTAR; focarFoco = 1; }
 }
 static void lerItensDaLista(void) {   // a Trakt / MDBList / Library list being copied
@@ -377,13 +439,14 @@ static void lerItensDaLista(void) {   // a Trakt / MDBList / Library list being 
 }
 static void teclou(void) {
   int que = digita;
-  char s[128];
+  char s[700];
   if (!digita || teclado_aberto()) return;
   digita = T_NADA;
   if (teclado_resultado() != TECLADO_PRONTO) return;
   teclado_texto_aparado(s, sizeof s);
   if (!s[0]) return;
   if (que == T_NOME) { rota_renomear(sel, s); return; }
+  if (que == T_CODIGO) { rotasui_receber(s); return; }
   if (que == T_NOVA) { int i = rota_nova(s); if (i < 0) { avisar(i18n("Já são 12 roteiros seus. Apague um para fazer outro.")); return; } sel = i; recalcular(i); irPara(F_EDITA, I_POR); return; }
   nAch = 0; lista = que == T_SAGA ? L_SAGAS : L_TITULOS;
   pedir(que == T_SAGA ? J_SAGAS : J_TITULOS, s);
@@ -409,6 +472,12 @@ void rotasui_passo(Uint32 agora) {
 }
 int rotasui_aberto(void) { return fase != F_FECHADO && fase != F_FIM; }
 void rotasui_fechar(void) { fase = F_FECHADO; okEm = 0; pega = -1; digita = T_NADA; lendoItens = 0; }
+static void pedirCodigo(void) {
+  char *c = SDL_HasClipboardText() ? SDL_GetClipboardText() : NULL;
+  digita = T_CODIGO;
+  teclado_abrir_com(i18n("Tenho um código"), i18n("Cole aqui o link do roteiro do seu amigo."), ROTA_CODIGO + 30, TECLADO_ALFA_URL, c && strstr(c, "nuvio-legacy://map/") == c && strlen(c) < ROTA_CODIGO + 30 ? c : NULL);
+  SDL_free(c);
+}
 int rotasui_pediu(RotaPedido *p) { if (!pediu) return 0; pediu = 0; *p = ped; return 1; }
 static void tocar(const RotaParada *p, int detalhes) {
   if (!p) return;

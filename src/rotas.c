@@ -91,6 +91,7 @@ static void lerTexto(const char *texto, int propria) {
         void *q = realloc(r->cap, sizeof *r->cap * (size_t)(r->nCap + 1));
         if (q) { r->cap = q; limpo(r->cap[r->nCap++], sizeof *r->cap, c[1]); }
       } else if (!strcmp(c[0], "S") && r) lerParada(r, c);
+      else if (!strcmp(c[0], "K") && r && propria) limpo(r->capa, sizeof r->capa, c[1]);
       else if (propria && c[0][0] && !c[0][1]) {
         int v = atoi(c[1]) != 0, i;
         switch (c[0][0]) {
@@ -127,6 +128,7 @@ int rotas_escrever(char *dst, size_t n) {
     int cap = -1;
     if (!r->propria) continue;
     SAI(&s, "F|%s|%s\n", r->id, r->nome);
+    if (r->capa[0]) SAI(&s, "K|%s\n", r->capa);
     for (int k = 0; k < r->n; k++) {
       const RotaParada *p = &r->p[k];
       if (p->cap != cap && p->cap >= 0 && p->cap < r->nCap) { cap = p->cap; SAI(&s, "C|%s\n", r->cap[cap]); }
@@ -306,22 +308,110 @@ void rota_apagar(int i) {
 }
 void rota_renomear(int i, const char *nome) { Rota *r = rota(i); char n[64]; limpo(n, sizeof n, nome); if (r && r->propria && n[0] && strcmp(n, r->nome)) { memcpy(r->nome, n, sizeof n); tocar(); } }
 int rota_por(int i, const char *id, char tipo, const char *nome, int rel, int min) {
+  const Rota *r = rota(i);
+  for (int k = 0; r && id && k < r->n; k++) if (!strcmp(r->p[k].id, id) && r->p[k].tipo == tipo) return 0;   // also when one of its seasons is there
+  return rota_por_temp(i, id, tipo, 0, nome, rel, min);
+}
+int rota_por_temp(int i, const char *id, char tipo, int temp, const char *nome, int rel, int min) {
   Rota *r = rota(i);
   RotaParada *p;
   if (!r || !r->propria || !id || !id[0] || !nome || !nome[0] || strlen(id) >= sizeof p->id || strchr(id, '|')) return 0;
-  for (int k = 0; k < r->n; k++) if (!strcmp(r->p[k].id, id) && r->p[k].tipo == tipo) return 0;
+  if (tipo != 's' || temp < 0 || temp > ROTA_TEMPS) temp = 0;
+  for (int k = 0; k < r->n; k++) if (!strcmp(r->p[k].id, id) && r->p[k].tipo == tipo && r->p[k].temp == temp) return 0;
   // The same title in a ready map brings its episodes, date and length.
-  for (int j = 0; j < nR; j++) for (int k = 0; j != i && k < R[j].n; k++) if (!R[j].p[k].temp && !strcmp(R[j].p[k].id, id)) {
+  for (int j = 0; j < nR; j++) for (int k = 0; j != i && k < R[j].n; k++) if (R[j].p[k].temp == temp && !strcmp(R[j].p[k].id, id)) {
     if (!(p = vaga(r))) return 0;
     *p = R[j].p[k]; p->cap = r->nCap - 1; p->extra = 0;
     tocar();
     return 1;
   }
   if (!(p = vaga(r))) return 0;
-  snprintf(p->id, sizeof p->id, "%s", id); p->tipo = tipo == 's' ? 's' : 'm'; p->rel = rel; p->min = min; p->cap = r->nCap - 1;
+  snprintf(p->id, sizeof p->id, "%s", id); p->tipo = tipo == 's' ? 's' : 'm'; p->temp = temp; p->rel = rel; p->min = min; p->cap = r->nCap - 1;
   limpo(p->nome, sizeof p->nome, nome);
   tocar();
   return 1;
+}
+void rota_definir_capa(int i, const char *id) {
+  Rota *r = rota(i);
+  if (!r || !r->propria || !id) return;
+  limpo(r->capa, sizeof r->capa, strcmp(r->capa, id) ? id : "");
+  tocar();
+}
+const char *rota_nome_pronto(const char *id) { for (int i = 0; id && i < nR; i++) for (int k = 0; k < R[i].n; k++) if (!strcmp(R[i].p[k].id, id)) return R[i].p[k].nome; return NULL; }
+
+// --- a map for a friend ------------------------------------------------------------------
+// Bytes: 'R', version 1, length of the name, the name, the cover (0 = automatic, else stop
+// + 1), then 4 bytes a stop (26 bits of the IMDb number, 1 = series, 5 bits of season) and
+// one sum. Written in base64url.
+static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+#define COD_BYTES (4 + 30 + ROTA_PARADAS * 4 + 1)
+static unsigned char soma(const unsigned char *b, int n) { unsigned s = 0x5a; for (int i = 0; i < n; i++) s = (s * 31u + b[i]) & 0xffffu; return (unsigned char)(s ^ s >> 8); }
+int rota_codigo(int i, char *d, size_t n) {
+  const Rota *r = rota(i);
+  unsigned char b[COD_BYTES];
+  char nome[31];
+  int u = 0, q = 0, lugar;
+  if (!r || !d || !n) return 0;
+  d[0] = 0;
+  limpo(nome, sizeof nome, r->nome);
+  b[u++] = 'R'; b[u++] = 1; b[u++] = (unsigned char)strlen(nome);
+  memcpy(b + u, nome, strlen(nome)); u += (int)strlen(nome);
+  lugar = u; b[u++] = 0;
+  for (int k = 0; k < r->n; k++) {
+    const RotaParada *p = &r->p[k];
+    char *fim;
+    unsigned long v;
+    if (strncmp(p->id, "tt", 2) || (p->extra && !extras && !r->propria)) continue;
+    v = strtoul(p->id + 2, &fim, 10);
+    if (*fim || !v || v >= 1ul << 26) continue;
+    q++;
+    if (r->capa[0] && !b[lugar] && !strcmp(r->capa, p->id)) b[lugar] = (unsigned char)q;
+    v = v << 6 | (p->tipo == 's' ? 32u : 0u) | (unsigned)(p->temp & 31);
+    b[u++] = (unsigned char)(v >> 24); b[u++] = (unsigned char)(v >> 16); b[u++] = (unsigned char)(v >> 8); b[u++] = (unsigned char)v;
+  }
+  if (!q) return 0;
+  b[u] = soma(b, u); u++;
+  { size_t w = 0;
+    if ((size_t)(u * 4 + 2) / 3 + 1 > n) return 0;
+    for (int k = 0; k < u; k += 3) {
+      unsigned v = (unsigned)b[k] << 16 | (k + 1 < u ? (unsigned)b[k + 1] << 8 : 0u) | (k + 2 < u ? b[k + 2] : 0u);
+      d[w++] = B64[v >> 18]; d[w++] = B64[v >> 12 & 63];
+      if (k + 1 < u) d[w++] = B64[v >> 6 & 63];
+      if (k + 2 < u) d[w++] = B64[v & 63];
+    }
+    d[w] = 0; }
+  return q;
+}
+int rota_codigo_ler(const char *cod, char nome[64], RotaItem *it, int max, int *capa) {
+  unsigned char b[COD_BYTES + 3];
+  int u = 0, nb = 0, n = 0, t, c;
+  unsigned v = 0;
+  const char *s;
+  if (!cod || !nome || !it) return 0;
+  if ((s = strstr(cod, "/map/"))) cod = s + 5;            // the whole link works too
+  while (*cod == ' ' || *cod == '\n') cod++;
+  for (; *cod && (s = strchr(B64, *cod)); cod++) {
+    v = v << 6 | (unsigned)(s - B64); nb += 6;
+    if (nb >= 8) { nb -= 8; if (u >= COD_BYTES) return 0; b[u++] = (unsigned char)(v >> nb); v &= (1u << nb) - 1u; }
+  }
+  while (*cod == ' ' || *cod == '\n' || *cod == '\r') cod++;
+  if (*cod || u < 9 || b[0] != 'R' || b[1] != 1 || b[2] > 30 || soma(b, u - 1) != b[u - 1]) return 0;
+  t = 3 + b[2]; u--;
+  if (t + 1 >= u || (u - t - 1) % 4) return 0;
+  { char q[31]; memcpy(q, b + 3, b[2]); q[b[2]] = 0;
+    for (int k = 0; k < b[2]; k++) if ((unsigned char)q[k] < 32) q[k] = ' ';
+    limpo(nome, 64, q); }
+  c = b[t++];
+  for (; t < u && n < max; t += 4) {
+    unsigned x = (unsigned)b[t] << 24 | (unsigned)b[t + 1] << 16 | (unsigned)b[t + 2] << 8 | b[t + 3];
+    RotaItem *o = &it[n];
+    if (!(x >> 6)) return 0;
+    snprintf(o->id, sizeof o->id, "tt%07u", x >> 6);
+    o->tipo = x & 32u ? 's' : 'm'; o->temp = o->tipo == 's' && (x & 31u) <= ROTA_TEMPS ? (int)(x & 31u) : 0;
+    n++;
+  }
+  if (capa) *capa = c > 0 && c <= n ? c - 1 : -1;
+  return n;
 }
 void rota_tirar(int i, int k) {
   Rota *r = rota(i);
