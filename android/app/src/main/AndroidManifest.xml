@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
@@ -100,6 +101,11 @@
              files TvHomeArt draws. Exported because the launcher is the one that opens them. -->
         <provider android:name=".TvHomeArt" android:authorities="${applicationId}.tvhome"
             android:exported="true" android:grantUriPermissions="false" />
+
+        <!-- The VPN of the app (VpnMotor.kt): both in one process of their own. -->
+        <service android:name=".VpnServico" android:exported="false" android:process=":vpn" />
+        <service android:name="com.wireguard.android.backend.GoBackend$VpnService" android:exported="false"
+            android:process=":vpn" android:permission="android.permission.BIND_VPN_SERVICE" tools:node="merge" />
 
         <service android:name=".TvHomeJob" android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true" />

@@ -401,6 +401,14 @@ static const char *uxSinonimos(int op) {
     case AJ_LEG_ESTILO_LIGADO: return "legendas estilo ligado aparelho padrao custom subtitle style on off";
     case AJ_AUDIO_NORMALIZAR: return "normalizar volume som dialogo alto baixo dts pcm gain normalize";
     case AJ_REMEMBER_PROFILE: return "lembrar ultimo perfil abrir direto inicio entrar automatico remember last profile startup auto enter";
+    case AJ_VPN: return "vpn wireguard openvpn tunel privacidade bloqueio geo ip conf ovpn proteger proton warp tunnel privacy";
+    case AJ_RADIO_MUNDO: return "radio radios fm am estacao emissora mundo filipinas world stations live";
+    case AJ_ARQUIVOS: return "arquivos videos pendrive usb nas pasta local meus files folder disk";
+    case AJ_MEUS_CANAIS: return "canal 24 horas proprio criar channel builder maratona marathon";
+    case AJ_CONTROLE_CEL: return "controle remoto celular telefone teclado phone remote keyboard";
+    case AJ_LASTFM: return "last.fm lastfm scrobble musica ouvir historico";
+    case AJ_TELA_TV: return "launcher tela inicial home botao inicio padrao default";
+    case AJ_ANIME: return "anime4k nitidez linhas upscale sharpen desenho animado";
     case AJ_VERSOES_TESTE: return "versoes versao de teste beta atualizacao instalar apk github test builds prerelease update";
     case AJ_UPDATE_NOTIFICATIONS: return "atualizacao aviso avisos notificacao versao nova procurar update notice notification version";
     case AJ_PROXIMO_AUTO: case AJ_PROXIMO_CONTAGEM: return "proximo episodio automatico autoplay creditos contagem netflix sozinho next episode auto play countdown";
@@ -637,7 +645,7 @@ static const char *uxCaminhoAntigo(int op) {
       return "Cartazes e arte";
     case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ:
     case AJ_RESOLUCAO: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS: case AJ_NAV_RAPIDA: case AJ_MEDIDOR:
-    case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: case AJ_BOOST: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_ESPACO: case AJ_TEX_MB:
+    case AJ_BOTOES: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: case AJ_VPN: case AJ_RADIO_MUNDO: case AJ_ARQUIVOS: case AJ_MEUS_CANAIS: case AJ_CONTROLE_CEL: case AJ_LASTFM: case AJ_TELA_TV: case AJ_ANIME: case AJ_BOOST: case AJ_DIAGNOSTICO: case AJ_VELOCIDADE: case AJ_ESPACO: case AJ_TEX_MB:
       return "Desempenho desta TV";
     case AJ_CW_CONCLUIDO: case AJ_CW_MINIMO:
       return "Durante e depois";

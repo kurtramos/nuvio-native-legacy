@@ -146,7 +146,8 @@ android {
 
     // O nucleo abre libcurl.so/libjpeg.so por dlopen: precisam estar em
     // lib/<abi>/ ja extraidas (extractNativeLibs), nao dentro do APK.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    // libwg and libwg-quick are WireGuard's tools for rooted devices: not used here.
+    packaging { jniLibs { useLegacyPackaging = true; excludes += listOf("**/libwg.so", "**/libwg-quick.so") } }
     // Arte e fontes ja vem comprimidas/pequenas; sem recompressao de png/ttf.
     androidResources { noCompress += listOf("png", "jpg", "webp", "ttf", "json") }
 
@@ -254,6 +255,8 @@ dependencies {
     if (ffmpegAar != null) {
         implementation(files(ffmpegAar))
     }
+    // The VPN of the app (VpnMotor.kt): WireGuard's own library, Apache 2.0.
+    implementation("com.wireguard.android:tunnel:1.0.20260102")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.tvprovider:tvprovider:1.0.0")
     testImplementation("junit:junit:4.13.2")

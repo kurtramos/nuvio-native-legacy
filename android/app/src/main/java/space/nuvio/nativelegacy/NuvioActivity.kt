@@ -775,6 +775,10 @@ class NuvioActivity : SDLActivity() {
     fun legacyTube(acao: String, arg: String): ByteArray =
         LegacyTube.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
 
+    // The new pages (src/ponte.c, LegacyMais.kt): "vpn.ligar", "arq.lista"... Any thread.
+    fun legacyMais(acao: String, arg: String): ByteArray =
+        LegacyMais.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
+
     // LEGACYMUSIC, MOVING COVER (src/lmfilme.c, CapaViva.kt). capaVivaQuadro: only the GL thread.
     fun capaViva(acao: String, arg: String): ByteArray =
         CapaViva.chamar(this, acao, arg).toByteArray(Charsets.UTF_8)
@@ -1088,6 +1092,7 @@ class NuvioActivity : SDLActivity() {
         NvExtra.pararTodos()
         NvPlayer.encerrar()
         Multivisao.encerrar()
+        LegacyMais.encerrar(this)
         val saindo = isFinishing
         // O SDL esperaria o fio do C, que ainda espera a copia: sai de vez. Sem
         // a marca da versao, a proxima abertura copia de novo do comeco.
@@ -1712,6 +1717,7 @@ class NuvioActivity : SDLActivity() {
         if (registroDownload.resultado(requestCode, resultCode, data)) return
         if (fontImport.resultado(requestCode, resultCode, data)) return
         if (CapaViva.resultado(this, requestCode, resultCode == RESULT_OK, data)) return
+        if (LegacyMais.resultado(this, requestCode, resultCode == RESULT_OK, data)) return
         if (requestCode == PEDIDO_PASTA_AUDIO) {
             val uri = if (resultCode == RESULT_OK) data?.data else null
             if (uri != null) {

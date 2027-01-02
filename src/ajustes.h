@@ -51,6 +51,9 @@ int  ajustes_pediu_diagnostico(void);
 int  ajustes_pediu_velocidade(void);
 // LEGACY+ BOOST (boost.h). `item` = BI_* of boostregra.h.
 int  ajustes_pediu_boost(void);
+int  ajustes_pediu_p27(void);               // the pages of p27.h: P27_*, 0 = none
+void ajustes_p27_ligar(int (*tem)(int), const char *(*estado)(int));
+int  ajustes_anime_nitido(void);            // 0 off, 1 light, 2 full
 int  ajustes_pediu_rotas(void);             // Road maps (rotasui.h)
 void ajustes_rotas_estado(int n);           // how many are on Home; -1 = off
 int  ajustes_pediu_botoes(void);            // Remote buttons (botoesui.h)

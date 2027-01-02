@@ -1339,6 +1339,9 @@ typedef enum {
   // LEGACY+: "Test builds" (atualizacao.h): the beta check looks at the test builds of
   // this app first. Off by default (V_LIGA 1). This device only, Android. Append-only.
   AJ_VERSOES_TESTE,
+  // The pages of p27.h, in the order of P27_* except the last, a plain choice (Off, Light, Full).
+  // Actions that open a page; what they keep lives with each page. Append-only.
+  AJ_VPN, AJ_RADIO_MUNDO, AJ_ARQUIVOS, AJ_MEUS_CANAIS, AJ_CONTROLE_CEL, AJ_LASTFM, AJ_TELA_TV, AJ_ANIME,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -1353,6 +1356,7 @@ _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD =
 // "Pacote de selos": so o TAMANHO importa aqui (3 pacotes + "Do Nuvio"); o texto
 // de cada valor vem de selospacote_nome (textoValor / uxValorTexto).
 static const char *V_GRAV_LUGAR[] = { "Pendrive, se houver", "Esta TV" };
+static const char *V_ANIME[] = { "Desligado", "Leve", "Completo" };
 static const char *V_COPIA_AJ[] = { "No pendrive", "Não copiar" };
 static const char *V_PROVEDORES_ESCOPO[] = { "Compartilhada neste aparelho", "Separada para este perfil" };
 static const char *V_HDR_UI[] = { "Automático", "Desligado" };
@@ -3011,6 +3015,9 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Fundo da Biblioteca", V_BIB_FUNDO, 2),           // local: bibFundoLocal (PR 13b)
   ESC("Quando só restar outro corte", V_OUTRO_CORTE, 3),   // local: outroCorteLocal
   ESC("Versões de teste", V_LIGA, 2),                       // local: versoesTesteLocal
+  ACAO("VPN"), ACAO("Rádios do mundo"), ACAO("Meus arquivos"), ACAO("Meus canais"),   // -vpn, -radioMundo, -arquivos, -meusCanais
+  ACAO("Controle pelo celular"), ACAO("Last.fm"), ACAO("Tela inicial da TV"),          // -controleCel, -lastfm, -telaTv
+  ESC("Anime mais nítido", V_ANIME, 3),                                               // local: animeNitidoLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3606,6 +3613,7 @@ static const char *CHAVE[] = {
   "bibFundoLocal",
   "outroCorteLocal",
   "versoesTesteLocal",
+  "-vpn", "-radioMundo", "-arquivos", "-meusCanais", "-controleCel", "-lastfm", "-telaTv", "animeNitidoLocal"
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -4324,6 +4332,14 @@ int ajustes_pediu_boost(void) { int v = pediuBoost; pediuBoost = 0; return v; }
 void ajustes_boost_estado(int ligado) { boostLigado = ligado; }
 static int pediuBotoes, botoesMudados;
 static int pediuRotas, rotasLigadas = -1;
+// The pages of p27.h: which one was asked, and what to say at the right of each row.
+static int pediuP27;
+static int (*p27Tem)(int);
+static const char *(*p27Estado)(int);
+static int p27De(int op) { return op >= AJ_VPN && op <= AJ_ANIME ? (const int[]){ 1, 2, 3, 4, 5, 6, 7, 8 }[op - AJ_VPN] : 0; }
+int  ajustes_pediu_p27(void) { int v = pediuP27; pediuP27 = 0; return v; }
+void ajustes_p27_ligar(int (*tem)(int), const char *(*estado)(int)) { p27Tem = tem; p27Estado = estado; }
+int  ajustes_anime_nitido(void) { return valor[AJ_ANIME]; }
 int ajustes_pediu_rotas(void) { int v = pediuRotas; pediuRotas = 0; return v; }
 void ajustes_rotas_estado(int n) { rotasLigadas = n; }
 int ajustes_pediu_botoes(void) { int v = pediuBotoes; pediuBotoes = 0; return v; }
@@ -5618,6 +5634,7 @@ static int ajOpcaoDisponivel(int op) {
 #endif
   if (op == AJ_SESSAO_SALA || op == AJ_CEL_CONECTAR) return !edPerfil;
   if (op == AJ_TAILNET) return !edPerfil && tnHa();
+  if (p27De(op)) return !edPerfil && p27Tem && p27Tem(p27De(op));
   if (op == AJ_EQUIPAMENTOS) return !edPerfil;
 #ifdef __EMSCRIPTEN__
   if (op == AJ_ARMAZENAMENTO || (op >= AJ_GRAV_LUGAR && op <= AJ_COPIA_TRAZER)) return 0;   // no .wgt nao ha disco do app para medir
@@ -10072,7 +10089,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: case AJ_LM_GIRO: case AJ_LM_CAPA_VIVA: /* a LegacyMusic e so do Android */
     case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: case AJ_PLAYER_DESIGN: /* os visuais do Legacy+ */
-    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: case AJ_VERSOES_TESTE: /* outros apps deste aparelho */
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: case AJ_VERSOES_TESTE: case AJ_VPN: case AJ_RADIO_MUNDO: case AJ_ARQUIVOS: case AJ_MEUS_CANAIS: case AJ_CONTROLE_CEL: case AJ_LASTFM: case AJ_TELA_TV: case AJ_ANIME: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
     case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: case AJ_DESCANSO_MUSICA: /* o web nao tem */
@@ -10099,7 +10116,7 @@ static int soNaTv(int op) {
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:   // a porta e a rede sao desta TV
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: as gravacoes moram neste aparelho
     case AJ_TV_HOME: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS:
-    case AJ_UPDATE_NOTIFICATIONS: case AJ_VERSOES_TESTE: case AJ_REMEMBER_PROFILE:
+    case AJ_UPDATE_NOTIFICATIONS: case AJ_VERSOES_TESTE: case AJ_VPN: case AJ_RADIO_MUNDO: case AJ_ARQUIVOS: case AJ_MEUS_CANAIS: case AJ_CONTROLE_CEL: case AJ_LASTFM: case AJ_TELA_TV: case AJ_ANIME: case AJ_REMEMBER_PROFILE:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO:
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
@@ -11836,6 +11853,7 @@ static const char *textoLeitura(int op) {
   }
   if (op == AJ_CAST_NOME) return cast_meu_nome();
   if (op == AJ_BOOST) return i18n(boostLigado ? "Ligado" : "Desligado");
+  if (p27De(op) && op != AJ_ANIME) return p27Estado ? p27Estado(p27De(op)) : "";
   if (op == AJ_ROTAS) {
     if (rotasLigadas < 0) return i18n("Desligado");
     snprintf(buf, sizeof buf, "%d", rotasLigadas);
@@ -13320,6 +13338,14 @@ static const char *ajudaOpcaoTv(int op) {
       return "Desligado, o item some da barra lateral. Nada é apagado: ligue de novo para ele voltar.";
     case AJ_BOTOES: return "Escolha o que cada botão do controle faz no Início, no player e no Guia de TV. Cada controle pode ter os seus, e dá para voltar aos de fábrica.";
     case AJ_SOM_NAV: return "Um som curto cada vez que o destaque anda pelas telas. Fica quieto enquanto um vídeo ocupa a tela toda. Ao escolher um som, você já o ouve.";
+    case AJ_VPN: return "Use a sua própria VPN, com um arquivo de WireGuard ou OpenVPN, só para o Nuvio. Os outros apps da TV continuam como estão.";
+    case AJ_RADIO_MUNDO: return "Gire o globo e ouça rádios de qualquer país. Vêm de um diretório público e gratuito, e tocam com o app fora da tela.";
+    case AJ_ARQUIVOS: return "Os vídeos do pendrive, deste aparelho e do servidor da sua casa, com pôster e o ponto onde você parou.";
+    case AJ_MEUS_CANAIS: return "Faça um canal que passa os seus filmes e séries dia e noite, como na TV.";
+    case AJ_CONTROLE_CEL: return "Use o celular como controle, teclado e busca desta TV, pelo Wi-Fi da casa. Um celular novo precisa digitar o código que aparece aqui.";
+    case AJ_LASTFM: return "Manda para o seu Last.fm as músicas que você ouve na LegacyMusic. Nada sai daqui antes de você entrar.";
+    case AJ_TELA_TV: return "O botão Início do controle abre o Nuvio, com relógio, apps e o que você estava vendo. Dá para desfazer a qualquer hora.";
+    case AJ_ANIME: return "Deixa as linhas e bordas dos animes mais limpas. Filmes e séries não mudam. Leve serve para a maioria das TVs.";
     case AJ_ROTAS: return "Star Wars, Marvel, Velozes e Furiosos e outras sagas na ordem certa, com o que você já viu e o que vem agora. Faça também o seu.";
     case AJ_QUAL_SELOS: return "4K, HDR, Dolby Vision, Atmos e canais da fonte que Assistir vai abrir, embaixo do título. Aparecem quando os add-ons respondem, e nada é adivinhado.";
     case AJ_QUAL_ESTILO: return "Branco: os logos em branco. Colorido: cada tipo com a sua cor. Texto: só as palavras.";
@@ -13691,6 +13717,14 @@ static const char *beneficioProprio(int op) {
     case AJ_DIAGNOSTICO: return "Testa add-ons, fontes e artes e sugere um perfil seguro.";
     case AJ_BOOST: return "Um clique acha os ajustes mais fluidos para este aparelho.";
     case AJ_BOTOES: return "Escolha o que cada botão do controle faz.";
+    case AJ_VPN: return "A sua VPN, só para o Nuvio.";
+    case AJ_RADIO_MUNDO: return "Quase 100 mil rádios, de todo lugar.";
+    case AJ_ARQUIVOS: return "Seus vídeos, arrumados por eles mesmos.";
+    case AJ_MEUS_CANAIS: return "Um canal só seu, no ar 24 horas.";
+    case AJ_CONTROLE_CEL: return "O celular vira o controle da TV.";
+    case AJ_LASTFM: return "Guarde o que você ouve.";
+    case AJ_TELA_TV: return "O Nuvio no lugar da tela inicial.";
+    case AJ_ANIME: return "Linhas limpas, só em animes.";
     case AJ_ROTAS: return "Sagas inteiras na ordem certa de assistir.";
     case AJ_SOM_NAV: return "Ouça cada passo pelas telas.";
     case AJ_QUAL_SELOS: return "Saiba a qualidade antes de assistir.";
@@ -16183,6 +16217,7 @@ static void eventoTela(const SDL_Event *e) {
     if (focoOp == AJ_BOOST) { pediuBoost = 1; return; }
     if (focoOp == AJ_BOTOES) { pediuBotoes = 1; return; }
     if (focoOp == AJ_ROTAS) { pediuRotas = 1; return; }
+    if (p27De(focoOp) && focoOp != AJ_ANIME) { pediuP27 = p27De(focoOp); return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_CALIBRAR) { pediuCalibrar = 1; return; }
     if (focoOp == AJ_LIVETV_DIAG) { pediuLivetvDiag = 1; return; }
@@ -17667,7 +17702,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_SALVOS_DEST: case AJ_TRAKT: case AJ_SIMKL: case AJ_DISCORD: case AJ_HIST_CONTA: case AJ_SOCIAL: case AJ_DIARIO_NUVEM:
       return AJPV_RASTREIO;
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER:
-    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_VERSOES_TESTE: case AJ_UPDATE_NOTIFICATIONS: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_FAROL: case AJ_FAROL_AVISOS:
+    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_VERSOES_TESTE: case AJ_VPN: case AJ_RADIO_MUNDO: case AJ_ARQUIVOS: case AJ_MEUS_CANAIS: case AJ_CONTROLE_CEL: case AJ_LASTFM: case AJ_TELA_TV: case AJ_ANIME: case AJ_UPDATE_NOTIFICATIONS: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_FAROL: case AJ_FAROL_AVISOS:
     case AJ_FAROL_RECOMENDAR: case AJ_FAROL_APRENDEU: case AJ_FAROL_ZERAR: case AJ_FAROL_LLM_SO_ESTA_TV:
     case AJ_SENSE_SEGURAR_ILHA:
     case AJ_SENSE_BYOK_PROVEDOR: case AJ_SENSE_BYOK_CHAVE: case AJ_SENSE_BYOK_APAGAR:
@@ -18865,7 +18900,7 @@ static int lsFicaNaTv(int op) {
   switch (op) {
     case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ: case AJ_RESOLUCAO:
     case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_ENVIO_AUTO: case AJ_REMEMBER_PROFILE:
-    case AJ_UPDATE_NOTIFICATIONS: case AJ_VERSOES_TESTE: case AJ_LOG_REDE: case AJ_IDIOMA: case AJ_FIL_LIMITE:
+    case AJ_UPDATE_NOTIFICATIONS: case AJ_VERSOES_TESTE: case AJ_VPN: case AJ_RADIO_MUNDO: case AJ_ARQUIVOS: case AJ_MEUS_CANAIS: case AJ_CONTROLE_CEL: case AJ_LASTFM: case AJ_TELA_TV: case AJ_ANIME: case AJ_LOG_REDE: case AJ_IDIOMA: case AJ_FIL_LIMITE:
     case AJ_ITENS_FILEIRA: case AJ_GPU_EFEITOS: case AJ_MEDIDOR: case AJ_AVANCADAS:
     case AJ_P2P_LIGADO: case AJ_P2P_LIMITE: case AJ_P2P_DESTINO: case AJ_JF_LIGADO:
     case AJ_RAIL_BLUR: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO:

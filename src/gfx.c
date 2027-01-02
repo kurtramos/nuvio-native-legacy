@@ -3470,6 +3470,14 @@ GLuint gfx_tex_rgba_criar(int w, int h, const unsigned char *rgba) {
   return t;
 }
 
+void gfx_tex_rgba_mudar(GLuint tex, int w, int h, const unsigned char *rgba) {
+  if (!tex || !rgba) return;
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+  gfx_tex_esquecer(0);
+}
+
 void gfx_tex_rgba_destruir(GLuint tex) {
   if (!tex) return;
   gfx_tex_esquecer(tex);

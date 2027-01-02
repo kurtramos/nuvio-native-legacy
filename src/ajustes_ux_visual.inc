@@ -458,6 +458,14 @@ static const char *ajVisualIcone(int op) {
     case AJ_VERSAO_I: return "aj_info";
     case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return "aj_download";
     case AJ_AVISO_LEGAL: return "aj_file-text";
+    case AJ_VPN: return "aj_shield";
+    case AJ_RADIO_MUNDO: return "aj_radio-tower";
+    case AJ_ARQUIVOS: return "aj_folder-open";
+    case AJ_MEUS_CANAIS: return "aj_tv";
+    case AJ_CONTROLE_CEL: return "aj_smartphone";
+    case AJ_LASTFM: return "aj_audio-lines";
+    case AJ_TELA_TV: return "aj_house";
+    case AJ_ANIME: return "aj_sparkles";
     case AJ_VERSOES_TESTE: return "aj_flask-conical";
     case AJ_UPDATE_NOTIFICATIONS: return "aj_bell";
     case AJ_VER_REGISTRO: return "aj_scroll-text";

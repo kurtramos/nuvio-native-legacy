@@ -280,6 +280,14 @@ static const char *pgIconeN1(int op) {
     case AJ_SOM_NAV: return "aj_volume-2";
     case AJ_SOM_NAV_VOL: return "aj_volume-1";
     case AJ_ROTAS: return "aj_map";
+    case AJ_VPN: return "aj_shield";
+    case AJ_RADIO_MUNDO: return "aj_radio-tower";
+    case AJ_ARQUIVOS: return "aj_folder-open";
+    case AJ_MEUS_CANAIS: return "aj_tv";
+    case AJ_CONTROLE_CEL: return "aj_smartphone";
+    case AJ_LASTFM: return "aj_audio-lines";
+    case AJ_TELA_TV: return "aj_house";
+    case AJ_ANIME: return "aj_sparkles";
     case AJ_QUAL_SELOS: return "aj_sparkles";
     case AJ_QUAL_ESTILO: return "aj_palette";
     case AJ_QUAL_APAGADOS: return "aj_eye";

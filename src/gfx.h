@@ -727,6 +727,7 @@ void gfx_fora_ini(GfxFora *g);
 void gfx_fora_fim(const GfxFora *g);
 GLuint gfx_tex_rgba_criar(int w, int h, const unsigned char *rgba);
 void   gfx_tex_rgba_destruir(GLuint tex);
+void   gfx_tex_rgba_mudar(GLuint tex, int w, int h, const unsigned char *rgba);   // same size as it was made
 unsigned gfx_ctx_geracao(void);
 
 // Desenha um retangulo. `foco` 0..1 controla especular/sombra; `parx/pary`

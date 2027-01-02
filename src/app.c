@@ -238,6 +238,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "ctlbotoes.h"
 #include "botoesui.h"
 #include "rotasui.h"
+#include "p27.h"
 #include "esmaecer.h"
 #include "verdepois.h"
 #include "somnav.h"
@@ -1728,6 +1729,7 @@ const char *app_tela_nome(void) {
   if (boost_aberto()) return "boost";
   if (botoesui_aberto()) return "botoes";
   if (rotasui_aberto() && !detail_aberto() && !player_aberto()) return "roteiros";
+  if (p27_aberto() && !detail_aberto() && !player_aberto()) return "p27";
   if (verdepois_aberto()) return "ver-depois";
   if (senseui_aberto()) return "sense";
   if (stream_folha_aberta()) return "fontes";
@@ -1741,6 +1743,7 @@ const char *app_tela_nome(void) {
 }
 // THE ROAD MAPS (rotasui.h) stay open under the title page and the player, and come back
 // when those close. This is the page on top, taking the keys.
+static int p27NaTela(void) { return p27_aberto() && !detail_aberto() && !player_aberto() && !ctx_aberto(); }   // the pages of p27.h: the same
 static int rotasNaTela(void) { return rotasui_aberto() && !detail_aberto() && !player_aberto() && !ctx_aberto(); }
 static int saiuPorEsquerda, saiuPorCima;   // a ultima tecla foi ESQUERDA ou CIMA (ver app_evento)
 static int ltModo;                         // LegacyTube (LT_VIDEOS) ou LegacyMusic (LT_MUSICA)
@@ -2279,6 +2282,7 @@ static void abrirTelaFilha(Tela nova);
 static void trocarTela(Tela nova) {
   tituloDoPainel = 0;
   if (nova == tela) return;
+  if (p27_aberto()) p27_fechar();
   if (rotasui_aberto()) rotasui_fechar();   // the person went elsewhere: the map does not come back over it
 #ifdef NV_DESKTOP_UI
   // Every desktop Guide entry retains its parent through the existing Back stack.
@@ -8667,6 +8671,7 @@ int app_iniciar(const char *dirArte) {
   comecar_marcar_dados();
   arranque_etapa("app_iniciar/ajustes_recursos");
   ajustes_recursos(dirArte);
+  p27_arte(dirArte); ajustes_p27_ligar(p27_tem, p27_estado);
   arranque_etapa("app_iniciar/login_recursos");
   login_recursos(dirArte);
   arranque_etapa("app_iniciar/diagnostico_recuperar_checkpoint");
@@ -9220,7 +9225,7 @@ int app_no_login(void) { return tela == TELA_LOGIN; }
 int app_na_home(void) {
   return tela == TELA_HOME && homePronta && !player_aberto() && !detail_aberto() &&
          !novidades170_aberto() && !novidades180_aberto() && !novidades20_aberto() &&
-         !novcartao_aberto() && !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !rotasui_aberto() && !calibra_aberta() && !dicascontrole_ocupado();
+         !novcartao_aberto() && !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !rotasui_aberto() && !p27_aberto() && !calibra_aberta() && !dicascontrole_ocupado();
 }
 
 // ONDE A AZUL/CH+ ABRE O PAINEL DE SALVOS/AVISOS (dono, 04/10: "tem que dar
@@ -10114,6 +10119,7 @@ void app_evento(const SDL_Event *e) {
   // LEGACY+ BOOST (boost.h): a pagina inteira, ou o cartao da sugestao na Home.
   if (boost_aberto() || boost_oferta()) { boost_evento(e); return; }
   if (botoesui_aberto()) { botoesui_evento(e); return; }
+  if (p27NaTela()) { p27_evento(e); return; }
   if (rotasNaTela()) { rotasui_evento(e); return; }
   if (sensecard_aberta()) { sensecard_evento(e); return; }
   if (sensepag_aberta()) { sensepag_evento(e); return; }
@@ -11023,6 +11029,7 @@ static void legendasDaFonte(void) {
 // escolha de perfil que nunca concluia (#228).
 static const char *homeTrailerBloqueio(void) {
   if (rotasui_aberto()) return "roteiros";
+  if (p27_aberto()) return "p27";
   if (tela != TELA_HOME) return "screen";
   if (!homePronta) return "home-not-ready";
   if (!login_concluido()) return "login";
@@ -14028,6 +14035,14 @@ static void rotasPasso(Uint32 agora) {
 // toca passa a ser a fonte aberta fora da lista, como a do Continuar, e
 // vigiarFonteGuardada/vigiarTravadaGuardada cuidam dela com a lista nova.
 // Escolha a mao sem troca automatica continua sem troca; so o prazo dela fica.
+static void recarregarListaDoPlayer(void);
+// The pages of p27.h: open and play what they ask for.
+static void p27Passo(Uint32 agora) {
+  P27Pedido p;
+  p27_passo(agora);
+  if (!p27_pediu(&p)) return;
+  if (p.que == P27P_PAUSAR && player_aberto()) player_pausar(1);
+}
 static void recarregarListaDoPlayer(void) {
   static Stream s;
   const Stream *at = stream_item(stream_atual());
@@ -15408,6 +15423,7 @@ void app_atualizar(float dt, Uint32 agora) {
   if (tela == TELA_AJUSTES && ajustes_pediu_boost()) boost_abrir();
   if (tela == TELA_AJUSTES && ajustes_pediu_botoes()) botoesui_abrir();
   if (tela == TELA_AJUSTES && ajustes_pediu_rotas()) rotasui_abrir_escolha();
+  if (tela == TELA_AJUSTES) { int pg = ajustes_pediu_p27(); if (pg) p27_abrir(pg); }
   if (tela == TELA_AJUSTES && ajustes_pediu_velocidade()) {
     diagDaHome = 0;
     diagnostico_abrir_velocidade();
@@ -16576,7 +16592,7 @@ void app_atualizar(float dt, Uint32 agora) {
   acertaFotosPasso(agora);
   fitPassivaPermitir();
   addonguia_atualizar(tela == TELA_HOME && homePronta && !player_aberto() &&
-      !detail_aberto() && !resolver_aberto() && !novcartao_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !rotasui_aberto() && !boost_oferta());
+      !detail_aberto() && !resolver_aberto() && !novcartao_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !rotasui_aberto() && !p27_aberto() && !boost_oferta());
   {
     int p = addonguia_pedido();
     if (p == AGP_FONTES && player_aberto()) {
@@ -17327,6 +17343,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // dos creditos, na volta a Home), nunca durante o filme.
   caca_dono_passo();
   rotasPasso(agora);
+  p27Passo(agora);
   if (passoVez(PASSO_CACA)) caca_passo(agora, !player_aberto());
   homekit_passo();
   { char hkMsg[200]; if (homekit_consumir_aviso(hkMsg, sizeof hkMsg)) glem_aviso_curto(hkMsg); }
@@ -18081,6 +18098,7 @@ static void desenharQuadro(Uint32 agora) {
     return;
   }
   if (botoesui_aberto() && !registro_aberto() && !player_aberto()) { gfx_sem_recorte(); GFX_FOCO_NOSSO(botoesui_desenhar(agora)); return; }
+  if (p27NaTela() && !registro_aberto() && !avisos_aberto() && !celb_aberto()) { gfx_sem_recorte(); GFX_FOCO_NOSSO(p27_desenhar(agora)); return; }
   if (rotasNaTela() && !registro_aberto() && !avisos_aberto() && !celb_aberto()) { gfx_sem_recorte(); GFX_FOCO_NOSSO(rotasui_desenhar(agora)); return; }
   relogioFocoValidar();
   // O CARTAO DA 2.0.1 cobre quase a tela inteira: o app por baixo nao e
@@ -18501,7 +18519,7 @@ static void desenharQuadro(Uint32 agora) {
 
 int app_quer_sair(void) { return sair; }
 int app_zap_ativo(void) {
-  if (tela == TELA_GUIA || rotasNaTela()) return 1;
+  if (tela == TELA_GUIA || rotasNaTela() || p27NaTela()) return 1;
   // Minha noite (minhanoite.h) e canal na ordem de zapping, com video de VOD.
   if (player_aberto() && player_minha_noite()) return 1;
   if (player_aberto() && !player_eh_canal() && audioext_tocando()) return 1;
@@ -18513,7 +18531,7 @@ int app_central_pode(void) {
          !registro_aberto() && !spot_aberto() &&
          !teclado_aberto() && !diagnostico_intro_aberto() && !novidades20_aberto() &&
          !novidades201_aberto() && !novidades202_aberto() && !novcartao_aberto() &&
-         !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !rotasNaTela() && !boost_oferta() && !conquistas_aberto() && !trilhas_aberta() &&
+         !resolver_aberto() && !comecar_aberto() && !boost_aberto() && !botoesui_aberto() && !rotasNaTela() && !p27NaTela() && !boost_oferta() && !conquistas_aberto() && !trilhas_aberta() &&
          !dicascontrole_ocupado() && !companionui_aberta() && !grupoui_aberta() &&
          (!calibra_aberta() || player_aberto());   // sob o video ela nem aparece
 }

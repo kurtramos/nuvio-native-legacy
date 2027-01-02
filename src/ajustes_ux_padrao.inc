@@ -638,3 +638,11 @@
   0, /* bibFundoLocal: Preto (de fabrica) */
   0, /* outroCorteLocal: Perguntar */
   1, /* versoesTesteLocal: Desligado */
+  0, // -vpn: action row (p27.h)
+  0, // -radioMundo: action row (p27.h)
+  0, // -arquivos: action row (p27.h)
+  0, // -meusCanais: action row (p27.h)
+  0, // -controleCel: action row (p27.h)
+  0, // -lastfm: action row (p27.h)
+  0, // -telaTv: action row (p27.h)
+  0, // animeNitidoLocal: Desligado
