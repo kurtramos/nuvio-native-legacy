@@ -19,7 +19,7 @@ static int falhas = 0;
 int main(void) {
   char url[512], hash[80];
   const char *dig = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-  const char *oficial = "https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/libnuvio-9.9.9" AT_SO_SUFIXO;
+  const char *oficial = "https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/libnuvio-9.9.9" AT_SO_SUFIXO;
 
   // Anexo oficial com digest proprio: selecionado.
   { char j[1400];
@@ -33,7 +33,7 @@ int main(void) {
   // corpo inteiro ate a URL).
   { char j[1600];
     snprintf(j, sizeof j,
-             "{\"assets\":[{\"digest\":\"sha256:%s\",\"browser_download_url\":\"https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/nuvio.wgt\"},"
+             "{\"assets\":[{\"digest\":\"sha256:%s\",\"browser_download_url\":\"https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/nuvio.wgt\"},"
              "{\"browser_download_url\":\"%s\"}]}", dig, oficial);
     CONFERE(!acharSo(j, url, sizeof url, hash, sizeof hash),
             ".so sem digest proprio apos anexo com digest: recusado");
@@ -61,9 +61,9 @@ int main(void) {
   // "-tpk40-arm.so" e vice-versa — cada .tpk so pega a propria lib.
   { char j[1400];
 #ifdef NV_TPK40
-    const char *outro = "https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/libnuvio-9.9.9-tpk-arm.so";
+    const char *outro = "https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/libnuvio-9.9.9-tpk-arm.so";
 #else
-    const char *outro = "https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/libnuvio-9.9.9-tpk40-arm.so";
+    const char *outro = "https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/libnuvio-9.9.9-tpk40-arm.so";
 #endif
     snprintf(j, sizeof j, "{\"assets\":[{\"digest\":\"sha256:%s\",\"browser_download_url\":\"%s\"}]}", dig, outro);
     CONFERE(!acharSo(j, url, sizeof url, hash, sizeof hash), "a lib do outro pacote nao casa"); }

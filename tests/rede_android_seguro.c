@@ -64,7 +64,7 @@ static void roteiro(int n, const int *sts, const char **corpos) {
 
 int main(void) {
   const char *oficial =
-    "https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/Nuvio-9.9.9.apk";
+    "https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/Nuvio-9.9.9.apk";
   long nb = 0;
   char *r;
   pronto = -1;   // libcurl nunca sobe: toda reserva cai no host (viaAndroid*)
@@ -130,7 +130,7 @@ int main(void) {
   assert(rede_baixar_bin_seguro("http://github.com/x", 5, &nb) == NULL && seguroCalls == 0);
   roteiro(1, (int[]){ 302 }, (const char *[]){ "https://github.com/x" });
   assert(rede_baixar_bin_seguro(
-      "https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/x?token=fixture",
+      "https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/x?token=fixture",
       5, &nb) == NULL && seguroCalls == 1);
   roteiro(1, (int[]){ 302 }, (const char *[]){ "https://github.com/x" });
   assert(rede_baixar_bin_seguro("https://cdn.example.test/app.apk", 5, &nb) == NULL &&

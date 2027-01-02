@@ -1017,6 +1017,9 @@ static const Item TELA[] = {
         OPC(AJ_CEL_PORTA),
     SUB("Atualizações", "Versão beta e as outras versões do Nuvio.", "aj_download", "legatual"),
         OPC(AJ_ATUALIZAR_BETA),
+#if defined(NV_ANDROID)
+        OPC(AJ_VERSOES_TESTE),
+#endif
         OPC(AJ_VERSAO_I),
 #if defined(NV_ANDROID)
         OPC(AJ_OV_ESTAVEL),
@@ -1047,6 +1050,9 @@ static const Item TELA[] = {
         OPC(AJ_VERSAO_I),
         OPC(AJ_ATUALIZAR),
         OPC(AJ_ATUALIZAR_BETA),
+#if defined(NV_ANDROID)
+        OPC(AJ_VERSOES_TESTE),
+#endif
         OPC(AJ_UPDATE_NOTIFICATIONS),
 #if defined(NV_ANDROID)
     SUB("Outras versões do Nuvio", "O Nuvio Legacy original e o do Namer.", "aj_layers", "outraver"),

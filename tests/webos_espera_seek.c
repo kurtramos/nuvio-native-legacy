@@ -103,6 +103,7 @@ static int buscaEmVoo(void) { return 0; }
 #define stream_rodizio_ativo() 0   // a film, not the links of a game
 #define player_inicio_motivo(m) ((void)0)
 #define player_inicio_folha() ((void)0)
+static void renovarPrazoAdaptavel(void) {}   // adaptive quality is Android only
 #include "consumidores.inc"
 
 static void preparar(Uint32 t) {

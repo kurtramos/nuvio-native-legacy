@@ -548,6 +548,7 @@ static const char *const R2_ICONES[AJ_N][2] = {
   [AJ_VERSAO_I] = { "aj_info", NULL },
   [AJ_ATUALIZAR] = { "aj_download", NULL },
   [AJ_UPDATE_NOTIFICATIONS] = { "aj_bell", "aj_bell-off" },
+  [AJ_VERSOES_TESTE] = { "aj_flask-conical", "aj_flask-conical-off" },
   [AJ_VER_REGISTRO] = { "aj_scroll-text", NULL },
   [AJ_ENVIAR_LOG] = { "aj_send", NULL },
   [AJ_ENVIO_AUTO] = { "aj_send", NULL },

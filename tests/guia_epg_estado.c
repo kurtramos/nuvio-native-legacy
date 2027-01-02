@@ -14,6 +14,7 @@ int epg_match_id(const char *id) { (void)id; return xmlMatch; }
 int epg_casar(const char *f, const char *id, const char *tv, const char *nm, int *m) {
   (void)f; (void)id; (void)tv; (void)nm; *m = 0; return xmlMatch;
 }
+unsigned epg_revisao(void) { return 1; }
 int epg_achar(const char *f, const char *id) { (void)f; (void)id; return xmlMatch; }
 int perfis_ativo(void) { return 1; }
 char *dados_ler(const char *n) { (void)n; return NULL; }

@@ -23,6 +23,9 @@ void atualizacao_procurar_agora(void);
 // "Procurar versão beta": o mesmo, nas releases beta do fork (kurt/main). A
 // consulta seguinte, automatica ou nao, fica no canal da ultima pedida.
 void atualizacao_procurar_beta(void);
+// Settings > "Test builds": the beta check (automatic or asked for) looks at the test
+// builds of THIS app first. Call it every frame with the setting; only a change does work.
+void atualizacao_versoes_teste(int ligado);
 // 1 quando o canal em uso e o beta (o que atualizacao_nova/busca dizem e dele).
 int  atualizacao_canal_beta(void);
 // O que a ultima consulta respondeu, para a linha dos Ajustes.

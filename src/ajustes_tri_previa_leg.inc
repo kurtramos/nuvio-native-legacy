@@ -488,6 +488,7 @@ static void pvLegacy(void) {
     case AJ_CEL_PORTA: lgI("router", 260, 200, 132, 1); lgT(TXT_VOD_88B, pvE->val, LG_B, 370, 200, 0, -1, 1); lgOpcoes(420, 340, 0); break;
     case AJ_NUVIO_CODIGO: for (i = 0; i < 6; i++) { char c[2] = { "4K7QX2"[i], 0 }; lgCx((GfxRect){ 126 + 100.0f * i, 160, 86, 120 }, 20, 0.14f); lgT(TXT_VOD_52B, c, LG_B, 169 + 100.0f * i, 220, 0, 0, 1); } lgI("smartphone", 420, 330, 48, 0.8f); break;
     case AJ_ATUALIZAR_BETA: { const LgLin l[1] = { { "download", "Nuvio Legacy+ beta", NULL, 0 } }; lgLinhas(l, 1, 420, 200, 640); lgPil(i18n("Baixar"), "download", 420 - lgPilMede(i18n("Baixar"), "x") * 0.5f, 288, 1); break; }
+    case AJ_VERSOES_TESTE: lgI("flask-conical", 200, 210, 140, liga ? 1 : 0.3f); lgT(TXT_VOD_36B, "Nuvio Legacy+", LG_B, 306, 210, 500, -1, liga ? 1 : 0.4f); break;
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: { const char *n = op == AJ_OV_NAMER ? "Namer's Nuvio Legacy" : "Nuvio Legacy"; lgI(op == AJ_OV_NAMER ? "flask-conical" : "shield-check", 200, 220, 140, 1); lgT(TXT_VOD_36B, n, LG_B, 306, 200, 500, -1, 1); lgT(TXT_VOD_22M, i18n(op == AJ_OV_NAMER ? "Em teste" : "Original"), LG_M, 306, 250, 500, -1, 1); break; }
     default: break;
   }
@@ -506,7 +507,7 @@ static int lgTem(int op) {
     case AJ_DVR_MARGEM: case AJ_LIVETV_ADDONS: case AJ_LIVETV_CONTAS_IR:
     case AJ_ARENA_DESIGN: case AJ_LT_DESIGN:
     case AJ_ARENA_ESCONDER_PLACAR: case AJ_ARENA_LEMBRETE_SINTONIA: case AJ_ARENA_TIMES: case AJ_ARENA_LIGAS: case AJ_ARENA_LEMBRETES: case AJ_ARENA_ALERTAS: case AJ_ARENA_TODAS_LIGAS: case AJ_ARENA_APISPORTS:
-    case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME: case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA: case AJ_NUVIO_CODIGO: case AJ_ATUALIZAR_BETA:
+    case AJ_CAST_RECEBER: case AJ_CAST_PERGUNTAR: case AJ_CAST_PARES: case AJ_CAST_NOME: case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA: case AJ_NUVIO_CODIGO: case AJ_ATUALIZAR_BETA: case AJ_VERSOES_TESTE:
     case AJ_ROTAS:
     case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME:
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER: return 1;

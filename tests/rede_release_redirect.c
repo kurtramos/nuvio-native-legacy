@@ -90,7 +90,7 @@ static char *baixaSeq(const char *url, int segundos, long *nb,
 
 int main(void) {
   long nb = 0;
-  const char *oficial = "https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/Nuvio-9.9.9-tpk-arm.so";
+  const char *oficial = "https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/Nuvio-9.9.9-tpk-arm.so";
   pronto = 1; curl_init = init; curl_setopt_f = option; curl_perform = perform;
   curl_cleanup = cleanup; curl_getinfo = info; slist_append = slAppend; slist_free = slFree;
 
@@ -221,7 +221,7 @@ int main(void) {
   assert(ultimo.pRedir && ultimo.redirProto == 3 && ultimo.pMax && ultimo.maxRedirs == 5 && ultimo.hfn == NULL);
   // Binario seguro com credencial na query: a regra do segredo precede —
   // redirect desligado e nenhum Location e conferido (nem instalado).
-  free(baixa("https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/x?token=fixture",
+  free(baixa("https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/x?token=fixture",
              5, &nb, "Location: https://cdn.example.test/x\r\n"));
   assert(ultimo.peer == 1 && ultimo.host == 2 && ultimo.follow == 0);
   assert(ultimo.pRedir && ultimo.redirProto == 3 && ultimo.hfn == NULL);

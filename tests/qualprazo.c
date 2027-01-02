@@ -9,6 +9,13 @@
 void player_precarregar_cancelar(unsigned token) { (void)token; abort(); }
 int player_precarregar_estado(unsigned token) { (void)token; abort(); }
 void player_precarregar_adotar(unsigned token) { (void)token; abort(); }
+// Legacy+ next-source rules (app.c): none of them is about the deadline of a quality switch.
+int player_link_jogo(void) { return 0; }
+int stream_rodizio_proxima(int atual) { (void)atual; return -1; }
+int video_som_sem_imagem(void) { return 0; }
+int video_imagem_parada(void) { return 0; }
+int video_alem_da_tv(void) { return 0; }
+int video_perdendo_quadros(void) { return 0; }
 int video_n_audio(void) { return 0; }
 int video_n_legenda(void) { return 0; }
 int video_rede_lenta(void) { return 0; }

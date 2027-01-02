@@ -401,6 +401,7 @@ static const char *uxSinonimos(int op) {
     case AJ_LEG_ESTILO_LIGADO: return "legendas estilo ligado aparelho padrao custom subtitle style on off";
     case AJ_AUDIO_NORMALIZAR: return "normalizar volume som dialogo alto baixo dts pcm gain normalize";
     case AJ_REMEMBER_PROFILE: return "lembrar ultimo perfil abrir direto inicio entrar automatico remember last profile startup auto enter";
+    case AJ_VERSOES_TESTE: return "versoes versao de teste beta atualizacao instalar apk github test builds prerelease update";
     case AJ_UPDATE_NOTIFICATIONS: return "atualizacao aviso avisos notificacao versao nova procurar update notice notification version";
     case AJ_PROXIMO_AUTO: case AJ_PROXIMO_CONTAGEM: return "proximo episodio automatico autoplay creditos contagem netflix sozinho next episode auto play countdown";
     case AJ_CW_MINIMO: return "minimo continuar assistindo porcentagem percentual entrar fileira retomada progresso quanto assistir comecou piso minimum percent continue watching threshold row";

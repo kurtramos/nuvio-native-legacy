@@ -2544,7 +2544,7 @@ static int pedidoComCredencial(const char *url, const char *const *cab) {
 // vale para URL daqui.
 static int urlAnexoOficial(const char *url) {
   static const char prefixo[] =
-    "https://github.com/iqui27/nuvio-native-legacy/releases/download/";
+    "https://github.com/kurtramos/nuvio-native-legacy/releases/download/";
   return !strncmp(url, prefixo, sizeof prefixo - 1);
 }
 // DESTINO permitido de um redirect do download verificado. O prefixo so

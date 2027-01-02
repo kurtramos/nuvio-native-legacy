@@ -1336,6 +1336,9 @@ typedef enum {
   // Quando a fonte falha e so resta outro corte: Perguntar | Automatico |
   // Manual. LOCAL desta TV, append-only.
   AJ_OUTRO_CORTE,
+  // LEGACY+: "Test builds" (atualizacao.h): the beta check looks at the test builds of
+  // this app first. Off by default (V_LIGA 1). This device only, Android. Append-only.
+  AJ_VERSOES_TESTE,
   AJ_N
 } OpcaoId;
 // As opcoes que o Legacy+ acrescentou ao Nuvio Legacy: levam o "Novo" ao lado do
@@ -3006,6 +3009,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Home da direita para a esquerda", V_LIGA, 2),
   ESC("Fundo da Biblioteca", V_BIB_FUNDO, 2),           // local: bibFundoLocal (PR 13b)
   ESC("Quando só restar outro corte", V_OUTRO_CORTE, 3),   // local: outroCorteLocal
+  ESC("Versões de teste", V_LIGA, 2),                       // local: versoesTesteLocal
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -3600,6 +3604,7 @@ static const char *CHAVE[] = {
   "homeRtlLocal",
   "bibFundoLocal",
   "outroCorteLocal",
+  "versoesTesteLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -5013,6 +5018,13 @@ int ajustes_intro_envio(void) {
   return __atomic_load_n(&introEnvioEspelho, __ATOMIC_ACQUIRE);
 }
 int ajustes_update_notifications(void) { return lig(AJ_UPDATE_NOTIFICATIONS); }
+int ajustes_versoes_teste(void) {
+#ifdef NV_ANDROID
+  return valor[AJ_VERSOES_TESTE] == 0;
+#else
+  return 0;
+#endif
+}
 int ajustes_lembrar_perfil(void)      { return lig(AJ_REMEMBER_PROFILE); }
 int ajustes_capitulos(void)           { return valor[AJ_CAPITULOS] & 7; }
 int ajustes_medidor_desempenho(void)  { return valor[AJ_MEDIDOR]; }
@@ -10059,7 +10071,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM: case AJ_DVR_GRAVACOES: /* DVR: o web nao grava */
     case AJ_LM_ADDONS: case AJ_LM_GIRO: case AJ_LM_CAPA_VIVA: /* a LegacyMusic e so do Android */
     case AJ_ARENA_DESIGN: case AJ_LT_DESIGN: case AJ_PLAYER_DESIGN: /* os visuais do Legacy+ */
-    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: /* outros apps deste aparelho */
+    case AJ_OV_ESTAVEL: case AJ_OV_NAMER: case AJ_VERSOES_TESTE: /* outros apps deste aparelho */
     case AJ_BOOST: /* o que o Boost achou vale so neste aparelho */
     case AJ_BOTOES: case AJ_BAIXO_DEPOIS: case AJ_SOM_NAV: case AJ_SOM_NAV_VOL: case AJ_ROTAS: /* o controle e o player do Legacy+ */
     case AJ_QUAL_SELOS: case AJ_QUAL_ESTILO: case AJ_QUAL_APAGADOS: case AJ_QUAL_FONTE: case AJ_QUAL_SERIES: case AJ_QUAL_HOME: case AJ_DESCANSO_MUSICA: /* o web nao tem */
@@ -10086,7 +10098,7 @@ static int soNaTv(int op) {
     case AJ_CEL_MODO: case AJ_CEL_PAREADOS: case AJ_CEL_PORTA:   // a porta e a rede sao desta TV
     case AJ_DVR_ESPACO: case AJ_DVR_MARGEM:   // DVR: as gravacoes moram neste aparelho
     case AJ_TV_HOME: case AJ_TV_HOME_QUEM: case AJ_TV_HOME_NOME: case AJ_TV_HOME_PERFIS:
-    case AJ_UPDATE_NOTIFICATIONS: case AJ_REMEMBER_PROFILE:
+    case AJ_UPDATE_NOTIFICATIONS: case AJ_VERSOES_TESTE: case AJ_REMEMBER_PROFILE:
     case AJ_FONTE_OCULTAR_DV: case AJ_FONTE_OCULTAR_AUDIO: case AJ_FONTE_OCULTAR_VIDEO:
     case AJ_IDIOMA: case AJ_FONTE_UI: case AJ_ANIM:
     case AJ_RESOLUCAO: case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_GPU_EFEITOS:
@@ -10948,6 +10960,7 @@ static int foraDestaPlataforma(int op) {
   if (op >= AJ_DVR_ESPACO && op <= AJ_DVR_GRAVACOES) return 1;   // DVR (dvr.h): so no Android
   if (op == AJ_LM_ADDONS || op == AJ_LM_GIRO || op == AJ_LM_CAPA_VIVA || (op >= AJ_LM_VERSAO && op <= AJ_LM_CLIPE_WIFI)) return 1;   // a LegacyMusic e so do Android
   if (op == AJ_BOTOES || op == AJ_SOM_NAV || op == AJ_SOM_NAV_VOL) return 1;   // as teclas chegam pela Activity
+  if (op == AJ_VERSOES_TESTE) return 1;   // the test builds are APKs
   if (AJ_OV(op)) return 1;   // as outras versoes do Nuvio: o que se instala e um APK
   if (op == AJ_SAIR_LT || op == AJ_SAIR_LM) return 1;   // LegacyTube e LegacyMusic: so no Android
   if (op == AJ_FONTE_PRECARREGAR || op == AJ_LEG_SYNC_AUDIO || op == AJ_LEG_SYNC_AUDIO_MOVEL || op == AJ_LIMPAR_CACHE) return 1;
@@ -13255,6 +13268,7 @@ static const char *ajudaOpcaoTv(int op) {
     case AJ_ESPACO: return "Uso atual de memória pelo cache de imagens, não espaço ocupado no armazenamento da TV.";
     case AJ_TEX_MB: return "Quanta memória o cache de imagens pode usar. Automático escolhe pela RAM da TV. Um valor acima do que esta TV suporta é reduzido ao máximo dela — o painel ao lado mostra o teto em vigor.";
     case AJ_VERSAO_I: return "Nuvio Legacy+, baseado no Nuvio Native Legacy de iqui27, com o fork de Namer03. Versão do aplicativo; esta informação não pode ser alterada.";
+    case AJ_VERSOES_TESTE: return "Ligado, a procura de versão beta também oferece as versões de teste deste app, que podem ter defeitos. Desligado, só as versões normais.";
     case AJ_UPDATE_NOTIFICATIONS: return "Mostra os avisos e o painel de atualização quando uma versão nova existe. Desligado esconde os dois; você ainda pode procurar atualizações à mão aqui.";
     case AJ_ATUALIZAR:
       return novaNoCanal(0)
@@ -17652,7 +17666,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_SALVOS_DEST: case AJ_TRAKT: case AJ_SIMKL: case AJ_DISCORD: case AJ_HIST_CONTA: case AJ_SOCIAL: case AJ_DIARIO_NUVEM:
       return AJPV_RASTREIO;
     case AJ_OV_ESTAVEL: case AJ_OV_NAMER:
-    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_UPDATE_NOTIFICATIONS: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_FAROL: case AJ_FAROL_AVISOS:
+    case AJ_VERSAO_I: case AJ_ATUALIZAR: case AJ_ATUALIZAR_BETA: case AJ_VERSOES_TESTE: case AJ_UPDATE_NOTIFICATIONS: case AJ_ENVIAR_LOG: case AJ_GUIA: case AJ_FAROL: case AJ_FAROL_AVISOS:
     case AJ_FAROL_RECOMENDAR: case AJ_FAROL_APRENDEU: case AJ_FAROL_ZERAR: case AJ_FAROL_LLM_SO_ESTA_TV:
     case AJ_SENSE_SEGURAR_ILHA:
     case AJ_SENSE_BYOK_PROVEDOR: case AJ_SENSE_BYOK_CHAVE: case AJ_SENSE_BYOK_APAGAR:
@@ -18790,7 +18804,7 @@ static int lsFicaNaTv(int op) {
   switch (op) {
     case AJ_AMPLIAR_UI: case AJ_AMPLIACAO_ALGO: case AJ_AMPLIACAO_NITIDEZ: case AJ_RESOLUCAO:
     case AJ_TEX_MB: case AJ_QUALIDADE_IMG: case AJ_ENVIO_AUTO: case AJ_REMEMBER_PROFILE:
-    case AJ_UPDATE_NOTIFICATIONS: case AJ_LOG_REDE: case AJ_IDIOMA: case AJ_FIL_LIMITE:
+    case AJ_UPDATE_NOTIFICATIONS: case AJ_VERSOES_TESTE: case AJ_LOG_REDE: case AJ_IDIOMA: case AJ_FIL_LIMITE:
     case AJ_ITENS_FILEIRA: case AJ_GPU_EFEITOS: case AJ_MEDIDOR: case AJ_AVANCADAS:
     case AJ_P2P_LIGADO: case AJ_P2P_LIMITE: case AJ_P2P_DESTINO: case AJ_JF_LIGADO:
     case AJ_RAIL_BLUR: case AJ_VIDRO: case AJ_VIDRO_CONTORNO: case AJ_VIDRO_OPAC: case AJ_VIDRO_FOSCO:

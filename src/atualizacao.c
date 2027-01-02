@@ -140,6 +140,9 @@ static void at_sha256_hex(const unsigned char *buf, size_t n, char *hex65) {
 #define AT_PAGINA      "https://github.com/kurtramos/nuvio-native-legacy/releases"
 #define AT_URL_BETA    "https://api.github.com/repos/kurtramos/nuvio-native-legacy/releases/latest"
 #define AT_PAGINA_BETA "https://github.com/kurtramos/nuvio-native-legacy/releases"
+// Test builds (Settings > "Test builds", off by default): pre-releases of our repo, which
+// /releases/latest never answers with. This one lists them too.
+#define AT_URL_TESTE   "https://api.github.com/repos/kurtramos/nuvio-native-legacy/releases?per_page=15"
 #define AT_APPID  NV_APP_ID
 #define AT_LUNA_PUB "/usr/bin/luna-send-pub"
 #define AT_LOG_INST "/tmp/nuvio-instalar.log"
@@ -206,6 +209,7 @@ static char tagNova[32];          // "1.0.54", vazio se nao ha nada mais novo
 // O canal da consulta (0 oficial, 1 beta). -1 = ainda nao escolhido: uma build
 // beta (versao de quatro partes, "2.0.9.12") consulta o beta sozinha.
 static int canalBeta = -1;
+static int testes;                // "Test builds" is on (atualizacao_versoes_teste)
 static char notas[6144];          // texto ja limpo, linhas separadas por \n
 // URL do .ipk da release. Vazia quando a release nao anexou um (ou quando este
 // alvo nao sabe instalar, e ai nem se procura).
@@ -287,10 +291,8 @@ static int canalAtual(void) {
   return canalBeta;
 }
 int atualizacao_canal_beta(void) { return canalAtual(); }
-// Troca de canal (com o mutex): o que a consulta do outro canal achou nao vale.
-static void trocarCanal(int beta) {
-  if (canalAtual() == beta) return;
-  canalBeta = beta;
+// What the last check found no longer counts (with the mutex).
+static void esquecerAchado(void) {
   tagNova[0] = 0; notas[0] = 0; ipkUrl[0] = 0; ipkHash[0] = 0;
 #ifdef NV_TPK
   soUrl[0] = 0; soHash[0] = 0; soVer[0] = 0;
@@ -300,6 +302,12 @@ static void trocarCanal(int beta) {
 #endif
   busca = ATUALIZACAO_BUSCA_NADA;
   geracao++;
+}
+// Troca de canal (com o mutex): o que a consulta do outro canal achou nao vale.
+static void trocarCanal(int beta) {
+  if (canalAtual() == beta) return;
+  canalBeta = beta;
+  esquecerAchado();
 }
 
 int atualizacao_aberta(void) { return aberto; }
@@ -393,7 +401,9 @@ static int terminaEm(const char *s, size_t n, const char *sufixo) {
 // alem do TLS verificado em baixarJsonSeguro: a URL tem de ser a de anexo de
 // release deste repositorio (nenhum outro host, nenhum caractere de shell), e o
 // hash tem de ser sha256 hex.
-#define AT_DL_PREFIXO "https://github.com/iqui27/nuvio-native-legacy/releases/download/"
+// Legacy+: our own repository. With the one of iqui27 here the card told about a new
+// version and never had the button to install it.
+#define AT_DL_PREFIXO "https://github.com/kurtramos/nuvio-native-legacy/releases/download/"
 static int urlOficial(const char *u, size_t n) {
   size_t k = strlen(AT_DL_PREFIXO), i;
   if (n <= k || strncmp(u, AT_DL_PREFIXO, k)) return 0;
@@ -639,6 +649,61 @@ static int acharAnexo(const char *corpo, char *dst, size_t tam, char *hash, size
 static int acharApk(const char *corpo, char *dst, size_t tam, char *hash, size_t tamHash) {
   return acharAnexo(corpo, dst, tam, hash, tamHash, AT_APK_SUFIXO);
 }
+
+// THE TEST BUILDS. `corpo` is the list of releases; a test build is an asset called
+// "NuvioLegacyPlus-<version>-<variant>-test.apk". The variant is the app it updates (the
+// end of its package: "legacyplus", "v21", "v21c"), so one app never offers the build of
+// another, and no normal check ever matches the name. 32-bit TVs take the small copy
+// ("...-test-tv32.apk") when there is one. The newest one wins, and only if it is newer
+// than this app. Its notes are the next "body" after the asset.
+#ifndef NV_APP_VARIANTE
+#define NV_APP_VARIANTE "legacyplus"
+#endif
+static int acharTeste(const char *corpo, char *ver, size_t tamVer, char *dst, size_t tam,
+                      char *hash, size_t tamHash, char *txt, size_t tamTxt) {
+  static const char *const SUF[] = {
+#if UINTPTR_MAX == UINT32_MAX
+    "-" NV_APP_VARIANTE "-test-tv32.apk",
+#endif
+    "-" NV_APP_VARIANTE "-test.apk" };
+  static const char chave[] = "\"browser_download_url\":", nome[] = "/NuvioLegacyPlus-";
+  size_t i, kn = sizeof nome - 1;
+  int achou = 0;
+  dst[0] = 0; hash[0] = 0; ver[0] = 0;
+  for (i = 0; i < sizeof SUF / sizeof *SUF; i++) {
+    const char *p = corpo;
+    size_t ks = strlen(SUF[i]);
+    while ((p = strstr(p, chave)) != NULL) {
+      const char *ini, *v;
+      char cand[32], h[80] = "";
+      size_t n, nv;
+      p += sizeof chave - 1;
+      while (*p == ' ') p++;
+      if (*p != '"') continue;
+      ini = ++p;
+      while (*p && *p != '"') p++;
+      n = (size_t)(p - ini);
+      if (n <= ks || n >= tam || strncmp(ini + n - ks, SUF[i], ks) || !urlOficial(ini, n)) continue;
+      for (v = ini + n - ks; v > ini && v[-1] != '/'; v--) { }
+      if (v == ini || strncmp(v - 1, nome, kn)) continue;
+      v += kn - 1;
+      if (v >= ini + n - ks) continue;
+      nv = (size_t)(ini + n - ks - v);
+      if (nv >= sizeof cand || nv >= tamVer || strspn(v, "0123456789.") != nv) continue;
+      memcpy(cand, v, nv); cand[nv] = 0;
+      if (!maisNova(cand, achou ? ver : NV_VERSAO)) continue;
+      hashAntesDe(corpo, ini, h, sizeof h);
+      if (!h[0]) continue;                 // no digest: not trusted
+      memcpy(dst, ini, n); dst[n] = 0;
+      snprintf(hash, tamHash, "%s", h);
+      snprintf(ver, tamVer, "%s", cand);
+      txt[0] = 0;
+      textoJson(p, "body", txt, tamTxt);
+      achou = 1;
+    }
+  }
+  return achou;
+}
 #endif
 
 #ifdef NV_TPK
@@ -727,7 +792,7 @@ static int fioConsulta(void *arg) {
   static char body[8192];          // so um fio de consulta por vez (emCurso)
   char tag[48] = "";
   char lIpk[512] = "", lIpkH[80] = "";
-  int lMb = 0;
+  int lMb = 0, teste = 0;
 #ifdef NV_TPK
   char lSo[512] = "", lSoH[80] = "";
 #endif
@@ -749,8 +814,18 @@ static int fioConsulta(void *arg) {
   SDL_UnlockMutex(mtx);
   return 0;  // hosted app e sempre current
 #endif
-  corpo = baixarJsonSeguro(canalAtual() ? AT_URL_BETA : AT_URL, 12);
-  if (!corpo) { printf("[atualizacao] sem resposta do GitHub\n"); fflush(stdout); }
+#ifdef NV_ANDROID
+  // Test builds first; with none newer than this app, the normal check goes on as always.
+  if (testes && canalAtual() && (corpo = baixarJsonSeguro(AT_URL_TESTE, 12)) != NULL) {
+    teste = acharTeste(corpo, tag, sizeof tag, lApk, sizeof lApk, lApkH, sizeof lApkH, body, sizeof body);
+    if (teste) lMb = tamanhoPorUrl(corpo, lApk);
+    printf("[atualizacao] versoes de teste: %s\n", teste ? tag : "nada mais novo"); fflush(stdout);
+    free(corpo);
+  }
+#endif
+  corpo = teste ? NULL : baixarJsonSeguro(canalAtual() ? AT_URL_BETA : AT_URL, 12);
+  if (teste) { /* found above */ }
+  else if (!corpo) { printf("[atualizacao] sem resposta do GitHub\n"); fflush(stdout); }
   else {
     textoJson(corpo, "tag_name", tag, sizeof tag);
     textoJson(corpo, "body", body, sizeof body);
@@ -1270,6 +1345,20 @@ static void procurarNoCanal(int beta) {
   busca = ATUALIZACAO_BUSCA_PROCURANDO;
   SDL_UnlockMutex(mtx);
   disparar();
+}
+
+void atualizacao_versoes_teste(int ligado) {
+  ligado = !!ligado;
+  if (ligado == testes || !podeReconsultar()) return;   // called every frame: later is fine
+  if (!mtx) mtx = SDL_CreateMutex();
+  if (!mtx) return;
+  SDL_LockMutex(mtx);
+  if (!emCurso) {
+    testes = ligado;
+    esquecerAchado();
+    disparos = 0;          // the home asks again right away
+  }
+  SDL_UnlockMutex(mtx);
 }
 
 void atualizacao_procurar_agora(void) { procurarNoCanal(0); }

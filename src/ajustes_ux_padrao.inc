@@ -637,3 +637,4 @@
   1, /* homeRtlLocal: Desligado */
   0, /* bibFundoLocal: Preto (de fabrica) */
   0, /* outroCorteLocal: Perguntar */
+  1, /* versoesTesteLocal: Desligado */

@@ -109,7 +109,7 @@ int main(void) {
   // (.so do .tpk, .apk). Redirect so no prefixo oficial de anexos (o 302 do
   // GitHub para o CDN de assets); fora dele nao segue.
   memset(&ultimo, 0, sizeof ultimo);
-  free(rede_baixar_bin_seguro("https://github.com/iqui27/nuvio-native-legacy/releases/download/v9.9.9/Nuvio-9.9.9-tpk-arm.so",
+  free(rede_baixar_bin_seguro("https://github.com/kurtramos/nuvio-native-legacy/releases/download/v9.9.9/Nuvio-9.9.9-tpk-arm.so",
                               5, &nb));
   assert(ultimo.peer == 1 && ultimo.host == 2 && ultimo.follow == 1);
   memset(&ultimo, 0, sizeof ultimo);

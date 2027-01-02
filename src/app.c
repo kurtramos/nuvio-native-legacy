@@ -14666,6 +14666,7 @@ void app_atualizar(float dt, Uint32 agora) {
     // nenhum outro cartao de primeira vez esta aberto. Chamada a cada quadro:
     // a agenda (atualizacao_agenda_vence) decide se ja e hora de reconsultar
     // (~6 h), e nunca com o mini player tocando.
+    atualizacao_versoes_teste(ajustes_versoes_teste());
     if (!player_mini_ativo()) atualizacao_verificar();
     if (!registro_aberto() && !sintro_aberto() && !novidades_aberto() &&
         !novidades11_aberto() && !novidades12_aberto() && !novidades13_aberto() && !novidades131_aberto() && !novidades132_aberto() && !novidades133_aberto() && !novidades142_aberto() && !novidades148_aberto() && !novidades170_aberto() && !novidades180_aberto() && !novidades20_aberto() && !pipintro_aberto())
@@ -17373,6 +17374,7 @@ void app_atualizar(float dt, Uint32 agora) {
   salaui_atualizar(dt);
   telemetria_atualizar(dt, agora);
   recintro_atualizar(dt, agora);
+  atualizacao_versoes_teste(ajustes_versoes_teste());
   atualizacao_atualizar(dt, agora);
   agendaviso_atualizar(dt, agora);
   if (passoVez(PASSO_AVISOS)) avisos_atualizar(dt, agora);
