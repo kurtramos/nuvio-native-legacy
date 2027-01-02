@@ -21,18 +21,19 @@ static void chLugarTxt(const LmcOnde *o, char *d, size_t n);
 // --- navigation -----------------------------------------------------------------------------
 static void circulo(int id, float cx, float cy, float d, const char *ic, int tipo);
 static int abaDe(int t) { return t == T_INICIO ? 0 : t == T_EXPLORA ? 1 : t == T_CHARTS ? 2 : t == T_BIBLIO ? 3 : t == T_SERV ? 4 : -1; }
-static const int ABA_ID[5] = { I_ABA, I_ABA + 1, I_ABA_CH, I_ABA + 2, I_ABA + 3 };   // the tabs of a TV
+static const int ABA_ID[6] = { I_ABA, I_ABA + 1, I_ABA_CH, I_ABA + 2, I_ABA + 3, I_ABA_RD };   // the tabs of a TV
 static float servConectar(float y, float x0, float w0);
 static float topoTV(void) {   // the glass pill of the TV and the song on the right; returns where the page begins
-  const char *n[5] = { i18n("Início"), i18n("Explorar"), i18n("Paradas"), i18n("Biblioteca"), i18n("Meu servidor") };
+  const char *n[6] = { i18n("Início"), i18n("Explorar"), i18n("Paradas"), i18n("Biblioteca"), i18n("Meu servidor"), i18n("Rádio") };
+  int nA = p27_tem(P27_RADIO) ? 6 : 5;   // the radio is a page of its own (p27_radio.inc)
   float x = mE(), y = X(30) - tl.rol, h = X(48), px = 14.5f, w, dir = LW - mD();
   TxtEstilo e = E(px, 1);
-  float lw[5], s;
+  float lw[6], s;
   if (cel()) { circulo(I_AJ, dir - X(21), y + h * 0.5f, 42, "aj_settings", 0); dir -= X(54); }
   else dir = fminf(dir, ilha_limite_dir(X(30), X(78), X(20), LW - mD()));
   for (;;) {   // long languages: smaller letters before anything is cut
     s = X(56);
-    for (int i = 0; i < 5; i++) { lw[i] = larg(e, n[i]) + X(px > 13.0f ? 36 : 26); s += lw[i]; }
+    for (int i = 0; i < nA; i++) { lw[i] = larg(e, n[i]) + X(px > 13.0f ? 36 : 26); s += lw[i]; }
     if (px <= 11.0f || s < (dir - x) * (curTem ? 0.72f : 0.98f)) break;
     px -= 1.0f; e = E(px, 1);
   }
@@ -45,7 +46,7 @@ static float topoTV(void) {   // the glass pill of the TV and the song on the ri
     ico("aj_search", r.x + r.w * 0.5f, r.y + r.h * 0.5f, X(18), f || at ? CP : CW, 1.0f);
     item(I_BUSCA, r); }
   x += X(54);
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < nA; i++) {
     int at = abaDe(tl.t) == i, f = emFoco(ABA_ID[i]);
     GfxRect r = { x, y + X(4), lw[i], X(40) };
     if (at || f) gfx_cor(r, 0.5f, 1, 1, 1, f ? 1.0f : 0.92f);
@@ -71,10 +72,11 @@ static float topoTV(void) {   // the glass pill of the TV and the song on the ri
   return X(30 + 48 + 26);
 }
 static float progresso(void) { double d = lmus_dur(), p = lmus_pos(); return d > 0.5 ? anim_clamp((float)(p / d), 0.0f, 1.0f) : 0.0f; }
-static void doca(void) {   // the foot of a phone: the song that plays and the four tabs
-  static const char *IC4[4] = { "aj_house", "aj_compass", "aj_library", "aj_search" };
-  const char *n[4] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Buscar") };
-  static const int ids[4] = { I_ABA, I_ABA + 1, I_ABA + 2, I_BUSCA };
+static void doca(void) {   // the foot of a phone: the song that plays and the tabs
+  static const char *IC4[5] = { "aj_house", "aj_compass", "aj_library", "aj_search", "aj_radio" };
+  const char *n[5] = { i18n("Início"), i18n("Explorar"), i18n("Biblioteca"), i18n("Buscar"), i18n("Rádio") };
+  static const int ids[5] = { I_ABA, I_ABA + 1, I_ABA + 2, I_BUSCA, I_ABA_RD };
+  const int nA = p27_tem(P27_RADIO) ? 5 : 4;
   float w = fminf(LW - X(24), X(520)), x = (LW - w) * 0.5f, y = LH - X(12) - dockH();
   int de = nIt, at = tl.t == T_BUSCA ? 3 : tl.t == T_SERV || tl.t == T_BIBLIO ? 2 : tl.t == T_EXPLORA || tl.t == T_CHARTS ? 1 : tl.t == T_INICIO ? 0 : -1;
   static const float P[2] = { 0, 1 }; const unsigned V[2] = { H4(pal.baixo, 0), H4(pal.baixo, 0.92f) };
@@ -82,8 +84,8 @@ static void doca(void) {   // the foot of a phone: the song that plays and the f
   cy1 = LH;
   ponteiro_alvo(0, y - (curTem ? X(66) : 0.0f), LW, LH, NULL, NULL, 0, 0);
   vidro((GfxRect){ x, y, w, dockH() }, 31, 1);
-  for (int i = 0; i < 4; i++) {
-    float cw = (w - X(16)) / 4.0f, cx = x + X(8) + cw * ((float)i + 0.5f), px = 11.0f;
+  for (int i = 0; i < nA; i++) {
+    float cw = (w - X(16)) / (float)nA, cx = x + X(8) + cw * ((float)i + 0.5f), px = 11.0f;
     Cor c = i == at ? CA() : CW;
     while (px > 8.0f && larg(E(px, 1), n[i]) > cw - X(4)) px -= 1.0f;
     ico(IC4[i], cx, y + X(22), X(21), c, i == at ? 1.0f : 0.72f);

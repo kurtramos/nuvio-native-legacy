@@ -721,6 +721,7 @@ static int letraModo(LtItem *o) {
   int ci = atualIdx(), r;
   if (ci < 0) return -1;
   *o = fila[ci];
+  if (radio_eh(o->id)) return -1;        // a station has no words
   if (lmus_id_local(o->id)) return 1;
   r = parDaAtual();
   if (tocaVersao != LMK_CLIPE) {

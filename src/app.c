@@ -15535,6 +15535,7 @@ void app_atualizar(float dt, Uint32 agora) {
   if (tela == TELA_AJUSTES && ajustes_pediu_botoes()) botoesui_abrir();
   if (tela == TELA_AJUSTES && ajustes_pediu_rotas()) rotasui_abrir_escolha();
   if (tela == TELA_AJUSTES) { int pg = ajustes_pediu_p27(); if (pg) p27_abrir(pg); }
+  { int r = lmnovo_ui_pediu_radio(); if (r) { p27_abrir(P27_RADIO); if (r == 2) p27_radio_aparelho(); } }
   if (tela == TELA_AJUSTES && ajustes_pediu_velocidade()) {
     diagDaHome = 0;
     diagnostico_abrir_velocidade();

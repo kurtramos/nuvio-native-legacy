@@ -33,7 +33,9 @@
 #include "lmvisual.h"
 #include "ltbib.h"
 #include "perfiltv.h"
+#include "p27.h"
 #include "ponteiro.h"
+#include "radio.h"
 #include "premium_anim.h"
 #include "som.h"
 #include "someq.h"
@@ -79,13 +81,14 @@ enum { I_VOLTAR = 1, I_BUSCA, I_ABA /* 3..6 */, I_MINI = 7, I_AJ, I_CAMPO, I_LIM
        Q_ALEA = 42, Q_SALVA, Q_FAM, Q_DESC, Q_AUTO,
        I_FILTRO = 50, I_HUMOR = 60, B_ORDEM = 70, B_NOVA, B_PERM, B_USB, B_VARRE, B_SERV, B_SAIR, B_CONTA,
        B_FONTE = 180, B_HI = 187, B_SUBIR, B_MENU,
-       I_ABA_CH = 200, C_ABRE, C_SALVA, C_TOCAR2, C_ALEA2, C_DENOVO, C_HABRE, N_HIT, C_TODOS, C_CARTAO = 210, C_FONTE = 220, C_PAIS = 230 /* 60 */,
+       I_ABA_CH = 200, C_ABRE, C_SALVA, C_TOCAR2, C_ALEA2, C_DENOVO, C_HABRE, N_HIT, C_TODOS, I_ABA_RD, C_CARTAO = 210, C_FONTE = 220, C_PAIS = 230 /* 60 */,
        N_SW_M = 300, N_SW_V, N_CHEIA, N_ENC, N_CANTA, N_FECHA, V_CARD = 310 /* 3 */, V_QUAL = 313, V_SAIR, V_WIFI, E_MENOS = 320, E_MAIS, E_MUSICA, E_OUTRA, E_PRONTO,
        I_TUDO = 80, Q_ATUAL = 190, I_MENU = 900, I_LINHA = 1000, I_GRADE = 100000 };
 #define ID(r, i) (I_LINHA * ((r) + 1) + (i))
 #define FILEIRAS 24
 
 static int fase, foco;
+static int pedeRadio;        // 1 = the radio page, 2 = its station that plays
 // Every label goes through i18n() by hand: what is drawn may be a song's title.
 #define txt_linha txt_linha_cru
 #define txt_linha_corta txt_linha_corta_cru

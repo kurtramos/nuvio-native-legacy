@@ -222,6 +222,7 @@ static int menuDe(int id) {
   }
   if (tl.t == T_PAG) { const LmpPagina *p = paginaDe(tl.id); if (!p) return 0; cartaoDaPagina(p, &mc); menuAbrir(OV_CARTAO); return 1; }
   if (tl.t == T_INICIO && id <= I_CORACAO && id >= I_TOCAR && her.id[0]) { if (her.tipo == 'm') return 0; mc = her; menuAbrir(OV_CARTAO); return 1; }
+  if (id == I_MINI && curTem && radio_eh(curIt.id)) { pedeRadio = 2; return 1; }
   if (curTem && (tl.t == T_TOCA || tl.t == T_LETRA || tl.t == T_CLIPE || id == I_MINI)) { menuTocando(); return 1; }
   return 0;
 }
@@ -418,6 +419,7 @@ static void ativar(int id) {
     tl.filtro = k; tl.rol = rolAlvo = 0.0f; return;
   }
   if (id == I_ABA_CH) { raiz(T_CHARTS); return; }
+  if (id == I_ABA_RD || (id == I_MINI && curTem && radio_eh(curIt.id))) { pedeRadio = id == I_MINI ? 2 : 1; return; }   // a station plays on its own page
   if (id >= I_ABA && id < I_ABA + 4) { raiz(id - I_ABA == 0 ? T_INICIO : id - I_ABA == 1 ? T_EXPLORA : id - I_ABA == 2 ? T_BIBLIO : T_SERV); return; }
   if (id == I_TUDO + 18) { lmp_repetir(tl.id); return; }
   if (id == I_TUDO + 19) { if (melhor.tipo == 'm') { const LmpPagina *p = buscaPag(0); if (p) tocarFaixas(p->fx, p->nFx, 0, i18n("Buscar"), 0, NULL); } else abrirCartao(&melhor, NULL); return; }
@@ -667,6 +669,7 @@ void lmnovo_ui_abrir(void) {
 void lmnovo_ui_ir(const char *id, const char *nome) { if (id && id[0]) ir(T_PAG, id, nome ? nome : ""); }
 int lmnovo_ui_quer_sair(void) { int r = sair_; sair_ = 0; return r; }
 int lmnovo_ui_pediu_relogio(void) { return 0; }
+int lmnovo_ui_pediu_radio(void) { int v = pedeRadio; pedeRadio = 0; return v; }
 int lmnovo_ui_tela_cheia(void) { return tl.t != T_CLIPE ? 0 : clControles() ? 1 : 2; }
 
 // What moves by itself in the player. Once per picture: the page and the screensaver both ask for it.
@@ -696,7 +699,7 @@ void lmnovo_ui_atualizar(float dt, Uint32 agora) {
   teclou();
   lmp_passo(); lmcol_passo(); lmus_salvar_passo();
   curTem = lmus_atual(&curIt);
-  if (lmilha_pediu_tocando() && (curTem || lmus_tem())) { if (ehFolha()) folhaFechar(); ir(T_TOCA, NULL, NULL); }   // it came from the song beside the clock
+  if (lmilha_pediu_tocando() && (curTem || lmus_tem())) { if (ehFolha()) folhaFechar(); if (curTem && radio_eh(curIt.id)) pedeRadio = 2; else ir(T_TOCA, NULL, NULL); }   // it came from the song beside the clock
   if (ov == OV_LER && giroAte && (Sint32)(agora - giroAte) >= 0) lerResposta(0);   // nobody could read it
   if (ehFolha() && ov != OV_LER && ov != OV_PAIS && !curTem) folhaFechar();
   listasPasso();
