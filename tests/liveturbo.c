@@ -75,8 +75,37 @@ static void mestres(void) {
   assert(mestre(tres, "https://example.invalid/x/m.m3u8", u, sizeof u) && !strcmp(u, "https://example.invalid/x/c.m3u8"));
 }
 
+// Legacy+: a server that signs every address again at each reading is not sending new segments.
+static void assinados(void) {
+  LtSessao s = {0}; int alvo; char l[4096]; unsigned id3;
+  const char *base = "https://example.invalid/a/list.m3u8";
+  s.seqLista = -1;
+  for (int volta = 0; volta < 5; volta++) {
+    snprintf(l, sizeof l, "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:%d\n", 40 + volta);
+    for (int i = 0; i < 6; i++)
+      snprintf(l + strlen(l), sizeof l - strlen(l), "#EXTINF:10.0,\n/r/tok%d%d/live_%d.ts?sig=%d\n", volta, i, 40 + volta + i, volta * 100 + i);
+    int novos = midia(&s, l, base, &alvo);
+    if (volta) assert(novos == 1);                         // one new segment a turn, not six
+    assert(s.proxId == (unsigned)(6 + volta));
+    // the address kept is the fresh one
+    assert(strstr(s.segs[s.nSegs - 1]->url, volta == 0 ? "sig=5" : volta == 1 ? "sig=105" : volta == 2 ? "sig=205" : volta == 3 ? "sig=305" : "sig=405"));
+    for (int i = 0; i < s.nSegs; i++) if (s.segs[i]->pego == 0) { s.segs[i]->pego = 1; s.segs[i]->fim = 1; }
+  }
+  // Refused, then listed again with a new address: asked for again. One that came stays as it is.
+  s.segs[s.nSegs - 1]->erro = 1; id3 = s.segs[s.nSegs - 1]->id;
+  for (char *p = l; (p = strstr(p, "sig=4")); p += 5) p[4] = '9';
+  assert(midia(&s, l, base, &alvo) == 0);
+  assert(s.segs[s.nSegs - 1]->id == id3 && !s.segs[s.nSegs - 1]->pego && !s.segs[s.nSegs - 1]->erro && s.segs[s.nSegs - 2]->pego);
+  // The channel started over: the same small numbers are other pictures.
+  snprintf(l, sizeof l, "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:1\n#EXTINF:10.0,\n/z/x1.ts\n#EXTINF:10.0,\n/z/x2.ts\n");
+  assert(midia(&s, l, base, &alvo) == 2);
+  while (s.nSegs) { s.segs[s.nSegs - 1]->refs = 1; segSoltar(s.segs[--s.nSegs]); }
+  free(s.txt);
+}
+
 int main(void) {
   limites_playlist();
+  assinados();
   direto();
   mestres();
   // O limite e da conta: canais dela dividem a chave, outra conta no mesmo servidor nao.

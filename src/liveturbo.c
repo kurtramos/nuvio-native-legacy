@@ -83,6 +83,7 @@ int liveturbo_pausa_pedida(void) { return atomic_load(&pausaPedida); }
 
 typedef struct LtSeg {
   int refs; unsigned id; char *url; double dur;
+  long long seq;                      // EXT-X-MEDIA-SEQUENCE of this segment; -1 = the list has none
   unsigned char *b; size_t n, cap;
   int pego, fim, erro, quer;          // quer: o player esta parado esperando este
 } LtSeg;
@@ -94,6 +95,7 @@ typedef struct LtSessao {
   char *txt; size_t txtN;            // playlist entregue
   char chaves[8][NV_MEDIA_URL_MAX]; int nChaves;
   unsigned proxId;
+  long long seqLista;                // first number of the last list; -1 = none
   int avisou, parar, falhou, direto, leitores, par, parBom, recusas;
   int teto, prova, juntos, recebendo, naFila; // prova: 0 = limite conhecido, 1 = falta testar, 2 = testando com duas
   unsigned long long chave;
@@ -213,6 +215,28 @@ static int temSeg(LtSessao *s, const char *url) {
   for (int i = s->nSegs - 1; i >= 0; i--) if (!strcmp(s->segs[i]->url, url)) return i;
   return -1;
 }
+// The name of the file, without folders and without what comes after "?".
+static size_t nomeArq(const char *url, const char **ini) {
+  size_t n = strcspn(url, "?#"), i = n;
+  while (i && url[i - 1] != '/') i--;
+  *ini = url + i;
+  return n - i;
+}
+// Legacy+: some servers sign every address again each time the list is read. It is the same
+// segment when its number is the same and so is its file name (or, with no readable name, its length).
+static int segMesmo(const LtSeg *g, long long seq, double dur, const char *url) {
+  const char *a, *b; size_t na, nb;
+  if (seq < 0 || g->seq != seq) return 0;
+  na = nomeArq(g->url, &a); nb = nomeArq(url, &b);
+  return (na == nb && na && !memcmp(a, b, na)) || (g->dur > dur - 0.01 && g->dur < dur + 0.01);
+}
+// Same segment, new address: the old one may have expired. One that was refused gets another chance.
+static void segNovoUrl(LtSeg *g, const char *url) {
+  char *u = strdup(url);
+  if (!u) return;
+  free(g->url); g->url = u;
+  if (g->fim && g->erro && !g->n && g->refs == 1) g->pego = g->fim = g->erro = g->quer = 0;
+}
 static int chaveId(LtSessao *s, const char *url) {
   for (int i = 0; i < s->nChaves; i++) if (!strcmp(s->chaves[i], url)) return i;
   // O player ainda pode pedir qualquer índice já publicado nesta sessão.
@@ -264,6 +288,10 @@ static int mestre(const char *x, const char *base, char *d, size_t n) {
 // Reescreve a playlist de midia. Com a trava. Devolve quantos segmentos novos; -1 = o turbo nao trata.
 static int midia(LtSessao *s, const char *x, const char *base, int *alvo) {
   int total = 0, i = 0, novos = 0, esconder, primeira = !s->txt, visivel;
+  const char *ms = strstr(x, "#EXT-X-MEDIA-SEQUENCE:");
+  long long seq0 = ms ? atoll(ms + 22) : -1;
+  // The numbering went back by more than a list: the channel started over, old numbers mean nothing.
+  int porNumero;
   double dur = 0;
   Texto t = {0}, junto = {0};         // `junto`: as linhas que pertencem ao proximo segmento
   *alvo = 4;
@@ -272,6 +300,8 @@ static int midia(LtSessao *s, const char *x, const char *base, int *alvo) {
   // Não anunciar segmentos que a própria montagem da lista descartaria.
   if (total > LT_SEGS) return -1;
   if (!total) return 0;
+  porNumero = seq0 >= 0 && !primeira && s->seqLista >= 0 && seq0 + total > s->seqLista;
+  s->seqLista = seq0;
   esconder = strstr(x, "#EXT-X-ENDLIST") ? 0 : liveturbo_esconder_regra(total, LT_FOLGA);
   visivel = total - esconder;
   for (const char *p = x; *p;) {
@@ -280,11 +310,15 @@ static int midia(LtSessao *s, const char *x, const char *base, int *alvo) {
     if (!strncmp(l, "#EXT-X-TARGETDURATION:", 22)) *alvo = atoi(l + 22);
     if (l[0] && l[0] != '#') {
       int j; juntar(base, l, u, sizeof u); j = temSeg(s, u);
+      if (j < 0 && porNumero) {
+        for (j = s->nSegs - 1; j >= 0 && !segMesmo(s->segs[j], seq0 + i, dur > 0 ? dur : *alvo, u); j--) {}
+        if (j >= 0) segNovoUrl(s->segs[j], u);
+      }
       if (j < 0) {
         LtSeg *g = calloc(1, sizeof *g);
         if (g && (g->url = strdup(u))) {
           if (s->nSegs == LT_SEGS) { segSoltar(s->segs[0]); memmove(s->segs, s->segs + 1, sizeof *s->segs * (LT_SEGS - 1)); s->nSegs--; }
-          g->refs = 1; g->id = ++s->proxId; g->dur = dur > 0 ? dur : *alvo;
+          g->refs = 1; g->id = ++s->proxId; g->seq = seq0 >= 0 ? seq0 + i : -1; g->dur = dur > 0 ? dur : *alvo;
           // Na abertura so interessam os que o player vai pedir (3 antes do fim visivel) e os escondidos.
           if (primeira && i < visivel - 3) g->pego = -1;
           else novos++;
@@ -426,11 +460,12 @@ static int chegou(const char *d, size_t n, void *u) {
 static void baixar(LtSessao *s, LtSeg *g) {
   uint64_t t0 = nv_ticks64(); int ok = 0, st = 0, junto = 0, sozinho = 0, limite = 0, filas = 0;
   for (int vez = 0; vez < LT_TENTATIVAS && VIVA(s) && !ok; vez++) {
-    char copia[512]; const char *v[16]; LtCb c = { s, g, 0, 0, 0, 0 }; long long bytes = 0;
-    pthread_mutex_lock(&s->trava); c.tinha = g->n; pthread_mutex_unlock(&s->trava);
+    char copia[512]; const char *v[16]; LtCb c = { s, g, 0, 0, 0, 0 }; long long bytes = 0; char *url;
+    pthread_mutex_lock(&s->trava); c.tinha = g->n; url = strdup(g->url); pthread_mutex_unlock(&s->trava);   // the list may sign it again meanwhile
     snprintf(copia, sizeof copia, "%s", s->cabs);
     st = 0;
-    ok = rede_baixar_fluxo(g->url, 60, cabVetor(copia, v), chegou, &c, LT_SEG_TETO, &st, &bytes) && c.lido > 0;
+    ok = url && rede_baixar_fluxo(url, 60, cabVetor(copia, v), chegou, &c, LT_SEG_TETO, &st, &bytes) && c.lido > 0;
+    free(url);
     pthread_mutex_lock(&s->trava);
     if (c.conta) { s->recebendo--; junto = c.junto; pthread_cond_broadcast(&s->sinal); }
     pthread_mutex_unlock(&s->trava);

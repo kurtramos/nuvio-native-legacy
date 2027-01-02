@@ -653,8 +653,12 @@ static long long mPerdidos(void) {
   return r;
 }
 static int mSeekRecente(void) {
-  JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
-  jint r = (*env)->CallStaticIntMethod(env, cls, jSeekRecente);
+  JNIEnv *env;
+  jint r;
+  // Asked on every frame of any video, also before the engine was ever loaded (a skip in a
+  // YouTube video with no thumbnail job): calling with no class closes the app.
+  if (!cls || !jSeekRecente || !(env = (JNIEnv *)SDL_AndroidGetJNIEnv())) return 0;
+  r = (*env)->CallStaticIntMethod(env, cls, jSeekRecente);
   if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); r = 0; }
   return r != 0;
 }
