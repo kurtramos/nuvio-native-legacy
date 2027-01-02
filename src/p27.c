@@ -126,6 +126,7 @@ static void arSegurou(int id);
 static void mcSegurou(int id);
 #include "p27_canais.inc"
 #include "p27_chat.inc"
+#include "p27_tv.inc"
 
 typedef struct { int (*tem)(void); void (*abrir)(void); void (*desenhar)(int passo); void (*ativar)(int passo, int id); void (*voltar)(int passo); int (*tecla)(int passo, SDL_Keycode k, int desce); void (*passo)(Uint32 agora); const char *(*estado)(void); } Pagina;
 static const Pagina PAG[P27_N] = {
@@ -133,6 +134,7 @@ static const Pagina PAG[P27_N] = {
   [P27_RADIO] = { rdTem, rdAbrir, rdDesenhar, rdAtivar, rdVoltar, rdTecla, rdPasso, rdEstado },
   [P27_ARQUIVOS] = { arTem, arAbrir, arDesenhar, arAtivar, arVoltar, NULL, arPasso, NULL },
   [P27_CANAIS] = { mcTem, mcAbrir, mcDesenhar, mcAtivar, mcVoltar, NULL, mcPasso, mcEstado },
+  [P27_CASA] = { tvTem, tvAbrir, tvDesenhar, tvAtivar, tvVoltar, NULL, tvPasso, tvEstado },
   [P27_CASAVIVO] = { cvTem, cvAbrir, cvDesenhar, cvAtivar, cvVoltar, NULL, cvPasso, NULL },
 };
 static const Pagina *atual(void) { int p = fase / 10; return p > 0 && p < P27_N && PAG[p].desenhar ? &PAG[p] : NULL; }

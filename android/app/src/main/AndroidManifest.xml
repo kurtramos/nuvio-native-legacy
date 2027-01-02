@@ -155,6 +155,18 @@
              .NuvioActivity para .Icone_original. Um atalho fixado na tela
              inicial (launcher de celular) ou um favorito do Android TV que
              guarde o componente pode sumir e precisar ser fixado de novo. -->
+        <!-- The home screen of the TV (CasaApp): off until the person turns it on in Settings. -->
+        <activity-alias
+            android:name=".CasaTv"
+            android:targetActivity=".NuvioActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".Icone_original"
             android:targetActivity=".NuvioActivity"

@@ -11,6 +11,7 @@ object LegacyMais {
             "vpn" -> VpnApp.chamar(act, a, arg)
             "arq" -> ArquivosApp.chamar(act, a, arg)
             "chat" -> ChatApp.chamar(a, arg)
+            "casa" -> CasaApp.chamar(act, a, arg)
             "radio" -> RadioApp.chamar(a, arg)
             else -> "{}"
         }

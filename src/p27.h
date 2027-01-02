@@ -12,6 +12,7 @@ void p27_arte(const char *dir);         // the folder of the art of the package
 int  p27_aberto(void);
 void p27_radio_aparelho(void);   // the radio page, on the radio itself: a station is playing
 void p27_abrir(int pag);
+void p27_casa_tv(void);                 // the Home button of the remote: Nuvio is the home screen of this TV
 void p27_fechar(void);
 void p27_evento(const SDL_Event *e);
 void p27_passo(Uint32 agora);           // each frame, open or not
@@ -19,7 +20,7 @@ void p27_desenhar(Uint32 agora);
 void p27_avisar(const char *s);
 const char *p27_estado(int pag);        // the value at the right of its row in Settings ("" = none)
 // What app.c has to do. The texts live until the next call of p27_passo.
-enum { P27P_NADA = 0, P27P_VIDEO, P27P_PAUSAR, P27P_CANAL, P27P_LINK };   // LINK: url is a link of deeplink.h
+enum { P27P_NADA = 0, P27P_VIDEO, P27P_PAUSAR, P27P_CANAL, P27P_LINK, P27P_TELA };   // LINK: url is a link of deeplink.h; TELA: id = inicio, musica, tube, arena, perfil
 typedef struct { int que; char id[64], tipo[8], titulo[200], sub[200], capa[512]; int t, e; double ini; char url[2048], cab[500]; } P27Pedido;
 int  p27_pediu(P27Pedido *p);
 int  p27_vpn_ligada(void);              // for the small shield beside the clock

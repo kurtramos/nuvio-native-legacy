@@ -8,7 +8,7 @@
 
 #define DL_URL_MAX 512
 
-typedef enum { DL_NENHUM = 0, DL_TITULO, DL_TOCAR, DL_BUSCA, DL_JOGO, DL_CANAL, DL_MAIS, DL_MAPA } DlTipo;
+typedef enum { DL_NENHUM = 0, DL_TITULO, DL_TOCAR, DL_BUSCA, DL_JOGO, DL_CANAL, DL_MAIS, DL_MAPA, DL_CASA } DlTipo;
 
 typedef struct {
   DlTipo tipo;

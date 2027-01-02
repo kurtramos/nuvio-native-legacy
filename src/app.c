@@ -9024,6 +9024,13 @@ static void tvCanalPasso(void) {
 #endif
 static void deeplinkAbrir(const DeepLink *d) {
   int k = -1, i;
+  if (d->tipo == DL_CASA) {
+    if (player_aberto() || player_retido()) player_encerrar();
+    if (detail_aberto()) detail_fechar_seco();
+    if (menu_aberto()) menu_fechar();
+    p27_casa_tv();
+    return;
+  }
   if (d->tipo == DL_MAPA) {   // a friend's road map
     if (perfil_infantil_ativo()) return;
     if (player_aberto() || player_retido()) player_encerrar();
@@ -14130,6 +14137,17 @@ static void p27Passo(Uint32 agora) {
     if (p.ini > 30.0) player_retomar_em(p.ini); else if (!strncmp(p.id, "dv:", 3)) player_do_inicio();
   }
   else if (p.que == P27P_LINK) { p27_fechar(); deeplink_postar(p.url); }
+  else if (p.que == P27P_TELA) {        // a place of the app, from the home screen of the TV
+    p27_fechar();
+    if (!strcmp(p.id, "perfil")) appTrocarPerfil();
+    else if (!strcmp(p.id, "arena")) { if (tela != TELA_JOGOS) trocarTela(TELA_JOGOS); menu_definir_destino(MENU_JOGOS); }
+    else if (!strcmp(p.id, "musica") || !strcmp(p.id, "tube")) {
+      int m = p.id[0] == 'm';
+      ltModo = m ? LT_MUSICA : LT_VIDEOS;
+      if (tela != TELA_LEGACYTUBE) trocarTela(TELA_LEGACYTUBE); else if (m) lmui_abrir(); else legacytubeui_abrir(ltModo);
+      menu_definir_destino(m ? MENU_LEGACYMUSIC : MENU_LEGACYTUBE);
+    } else { if (tela != TELA_HOME) trocarTela(TELA_HOME); menu_definir_destino(MENU_INICIO); }
+  }
   else if (p.que == P27P_CANAL) { CatItem it; if (canalGuardado(p.id, p.titulo, p.url, &it) > 0) { p27_fechar(); tocarCanal(&it); } }
 }
 static void recarregarListaDoPlayer(void) {

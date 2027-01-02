@@ -439,6 +439,8 @@ class NuvioActivity : SDLActivity() {
     fun tvHomePublish(json: String) = TvHome.publish(this, json)
 
     private fun entregarDeepLink(i: Intent?) {
+        // The Home button, when the person made this the home screen of the TV (CasaApp).
+        if (!mBrokenLibraries && i?.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_HOME)) { nativeDeepLink("nuvio-legacy://home"); return }
         if (mBrokenLibraries || i?.action != Intent.ACTION_VIEW) return
         val url = i.dataString ?: return
         if (url.length <= 512) nativeDeepLink(url)

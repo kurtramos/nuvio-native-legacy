@@ -184,6 +184,7 @@ int deeplink_parse(const char *url, DeepLink *o) {
     o->tipo = DL_CANAL;
     return 1;
   }
+  if (nativo && n == 1 && len[0] == 4 && !strncmp(seg[0], "home", 4)) { o->tipo = DL_CASA; return 1; }   // the Home button, when this is the home screen of the TV
   if (nativo && len[0] == 3 && !strncmp(seg[0], "map", 3)) {
     // nuvio-legacy://map/{code}: a friend's road map; rota_codigo_ler checks what is in it
     if (n != 2 || len[1] < 12 || !palavra(seg[1], len[1], o->mapa, sizeof o->mapa) || strchr(o->mapa, '.')) goto lixo;
