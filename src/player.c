@@ -452,7 +452,7 @@ static int modoCanal(const char *url) {
 // Na serie, Anterior/Proximo ficam ao lado do Play; o restante conserva a ordem.
 enum { PLR_PLAY, PLR_CC, PLR_AUDIO, PLR_ASPECTO,
        PLR_FONTES, PLR_EPISODIOS, PLR_PROXIMO, PLR_REINICIAR, PLR_NESTE, PLR_JUNTOS, PLR_OPTIONS,
-       PLR_PARTE_ANT, PLR_PARTE_PROX, PLR_PERDI, PLR_MARCAR, PLR_LTMENU, PLR_CAST, PLR_PAGINA, PLR_NBTNS };
+       PLR_PARTE_ANT, PLR_PARTE_PROX, PLR_PERDI, PLR_MARCAR, PLR_LTMENU, PLR_CAST, PLR_PAGINA, PLR_LTCHAT, PLR_LTMULTI, PLR_NBTNS };
 
 // Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
 static int    scrubbing, scrubPassos, scrubTocava, scrubDir, scrubToque;
@@ -7922,6 +7922,20 @@ static int paginaPeloToque(void) { return pagEmbaixo && telefoneui_ativo() && !e
 static int transportePodeTrocar(void) {
   return transporteSerie() && !trocaEpisodio && !pedRecarregar && !player_carregando() && !erroFonte && !saindo;
 }
+// A live video of LegacyTube: its chat, and a window of the multiview.
+#include "ltchat.h"
+#include "multivisao.h"
+#pragma weak ltchat_pode
+#pragma weak ltchat_ligado
+#pragma weak ltchat_alternar
+#pragma weak mv_disponivel
+#pragma weak mv_pedir_tube
+static int ltVivoAcoes(PlrAcao *a, int n) {
+  if (!ltchat_pode || !ltchat_pode()) return n;
+  a[n++] = (PlrAcao){PLR_LTCHAT, 1};
+  if (mv_disponivel && mv_pedir_tube && mv_disponivel()) a[n++] = (PlrAcao){PLR_LTMULTI, 1};
+  return n;
+}
 static int transporteAcoes(PlrAcao a[PLR_NBTNS]) {
   int n = 0, serie = transporteSerie(), revela = osdRevela();
   int pronto = transportePodeTrocar();
@@ -7940,6 +7954,7 @@ static int transporteAcoes(PlrAcao a[PLR_NBTNS]) {
     } }
   if (revela) {
     // LegacyTube: o menu do player; e Enviar para a TV. Entram com os que se revelam, antes dos fixos da ponta.
+    n = ltVivoAcoes(a, n);
     if (ltmenu_disponivel()) a[n++] = (PlrAcao){PLR_LTMENU, 1};
     if (castui_pode_enviar()) a[n++] = (PlrAcao){PLR_CAST, 1};
     if (temUltimoBotao()) a[n++] = (PlrAcao){PLR_EPISODIOS, 1};
@@ -7957,6 +7972,7 @@ static int transporteAcoes(PlrAcao a[PLR_NBTNS]) {
     // (na TV e a seta para BAIXO). Fica na primeira linha, junto do Play.
     if (paginaPeloToque()) a[n++] = (PlrAcao){PLR_PAGINA, 1};
     // LegacyTube (step 3): o menu do player (qualidade, audio, comentarios...).
+    if (!ehCanal()) n = ltVivoAcoes(a, n);
     if (!ehCanal() && ltmenu_disponivel()) a[n++] = (PlrAcao){PLR_LTMENU, 1};
     a[n++] = (PlrAcao){PLR_CC, 1};
     a[n++] = (PlrAcao){PLR_FONTES, 1};
@@ -9778,6 +9794,8 @@ static int ativarAcaoInterna(int i, int repetiu) {
     case PLR_MARCAR: if (!repetiu) pedMarcarCena = 1; break;
     case PLR_PERDI: perdiAbrir(); break;
     case PLR_LTMENU: esconderControles(); ltmenu_abrir(0); break;
+    case PLR_LTCHAT: if (!repetiu) ltchat_alternar(); break;
+    case PLR_LTMULTI: if (!repetiu) mv_pedir_tube(); break;
     case PLR_CAST: esconderControles(); castui_abrir_envio(); break;
     case PLR_PAGINA: esconderControles(); pedirEmbaixo(); break;
     case PLR_EPISODIOS:
@@ -12540,6 +12558,8 @@ static const char *iconeBotao(int i) {
     case PLR_PERDI:     return "aj_sparkles";
     case PLR_OPTIONS:   return "aj_ellipsis";
     case PLR_LTMENU:    return "aj_sliders-horizontal";
+    case PLR_LTCHAT:    return ltchat_ligado() ? "aj_message-square-off" : "aj_messages-square";
+    case PLR_LTMULTI:   return "aj_layout-grid";
     case PLR_CAST:      return "aj_cast";
     case PLR_PAGINA:    return "aj_message-square";
     default:            return epE > 0 ? "pl_list-video" : "pl_film";
@@ -12562,6 +12582,8 @@ static const char *rotuloBotao(int i) {
     case PLR_PERDI:     return "O que eu perdi?";
     case PLR_OPTIONS:   return "Opções";
     case PLR_LTMENU:    return "Opções";
+    case PLR_LTCHAT:    return ltchat_ligado() ? "Esconder o chat" : "Chat ao vivo";
+    case PLR_LTMULTI:   return "Adicionar ao multiview";
     case PLR_CAST:      return "Enviar para a TV";
     case PLR_PAGINA:    return "Vídeos e comentários";
     default:            return ehCanal() ? "Guia" : epE > 0 ? "Epis\xc3\xb3""dios" : "Relacionados";

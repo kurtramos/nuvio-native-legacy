@@ -141,6 +141,8 @@ object LegacyTube {
         }
     }
 
+    internal fun garantirNewPipe() = iniciar()
+
     // PAIS DO FEED (src/legacytube.c, legacytube_acao_pais): a acao pode vir com
     // o pais depois de '@' — "kiosk@PH" (escolhido nos Ajustes) ou "kiosk@~BR"
     // (Automatico: o pais que o app descobriu pela conexao; sem ele, a regiao da TV). Vale

@@ -14,7 +14,7 @@
 #include "mediaurl.h"
 
 #define MV_MAX 4
-enum { MV_ORIG_NADA = 0, MV_ORIG_CANAL = 1, MV_ORIG_LINK = 2 };
+enum { MV_ORIG_NADA = 0, MV_ORIG_CANAL = 1, MV_ORIG_LINK = 2, MV_ORIG_TUBE = 3 };
 
 // Uma fonte de quadro: de onde veio (para voltar a tela cheia pelo caminho
 // normal) e a URL ja resolvida com os cabecalhos ("Nome: valor" por linha).
@@ -36,6 +36,7 @@ const char *mv_rotulo_acao(void);
 
 // Pedidos (guia, Arena). Ficam guardados ate app.c atender.
 void mv_pedir_canal(const char *id, const char *nome, const char *base);
+void mv_pedir_tube(void);   // the live video of LegacyTube that plays
 void mv_pedir_link(int entrada, int link, const char *titulo);
 
 // app.c: o pedido pendente (1 = havia; ele sai da fila).

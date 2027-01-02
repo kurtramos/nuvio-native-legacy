@@ -242,6 +242,7 @@ extern __attribute__((weak)) void farol_registrar_resultado(int acao, int ok);
 #include "radio.h"
 #include "tvhomemais.h"
 #include "canalmeu.h"
+#include "ltchat.h"
 #include "lmcol.h"
 #include "lmpag.h"
 #include "radio.h"
@@ -7737,6 +7738,12 @@ static void mvTelaCheia(const MvFonte *f) {
   if (f->origem == MV_ORIG_CANAL) {
     if (guia_item_do_canal(f->id, f->nome, f->base, &it)) tocarCanal(&it);
   } else if (f->origem == MV_ORIG_LINK) tocarLinkDoJogo(f->entrada, f->link);
+  else if (f->origem == MV_ORIG_TUBE) {
+    LtItem v;
+    memset(&v, 0, sizeof v);
+    snprintf(v.id, sizeof v.id, "%.23s", f->id); snprintf(v.titulo, sizeof v.titulo, "%s", f->nome); v.vivo = 1;
+    legacytube_tocar_em(&v, 0.0);
+  }
 }
 
 // ---- MINHA NOITE (minhanoite.h) — "Ligou, tocou", pesquisa de mercado 4.1 ----
@@ -14095,7 +14102,7 @@ static void recarregarListaDoPlayer(void);
 // The pages of p27.h: open and play what they ask for.
 static void p27Passo(Uint32 agora) {
   P27Pedido p;
-  p27_passo(agora);
+  p27_passo(agora); ltchat_passo(agora);
   if (!p27_pediu(&p)) return;
   if (p.que == P27P_PAUSAR && player_aberto()) player_pausar(1);
   else if (p.que == P27P_VIDEO) {       // a file of the person: its title from the catalogue, or one only for this TV
@@ -17885,6 +17892,7 @@ static void desenharTelas(Uint32 agora) {
   mnDesenhar(agora);
   // O MENU DO PLAYER DO LEGACYTUBE (ltmenu.h) por cima do video e do OSD; a
   // ilha do player (avisos como "Trocando para 1080p60") continua por cima.
+  if (player_aberto() && !ltmenu_aberto()) ltchat_desenhar(agora);
   GFX_FOCO_NOSSO(legacytubeui_faixa_desenhar(agora));   // the Down row of LegacyTube, under its menu
   if (player_aberto()) GFX_FOCO_NOSSO(ltmenu_desenhar(agora));
   // O overlay do guia vai POR CIMA do player — o video continua atras do fundo

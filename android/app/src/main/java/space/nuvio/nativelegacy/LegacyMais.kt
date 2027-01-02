@@ -10,6 +10,7 @@ object LegacyMais {
         when (acao.substringBefore('.')) {
             "vpn" -> VpnApp.chamar(act, a, arg)
             "arq" -> ArquivosApp.chamar(act, a, arg)
+            "chat" -> ChatApp.chamar(a, arg)
             "radio" -> RadioApp.chamar(a, arg)
             else -> "{}"
         }

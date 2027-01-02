@@ -125,6 +125,7 @@ static void arSegurou(int id);
 #include "p27_arquivos.inc"
 static void mcSegurou(int id);
 #include "p27_canais.inc"
+#include "p27_chat.inc"
 
 typedef struct { int (*tem)(void); void (*abrir)(void); void (*desenhar)(int passo); void (*ativar)(int passo, int id); void (*voltar)(int passo); int (*tecla)(int passo, SDL_Keycode k, int desce); void (*passo)(Uint32 agora); const char *(*estado)(void); } Pagina;
 static const Pagina PAG[P27_N] = {

@@ -47,6 +47,8 @@
 #include "ilha.h"
 #include "jogos.h"
 #include "layout.h"
+#include "legacytube.h"
+#include "player.h"
 #include "plrui.h"
 #include "ponteiro.h"
 #include "segurar.h"
@@ -282,6 +284,17 @@ int mv_pedido(MvFonte *f) {
   return 1;
 }
 
+#pragma weak legacytube_item_atual
+#pragma weak player_fonte_url
+void mv_pedir_tube(void) {
+  const LtItem *v = legacytube_item_atual ? legacytube_item_atual() : NULL;
+  const char *u = player_fonte_url ? player_fonte_url() : NULL;
+  if (!v || !v->id[0] || !u) return;
+  memset(&pendente, 0, sizeof pendente);
+  pendente.origem = MV_ORIG_TUBE; pendente.entrada = pendente.link = -1;
+  snprintf(pendente.id, sizeof pendente.id, "%s", v->id); snprintf(pendente.nome, sizeof pendente.nome, "%s", v->titulo);
+  snprintf(pendente.url, sizeof pendente.url, "%s", u);
+}
 int mv_resolver(MvFonte *f) {
   if (!f) return 0;
   if (f->url[0]) return 1;
@@ -324,7 +337,7 @@ int mv_resolver(MvFonte *f) {
 
 static int mesmaFonte(const MvFonte *a, const MvFonte *b) {
   if (a->origem != b->origem) return 0;
-  if (a->origem == MV_ORIG_CANAL) return !strcmp(a->id, b->id);
+  if (a->origem == MV_ORIG_CANAL || a->origem == MV_ORIG_TUBE) return !strcmp(a->id, b->id);
   if (a->origem == MV_ORIG_LINK && a->url[0] && b->url[0]) return !strcmp(a->url, b->url);
   return a->entrada == b->entrada && a->link == b->link;
 }
@@ -385,7 +398,7 @@ int mv_adicionar(const MvFonte *f) {
   if (nQ == 0) audioIdx = 0;
   foco = nQ;
   nQ++;
-  printf("[multiview] quadro %d: %s\n", nQ, f->origem == MV_ORIG_CANAL ? "canal do guia" : "link da Arena");
+  printf("[multiview] quadro %d: %s\n", nQ, f->origem == MV_ORIG_CANAL ? "canal do guia" : f->origem == MV_ORIG_TUBE ? "LegacyTube" : "link da Arena");
   fflush(stdout);
   return 1;
 }
